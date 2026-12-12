@@ -170,7 +170,7 @@ Runs a Barrage: attacks with either two different mounts or one superheavy mount
 | <kbd>bypassMount</kbd> | `Object\|Array` | `null` | Mounts to use, skipping selection |
 | <kbd>preTarget</kbd> | `Token` | `null` | Pre-targeted before each attack flow |
 | **inside `options`** | | | |
-| <kbd>firstWeapon</kbd> | `Item` | `null` | With `bypassMount`: fire this weapon first on its mount |
+| <kbd>firstWeapon</kbd> | `Item` | `null` | With `bypassMount`: fire this weapon first on its mount. Pass the actor's own item. Every other mount with two or more usable weapons asks which one fires first |
 
 ```js
 await api.executeBarrage(token, null, targetToken);
@@ -185,7 +185,7 @@ await api.executeBarrage(token, null, targetToken);
 
 ```js
 await api.choseFiringOrder(actorOrToken, options)
-await api.choseBonusWeapons(actor, mounts)
+await api.choseBonusWeapons(actor, mounts, options)
 api.mountPickChoices(actor, filterPredicate?, allowedMountTypes?, filterReason?)
 ```
 
@@ -204,6 +204,12 @@ The weapon pickers behind Skirmish and Barrage.
 | <kbd>filterReason</kbd> | `(weapon) => string` | `null` | Text on refused rows |
 
 `choseBonusWeapons` takes `mounts` as `Array<{ label, weapons: Item[] }>` and asks which weapon gets the bonus damage, only on a mount with two or more usable Auxiliary weapons and nothing else. The picked weapon moves to the front, other mounts come back unchanged. Cancelling any card returns `null`.
+
+| Param | Type | Default | Description |
+|:------|:-----|:--------|:------------|
+| **inside `options`** | | | |
+| <kbd>firstWeapon</kbd> | `Item` | `null` | Its mount is not asked. Every other mount with two or more usable weapons asks which one fires first, whatever their size |
+| <kbd>title</kbd> | `string` | `"CHOOSE WEAPON"` | Header of the firing order card. The bonus damage card keeps its own |
 
 `mountPickChoices` builds the pick card rows without showing anything: `{ item, id, selectable, disabled, warn, text, pickRows, ... }` per mount (mech) or weapon. `allowedMountTypes` is a list of mount types to keep, mech only.
 
@@ -294,8 +300,15 @@ await api.executeDamageRoll(attacker, targets, damageValue, damageType, title, o
 | <kbd>bonus_damage</kbd> | `Array` | `[]` | Extra damage entries added to the roll. Element: `{ type, val }` where `type` is a DamageType (`"Kinetic"`/`"Energy"`/`"Explosive"`/`"Heat"`/`"Burn"`/`"Variable"`) and `val` a formula string. |
 | <kbd>hit_results</kbd> | `Array` | `[]` | Per-target hit outcomes that decide which targets take damage (chained damage rolls carry these instead of user targets). Element: `{ target: Token, total: string, hit: boolean, crit: boolean, usedLockOn?: boolean }`. |
 | <kbd>targeting</kbd> | `Object` | - | See below. |
+| <kbd>area</kbd> | `Object` | - | See below. |
 
 **`options.targeting`** `{ range?: number, pattern?: "target"|"blast"|"cone"|"line"|"burst", size?: number }`: opens the damage HUD with the targeting picker already engaged on that shape. Without it, the picker auto-engages only on weaponless rolls that start with no target. An area pattern makes the damage [AoE](API_REFERENCE.md#immunity-subtypes).
+
+**`options.area`** `{ range, at }`: the damage is [AoE](API_REFERENCE.md#immunity-subtypes) and the HUD opens with that area drawn. `range` is a ranges array with a Blast or Burst, `at` a token (Burst or Blast) or a point (Blast). Also takes the `area` returned by [`openForceCheckCard`](API_INTERACTIVE.md#openForceCheckCard).
+
+```js
+await api.executeDamageRoll(reactorToken, failed, 2, "Energy", "Stormfall", { area: { range: [{ type: "Burst", val: 2 }], at: reactorToken } });
+```
 
 ```js
 await api.executeDamageRoll(reactorToken, [target], 2, 'Heat', 'Ring of Fire');
@@ -350,7 +363,8 @@ Save-or-effect over a target list: each target rolls the save (owner-routed by d
 | <kbd>stat</kbd> | `string` | *required* | `"HULL"` / `"AGI"` / `"SYS"` / `"ENG"` / `"GRIT"` |
 | <kbd>title</kbd> | `string` | *required* | Roll title |
 | <kbd>origin</kbd> | `number\|Token` | `10` | DC, or the token forcing the save (its SAVE is the DC) |
-| <kbd>effects</kbd> | `string\|Object\|Array` | `null` | Applied on fail (`applyEffectsToTokens` shape) |
+| <kbd>effects</kbd> | `string\|Object\|Array` | `null` | Applied on fail (`applyEffectsToTokens` shape). Each one also tags the save, so a bonus with `rollTypes: ['prone']` applies to saves against Prone |
+| <kbd>against</kbd> | `string\|string[]` | `[]` | Extra save tags for a fail applied in `onFail` (`'knockback'`) |
 | <kbd>duration</kbd> | `Object` | `{ label: 'indefinite' }` | Forwarded to the effect application |
 | <kbd>note</kbd> | `string` | `title` | Note on the applied effects. Falls back to `title` |
 | <kbd>extraFlags</kbd> | `Object` | `{}` | Identity flags stamped on the applied effects |
@@ -358,7 +372,7 @@ Save-or-effect over a target list: each target rolls the save (owner-routed by d
 | <kbd>sendToOwner</kbd> | `boolean` | `true` | Route each roll to its owner |
 | <kbd>onFail</kbd> / <kbd>onPass</kbd> | `(target: Token, result: { passed: boolean, total: number }) => void \| Promise<void>` | `null` | Per-target extras |
 | <kbd>accuracy</kbd> / <kbd>difficulty</kbd> / <kbd>flatModifier</kbd> | `number \| ((target: Token) => number)` | `0` | Pre-fill each roller's HASE HUD. Pass a function for a per-target value |
-| <kbd>halfDamageOnSave</kbd> | `{ value, type?, title? }` | `null` | Afterwards roll this damage on ALL targets, halved for the ones that saved. Requires a Token `origin` |
+| <kbd>halfDamageOnSave</kbd> | `{ value, type?, title?, area? }` | `null` | Afterwards roll this damage on ALL targets, halved for the ones that saved. Requires a Token `origin`. `area` as in [`executeDamageRoll`](#executeDamageRoll) |
 
 `halfDamageOnSave` uses `origin` as the attacker of the follow-up damage roll. A numeric `origin` (including the default `10`) leaves no attacker, so the damage roll is skipped with a warning. Pass the source token when you use it.
 
@@ -430,6 +444,7 @@ const res = await api.executeForceCheck(skill, targets, options)
 | <kbd>sendToOwner</kbd> | `boolean` | `true` | Roll on each target's owner client |
 | <kbd>title</kbd> | `string` | `""` | Card header |
 | <kbd>accuracy</kbd> / <kbd>difficulty</kbd> / <kbd>flatModifier</kbd> | `number\|(rollerToken) => number` | `0` | Pre-filled on the roller's HASE HUD. Per-roller when given a function |
+| <kbd>against</kbd> | `string\|string[]` | `[]` | Save tags for what the save protects against (`'prone'`), matched by a bonus's `rollTypes`. Only with `saveVs` |
 
 Sends each target its HASE check (owner rolls, or the GM if unowned), then posts a PASS/FAIL summary. `openForceCheckCard` returns the `executeForceCheck` result.
 
@@ -923,5 +938,6 @@ if (!await api.hasTag(weapon, 'smart')) return false;
 | Function | Returns | Description |
 |:---------|:--------|:------------|
 | `getWeaponType(item)` | `string` | Weapon subtype (e.g. `"Superheavy Rifle"`, `"Melee"`). Synchronous, no bonuses. |
+| `getWeaponSize(item)` | `string\|null` | `"Auxiliary"`, `"Main"`, `"Heavy"` or `"Superheavy"`. Reads the size on mech weapons and the start of `weapon_type` on NPC weapons. `null` when the item has none. |
 | `getItemType(item)` | `string` | Lancer item type (e.g. `"Weapon"`, `"System"`, `"mech_weapon"`). |
 | `getActivationIcon(actionOrActivation)` | `string\|null` | Icon path or CSS class, `null` when nothing matches. Accepts `"reaction"`, `"quick"`, `"full"`, `"protocol"`, `"free"`, `"invade"` or an action object. An action with `tech_attack: true` (or a "tech" activation) gets the tech icons, and an action whose name contains "grenade" gets the grenade icon. |

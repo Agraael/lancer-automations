@@ -3,9 +3,10 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { localize } from '../tools/string-utils.js';
-import { ISO_SETTINGS, isIsoPerspectiveActive, isGrapeIsoActive } from './iso-settings.js';
 import { isFreshWorld } from './settings-onboarding.js';
 import { afterFirstRun } from './first-run-queue.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 /**
  * Registry default has no `enabled` field → defaults to true (line 420 in automation-manager.js).
@@ -327,37 +328,6 @@ function getConflictRules()
             }
         },
 
-        // Only our own ruler reads iso.waypointLabel, and only Isometric Perspective needs it.
-        {
-            id: 'waypointlabel-vs-isoperspective',
-            label: 'LA.compat.waypointlabel-vs-isoperspective.label',
-            check()
-            {
-                if (!isIsoPerspectiveActive())
-                    return false;
-                return getModuleSetting(ISO_SETTINGS.waypointLabel) !== true;
-            },
-            async fix()
-            {
-                await game.settings.set(MODULE_ID, ISO_SETTINGS.waypointLabel, true);
-            }
-        },
-
-        {
-            id: 'waypointlabel-vs-grapejuice',
-            label: 'LA.compat.waypointlabel-vs-grapejuice.label',
-            check()
-            {
-                if (isIsoPerspectiveActive() || !isGrapeIsoActive())
-                    return false;
-                return getModuleSetting(ISO_SETTINGS.waypointLabel) === true;
-            },
-            async fix()
-            {
-                await game.settings.set(MODULE_ID, ISO_SETTINGS.waypointLabel, false);
-            }
-        },
-
         // THT draws its own line of sight measurement during token drags, on top of ours
         {
             id: 'tht-los-vs-la-ruler',
@@ -433,13 +403,9 @@ function showQolAdvisoryOnce()
     if (getModuleSetting('qolAdvisoryShown'))
         return;
     game.settings.set(MODULE_ID, 'qolAdvisoryShown', true);
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.lancerAutomationsAboutLancerQol'),
-        content: `
-            <p><b>Lancer QoL</b> is enabled. Lancer Automations covers all of its features, and keeping the two modules compatible gets more tedious with every release.</p>
-            <p>You can keep using it, but some issues can occur when both run together. Known ones are already patched by Lancer Automations.</p>
-            <p style="font-size:0.85em; opacity:0.7;">This notice is only shown once.</p>
-        `,
+        content: renderLATemplateSync('compat/qol.html'),
         buttons: {
             ok: {
                 icon: '<i class="fas fa-check"></i>',
@@ -476,23 +442,6 @@ export function checkCompatibility()
 
     if (warnings.length)
         game.settings.set(MODULE_ID, 'compatWarningsShown', [...seen, ...warnings.map(rule => rule.id)]);
-
-    const listHtml = (entries, color) => entries.map(entry =>
-        `<li style="margin-bottom:6px;"><i class="fas fa-exclamation-triangle" style="color:${color};"></i> ${localize(entry.label)}</li>`
-    ).join('');
-
-    const conflictHtml = conflicts.length
-        ? `<p style="margin-bottom:8px;">The following conflicts were detected between <b>Lancer Automations</b> and the Lancer system or other modules:</p>
-            <ul style="margin:8px 0; padding-left:20px; list-style:none;">${listHtml(conflicts, '#ff6400')}</ul>
-            <hr>
-            <p><b>Auto-fix</b> will change the settings listed above and reload Foundry.</p>
-            <p style="font-size:0.85em; opacity:0.7;">You can change them back later in the respective settings if needed.</p>`
-        : '';
-
-    const warningHtml = warnings.length
-        ? `<p style="margin-bottom:8px;">Not conflicts, but worth a look:</p>
-            <ul style="margin:8px 0; padding-left:20px; list-style:none;">${listHtml(warnings, '#e0b040')}</ul>`
-        : '';
 
     const fixButtons = {
         fix: {
@@ -534,9 +483,12 @@ export function checkCompatibility()
         }
     };
 
-    afterFirstRun().then(() => new Dialog({
+    afterFirstRun().then(() => new LADialog({
         title: conflicts.length ? 'Lancer Automations - Compatibility Issues' : 'Lancer Automations - Compatibility Notes',
-        content: conflictHtml + (conflictHtml && warningHtml ? '<hr>' : '') + warningHtml,
+        content: renderLATemplateSync('compat/conflicts.html', {
+            conflicts: conflicts.map(entry => localize(entry.label)),
+            warnings: warnings.map(entry => localize(entry.label)),
+        }),
         buttons: conflicts.length ? fixButtons : okButton,
         default: conflicts.length ? 'fix' : 'ok'
     }).render(true));

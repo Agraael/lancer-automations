@@ -1,0 +1,15 @@
+<p><strong>{{outcomeWord}}</strong> · {{date}} · {{meta}}</p>
+<table>
+    <thead>
+        <tr><th>Mech</th><th>Pilot</th><th>Kills</th><th>Assists</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+        {{#each squad}}
+        <tr><td>{{callsign}}{{#if mvp}} (MVP){{/if}}</td><td>{{pilot}}</td><td>{{kills}}</td><td>{{assists}}</td><td>{{#if kia}}KIA{{else}}Operational{{/if}}</td></tr>
+        {{/each}}
+    </tbody>
+</table>
+<p>Hostiles destroyed: {{kills}} / {{hostiles}} · Damage dealt: {{damageDealt}} · Damage taken: {{damageTaken}}{{#if nemesis}} · Nemesis: {{nemesis}}{{/if}}</p>
+{{#each extraLines}}
+<p><strong>{{label}}</strong> {{result}}</p>
+{{/each}}

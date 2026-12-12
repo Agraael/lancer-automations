@@ -1,0 +1,25 @@
+<h3 class="la-section-header lancer-border-primary">Placed Zones</h3>
+{{#if controls}}<div class="la-card-toggle-row is-wrap">
+    <label class="la-card-toggle" title="Tokens outside the zone's elevation band are not counted as inside it">
+        <input type="checkbox" data-role="zone-elev-toggle" {{#if elevationAware}}checked{{/if}} class="la-card-check">
+        <span>Elevation aware</span>
+    </label>
+    <label class="la-card-toggle" title="Base the zone's elevation on the terrain under it">
+        <input type="checkbox" data-role="zone-auto-elev" {{#if autoElevation}}checked{{/if}} class="la-card-check">
+        <span>Auto elevation</span>
+    </label>
+    {{#if showLosToggle}}<label class="la-card-toggle" title="Cast range shown with line of sight">
+        <input type="checkbox" data-role="zone-los-toggle" {{#if losOn}}checked{{/if}} class="la-card-check">
+        <span>Line of sight</span>
+    </label>{{/if}}
+</div>
+<div class="la-card-zone-readout">
+    <span data-role="zone-elev-readout">Elevation: auto</span>
+    <span class="la-card-zone-hint">{{{keys.down}}}/{{{keys.up}}}: shift elevation</span>
+</div>{{/if}}
+<button type="button" data-role="place-more" class="la-card-place-more">
+    <i class="fas fa-plus"></i> Place Zone
+</button>
+<div class="la-placed-zones" data-role="zone-list">
+    <div class="la-empty-state">No zones placed</div>
+</div>

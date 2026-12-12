@@ -1,6 +1,8 @@
 import { MODULE_ID } from './constants.js';
 import { localize, localizeFormat } from './string-utils.js';
 import { cancelButton } from './dialog-utils.js';
+import { LADialog } from './la-dialog.js';
+import { ensureWorldPack, withUnlockedPack } from './compendium-tools.js';
 export const DOWNTIME_TYPE = 'lancer-automations.downtime';
 export const DOWNTIME_PACK = 'la-downtime-activities';
 const DOWNTIME_ICON = 'systems/lancer/assets/icons/white/downtime.svg';
@@ -31,54 +33,97 @@ class DowntimeItemModel extends foundry.abstract.TypeDataModel
     }
 }
 
-const BaseItemSheet = foundry.appv1?.sheets?.ItemSheet ?? globalThis.ItemSheet;
+const { HandlebarsApplicationMixin } = foundry.applications.api;
 
-class DowntimeItemSheet extends BaseItemSheet
+class DowntimeItemSheet extends HandlebarsApplicationMixin(/** @type {any} */ (foundry.applications.sheets.ItemSheetV2))
 {
-    static get defaultOptions()
+    static DEFAULT_OPTIONS = {
+        classes: ['lancer', 'sheet', 'item', 'la-downtime-sheet', 'themed', 'theme-light'],
+        position: { width: 700, height: 700 },
+        window: { resizable: true },
+        form: { submitOnChange: true },
+        actions: {
+            addResult: DowntimeItemSheet.#onAddResult,
+            deleteResult: DowntimeItemSheet.#onDeleteResult,
+        },
+    };
+
+    static PARTS = {
+        sheet: { template: `modules/${MODULE_ID}/templates/downtime-item.hbs` },
+    };
+
+    get title()
     {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            classes: ['lancer', 'sheet', 'item', 'la-downtime-sheet'],
-            template: `modules/${MODULE_ID}/templates/downtime-item.hbs`,
-            width: 700,
-            height: 700,
-            resizable: true,
-        });
+        return this.item.name;
     }
 
-    getData(options)
+    async _prepareContext(options)
     {
-        const data = super.getData(options);
-        data.system = this.item.system;
-        return data;
+        const context = await super._prepareContext(options);
+        return Object.assign(context, { cssClass: this.isEditable ? 'editable' : 'locked', item: this.item, system: this.item.system });
     }
 
-    activateListeners(html)
+    async _onRender(context, options)
     {
-        super.activateListeners(html);
+        await super._onRender(context, options);
         if (!this.isEditable)
             return;
-        html.find('.la-add-result').on('click', () =>
-        {
-            const results = [...(this.item.system.results ?? []), { min: 0, max: 0, short: '', long: '', info: '' }];
-            this.item.update({ 'system.results': results });
-        });
-        html.find('.la-del-result').on('click', (event) =>
-        {
-            const index = Number(event.currentTarget.dataset.index);
-            const results = (this.item.system.results ?? []).filter((_, itemIndex) => itemIndex !== index);
-            this.item.update({ 'system.results': results });
-        });
+        for (const img of /** @type {NodeListOf<HTMLElement>} */ (this.element.querySelectorAll('img[data-edit]')))
+            img.dataset.action = 'editImage';
     }
 
-    _updateObject(event, formData)
+    _toggleDisabled(disabled)
     {
-        const expanded = foundry.utils.expandObject(formData);
+        const content = this.element.querySelector('.window-content');
+
+        for (const tag of ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'])
+        {
+            for (const element of content.getElementsByTagName(tag))
+            {
+                if (tag === 'TEXTAREA')
+                    /** @type {HTMLTextAreaElement} */ (element).readOnly = disabled;
+                else
+                    /** @type {HTMLInputElement} */ (element).disabled = disabled;
+            }
+        }
+    }
+
+    _processFormData(event, form, formData)
+    {
+        const expanded = super._processFormData(event, form, formData);
         const raw = expanded.system?.results;
 
         if (raw && !Array.isArray(raw))
-            expanded.system.results = Object.keys(raw).sort((a, b) => Number(a) - Number(b)).map(key => raw[key]);
-        return this.item.update(expanded);
+            expanded.system.results = Object.keys(raw).sort((left, right) => Number(left) - Number(right)).map(key => raw[key]);
+        return expanded;
+    }
+
+    async close(options = {})
+    {
+        if ((options.submit ?? true) && this.isEditable && this.rendered)
+            await this.submit({ render: false });
+        return super.close(options);
+    }
+
+    /** @this {DowntimeItemSheet} */
+    static async #onAddResult()
+    {
+        if (!this.isEditable)
+            return;
+
+        const results = [...(this.item.system.results ?? []), { min: 0, max: 0, short: '', long: '', info: '' }];
+        await this.item.update({ 'system.results': results });
+    }
+
+    /** @this {DowntimeItemSheet} */
+    static async #onDeleteResult(_event, target)
+    {
+        if (!this.isEditable)
+            return;
+
+        const index = Number(target.dataset.index);
+        const results = (this.item.system.results ?? []).filter((_, itemIndex) => itemIndex !== index);
+        await this.item.update({ 'system.results': results });
     }
 }
 
@@ -86,7 +131,7 @@ export function initDowntimeItems()
 {
     CONFIG.Item.dataModels[DOWNTIME_TYPE] = DowntimeItemModel;
     const ItemsCollection = foundry.documents?.collections?.Items ?? globalThis.Items;
-    ItemsCollection.registerSheet(MODULE_ID, DowntimeItemSheet, {
+    ItemsCollection.registerSheet(MODULE_ID, /** @type {any} */ (DowntimeItemSheet), {
         types: [DOWNTIME_TYPE],
         makeDefault: true,
         label: 'LA.downtime.sheetLabel',
@@ -95,14 +140,7 @@ export function initDowntimeItems()
 
 export async function ensureDowntimePack()
 {
-    const existing = game.packs.get(`world.${DOWNTIME_PACK}`);
-    if (existing)
-        return existing;
-
-    const Compendium = foundry.documents?.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
-    const pack = await Compendium.createCompendium({ type: 'Item', name: DOWNTIME_PACK, label: 'LA - Downtime Activities' });
-    await pack.configure({ locked: true });
-    return pack;
+    return ensureWorldPack(DOWNTIME_PACK, { type: 'Item', label: 'LA - Downtime Activities' });
 }
 
 function parseDowntimeList(text)
@@ -168,36 +206,34 @@ async function importDowntimeItems(items)
     }
 
     const pack = await ensureDowntimePack();
-    const wasLocked = pack.locked;
 
-    if (wasLocked)
-        await pack.configure({ locked: false });
-
-    const docs = await pack.getDocuments();
-
-    for (const entry of items)
+    await withUnlockedPack(pack, async () =>
     {
-        const itemData = {
-            name: entry.name ?? 'Downtime Action',
-            type: DOWNTIME_TYPE,
-            img: DOWNTIME_ICON,
-            system: {
-                lid: entry.lid ?? '',
-                description: entry.description,
-                rollable: entry.bands.some(band => band.max > 0),
-                results: entry.bands,
-                hidden: false,
-            },
-        };
+        const docs = await pack.getDocuments();
 
-        const found = docs.find(doc => (itemData.system.lid && doc.system?.lid === itemData.system.lid) || doc.name === itemData.name);
-        if (found)
-            await found.update(itemData);
-        else
-            await Item.create(itemData, { pack: pack.collection });
-    }
+        for (const entry of items)
+        {
+            const itemData = {
+                name: entry.name ?? 'Downtime Action',
+                type: DOWNTIME_TYPE,
+                img: DOWNTIME_ICON,
+                system: {
+                    lid: entry.lid ?? '',
+                    description: entry.description,
+                    rollable: entry.bands.some(band => band.max > 0),
+                    results: entry.bands,
+                    hidden: false,
+                },
+            };
 
-    await pack.configure({ locked: true });
+            const found = docs.find(doc => (itemData.system.lid && doc.system?.lid === itemData.system.lid) || doc.name === itemData.name);
+            if (found)
+                await found.update(itemData);
+            else
+                await Item.create(itemData, { pack: pack.collection });
+        }
+    });
+
     ui.notifications.info(localizeFormat('LA.notify.downtimeImported', { count: items.length, pack: pack.title ?? localize('LA.downtime.activitiesPack') }));
     return items.length;
 }
@@ -286,9 +322,9 @@ export function openDowntimeImportDialog()
 {
     if (!game.user.isGM)
         return;
-    new Dialog({
+    new LADialog({
         title: localize('LA.downtime.importTitle'),
-        content: `<p>${localize('LA.downtime.importBody')}</p><input type="file" accept=".lcp,.json,application/json,application/zip" style="margin-bottom:6px;">`,
+        content: `<p>${localize('LA.downtime.importBody')}</p><input type="file" class="la-dt-import-file" accept=".lcp,.json,application/json,application/zip">`,
         buttons: {
             import: {
                 label: localize('LA.common.import'),

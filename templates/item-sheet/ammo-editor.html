@@ -1,0 +1,18 @@
+<div class="card clipped item-edit-arrayed la-ammo-editor">
+      <span class="lancer-header lancer-primary submajor clipped-top">
+        AMMO
+        <a class="gen-control fas fa-plus" data-action="append" data-path="{{{path}}}"
+           data-action-value='{{{defaultValue}}}'></a>
+      </span>
+      {{#each entries}}<div class="card clipped la-ammo-edit-card">
+          <div class="flexrow la-ammo-edit-head">
+            <input class="lancer-header la-ammo-edit-name"
+                   type="text" name="{{{../path}}}.{{@index}}.name" value="{{{name}}}"
+                   placeholder="{{{../namePlaceholder}}}" />
+            {{#if hasCost}}<span class="la-ammo-edit-cost">Cost: {{{cost}}}</span>{{/if}}
+            <a class="gen-control fas fa-trash la-ammo-edit-del" data-action="splice" data-path="{{{../path}}}.{{@index}}"></a>
+          </div>
+          <textarea name="{{{../path}}}.{{@index}}.description"
+                    placeholder="{{{../descriptionPlaceholder}}}">{{{description}}}</textarea>
+        </div>{{/each}}
+    </div>

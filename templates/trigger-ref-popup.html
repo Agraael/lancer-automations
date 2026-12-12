@@ -1,0 +1,15 @@
+<div class="la-ref-popup-head">
+    <span class="la-ref-popup-title">{{localize "LA.reactionEditor.triggerDataReference"}}</span>
+    <span class="la-ref-popup-close">&times;</span>
+</div>
+<div class="la-trigger-ref-list">
+    {{#each rows}}
+    <div class="la-trigger-ref-row{{#if active}} active{{/if}}" data-key="{{key}}">
+        <div class="la-trigger-ref-head">
+            <span class="la-caret">{{#if active}}&#9660;{{else}}&#9654;{{/if}}</span>
+            <span>{{key}}</span>
+        </div>
+        <div class="la-trigger-ref-body{{#if active}} open{{/if}}">{{#each fields}}<span class="la-ref-tag{{#if fn}} la-ref-tag-fn{{/if}}"{{#if title}} title="{{title}}"{{/if}}>{{text}}</span>{{/each}}</div>
+    </div>
+    {{/each}}
+</div>

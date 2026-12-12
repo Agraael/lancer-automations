@@ -365,7 +365,6 @@ export function worldClockActions(clock)
 export function openWorldClocksDialog()
 {
     const lidAt = index => getWorldClocks()[index]?.lid;
-    const rowSelect = 'height:22px;margin:0;padding:0 2px;font-size:0.76em;';
     openCounterDialog({
         windowTitle: localize('LA.dialogTitle.worldClocks'),
         heading: localize('LA.clocks.tab.clocks'),
@@ -373,8 +372,8 @@ export function openWorldClocksDialog()
         tabs: [{ kind: 'clocks', label: localize('LA.clocks.tab.clocks'), enabled: true }],
         note: '',
         width: 640,
-        addFieldsHtml: `<select id="la-clock-tone" style="flex:0 0 auto;width:auto;">${toneOptionsHtml('progress')}</select><select id="la-clock-audience" style="flex:0 0 130px;width:130px;">${audienceOptionsHtml({ visibility: 'gm' })}</select>`,
-        rowFieldsHtml: clock => `<select class="la-clock-row-field" data-field="tone" style="flex:0 0 76px;width:76px;${rowSelect}">${toneOptionsHtml(clock.tone)}</select><select class="la-clock-row-field" data-field="audience" style="flex:0 0 110px;width:110px;${rowSelect}">${audienceOptionsHtml(clock)}</select>`,
+        addFieldsHtml: `<select id="la-clock-tone">${toneOptionsHtml('progress')}</select><select id="la-clock-audience">${audienceOptionsHtml({ visibility: 'gm' })}</select>`,
+        rowFieldsHtml: clock => `<select class="la-clock-row-field" data-field="tone">${toneOptionsHtml(clock.tone)}</select><select class="la-clock-row-field" data-field="audience">${audienceOptionsHtml(clock)}</select>`,
         setRowField: (index, field, value) => (field === 'tone' ? setWorldClockTone(lidAt(index), value) : patchClock(lidAt(index), audienceOfChoice(value))),
         list: () => getWorldClocks(),
         fill: (_kind, clock) => worldClockFill(clock),

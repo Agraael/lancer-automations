@@ -26,6 +26,7 @@ import { getActorMaxThreat, getActorMaxReach_WithBonus, getSensorRange_WithBonus
 import { awaitMovementSettled } from '../movement/move-api.js';
 import { _rulerMove } from '../movement/move-tracking.js';
 import { trimPathToPosition } from '../movement/path-replay.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const STATUS_ID = 'preparing';
 const PRESET_REACTION = 'Prepared Action';
@@ -497,18 +498,25 @@ export async function pickPrepared(token, { preview = false, onPreview = null } 
         return rows;
     };
 
-    const link = (key, icon, labelKey) => `<span data-head="${key}"><i class="${icon}"></i> ${localize(labelKey)}</span>`;
-    const sentence = (links, body) => `<div class="la-prep-sentence"><span class="la-prep-links">${link('action', 'fas fa-rotate-left', 'LA.prepare.changeAction')}${links}</span>${body} <b>${escapeHtml(chosen.name)}</b>.</div>`;
+    const link = (key, icon, labelKey) => ({ key, icon, label: localize(labelKey) });
+    const mark = name => `<b>${escapeHtml(name)}</b>`;
 
     const getHead = () =>
     {
         if (!chosen)
             return '';
-        if (own)
-            return `${sentence(link('presets', 'fas fa-list', 'LA.prepare.presets'), `<em>${localize('LA.prepare.then')}</em>`)}<textarea class="la-prep-text" placeholder="${escapeHtml(localize('LA.prepare.triggerPlaceholder'))}"></textarea>`;
 
-        const body = `<em>${localize('LA.prepare.sentenceWhen')}</em> ${whoNames(name => `<b>${escapeHtml(name)}</b>`)} ${eventText(currentPreset(), name => `<b>${escapeHtml(name)}</b>`)}<em>${localize('LA.prepare.sentenceThen')}</em>`;
-        return sentence(link('own', 'fas fa-keyboard', 'LA.prepare.writeOwn'), body);
+        return renderLATemplateSync('flow/prepare-head.html', {
+            own,
+            name: chosen.name,
+            links: [link('action', 'fas fa-rotate-left', 'LA.prepare.changeAction'), own ? link('presets', 'fas fa-list', 'LA.prepare.presets') : link('own', 'fas fa-keyboard', 'LA.prepare.writeOwn')],
+            thenLabel: localize('LA.prepare.then'),
+            placeholder: localize('LA.prepare.triggerPlaceholder'),
+            when: localize('LA.prepare.sentenceWhen'),
+            sentenceThen: localize('LA.prepare.sentenceThen'),
+            who: own ? '' : whoNames(mark),
+            event: own ? '' : eventText(currentPreset(), mark),
+        }).trim();
     };
 
     const textOf = card => String(card.element.find('.la-prep-text').val() ?? '').trim();
@@ -723,9 +731,12 @@ export async function pickPrepared(token, { preview = false, onPreview = null } 
 
 function chatDetail(token, prepared)
 {
-    const trigger = prepared.trigger ? `<span class="la-prep-line">${escapeHtml(prepared.trigger)}</span>` : '';
-    const rule = escapeHtml(localizeFormat('LA.prepare.rule', { name: token.name }));
-    return `<span class="la-prep-chat"><span class="la-prep-line"><b>${localize('LA.prepare.holding')}</b> ${escapeHtml(prepared.name.toUpperCase())}</span>${trigger}<span class="la-prep-rule">${rule}</span></span>`;
+    return renderLATemplateSync('flow/prepare-chat.html', {
+        holding: localize('LA.prepare.holding'),
+        name: prepared.name.toUpperCase(),
+        trigger: prepared.trigger,
+        rule: localizeFormat('LA.prepare.rule', { name: token.name }),
+    }).trim();
 }
 
 async function preparePickStep(state)
@@ -1017,7 +1028,7 @@ export function registerPrepareFlow(flowSteps, flows)
 
         api.registerDefaultGeneralAutomations({
             [PRESET_REACTION]: {
-                category: 'General',
+                category: 'LA - General',
                 reactions: [
                     {
                         ...shared,

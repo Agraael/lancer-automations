@@ -1,0 +1,22 @@
+{{#*inline "row"}}
+<div class="la-api-ref-row"{{#if summary}} title="{{summary}}"{{/if}}>
+    <span class="la-api-ref-name{{#if hasDoc}} la-api-ref-doc{{/if}}"{{#if hasDoc}} data-name="{{docName}}" title="{{localize "LA.apiRef.openDoc"}}"{{/if}}>{{name}}</span>
+    <span class="la-api-ref-args">{{args}}</span>
+    {{#if returns}}<span class="la-api-ref-returns">&rarr; {{returns}}</span>{{/if}}
+    {{#if hasDoc}}<a class="la-api-ref-doc la-api-ref-doc-icon" data-name="{{docName}}" title="{{localize "LA.apiRef.openDoc"}}"><i class="fas fa-book"></i></a>{{/if}}
+</div>
+{{/inline}}
+{{#if query}}
+{{#each hits}}{{> row}}{{else}}<div class="la-api-ref-note la-api-ref-empty">{{empty}}</div>{{/each}}
+{{#if more}}<div class="la-api-ref-note la-api-ref-more">{{more}}</div>{{/if}}
+{{else}}
+{{#each groups}}
+<div class="la-api-ref-group">
+    <div class="la-api-ref-head">
+        <span class="la-caret">&#9654;</span>
+        <span>{{localize label}}</span>
+    </div>
+    <div class="la-api-ref-body">{{#each rows}}{{> row}}{{/each}}</div>
+</div>
+{{/each}}
+{{/if}}

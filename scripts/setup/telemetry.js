@@ -2,6 +2,8 @@ import { getSupabase } from "./supabase-client.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { queueFirstRun } from "./first-run-queue.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 import { MODULE_ID } from '../tools/constants.js';
 const INSTALL_ID_SETTING = "dataInstallId";
@@ -112,19 +114,15 @@ async function _showFirstLaunchPopup()
             resolve(value);
         };
 
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.lancerAutomations'),
-            content: `
-                <div class="lancer-dialog-header">
-                    <div class="lancer-dialog-title">${localize('LA.telemetry.consent.title')}</div>
-                </div>
-                <div style="padding: 8px 10px; line-height: 1.5;">
-                    <p>${localize('LA.telemetry.consent.intro')}</p>
-                    <p>${localize('LA.telemetry.consent.whatSent')}</p>
-                    <p>${localize('LA.telemetry.consent.alreadyCounted')}</p>
-                    <p>${localize('LA.telemetry.consent.changeMind')}</p>
-                </div>
-            `,
+            content: renderLATemplateSync('telemetry/consent.html', {
+                title: localize('LA.telemetry.consent.title'),
+                intro: localize('LA.telemetry.consent.intro'),
+                whatSent: localize('LA.telemetry.consent.whatSent'),
+                alreadyCounted: localize('LA.telemetry.consent.alreadyCounted'),
+                changeMind: localize('LA.telemetry.consent.changeMind'),
+            }),
             buttons: {
                 gm: {
                     icon: '<i class="fas fa-crown"></i>',
@@ -197,9 +195,9 @@ async function _handleStartup()
     await queueFirstRun(() => _runFirstLaunch());
 }
 
-class ConsentMenu extends FormApplication
+class ConsentMenu extends foundry.applications.api.ApplicationV2
 {
-    render()
+    async render()
     {
         const current = getModuleSetting(CONSENT_SETTING);
 
@@ -216,7 +214,7 @@ class ConsentMenu extends FormApplication
             ui.notifications.info(localizeFormat('LA.notify.nowCountedAs', { role }));
         };
 
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.changeDataConsent'),
             content: localizeFormat('LA.telemetry.currentRolePrompt', { label }),
             buttons: {
@@ -235,8 +233,6 @@ class ConsentMenu extends FormApplication
         }, { width: 420 }).render(true);
         return this;
     }
-    async _updateObject()
-    {}
 }
 
 Hooks.once("setup", () =>

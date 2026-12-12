@@ -1,0 +1,11 @@
+<div class="la-blocks-gallery-head"><span>{{hint}}</span><a class="la-blocks-help" data-frame-help title="{{help}}"><i class="fas fa-question-circle"></i></a></div>
+<div class="la-blocks-gallery">
+    <button type="button" class="la-blocks-frame la-blocks-frame-blank" data-frame="blank"><b>{{blank.title}}</b><span>{{blank.text}}</span></button>
+    {{#each frames}}
+    <button type="button" class="la-blocks-frame" data-frame="{{id}}">
+        <b>{{title}}</b>
+        <span>{{summary}}</span>
+        <small>{{scope}} · {{fields}}</small>
+    </button>
+    {{/each}}
+</div>

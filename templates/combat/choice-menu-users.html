@@ -1,0 +1,8 @@
+{{#each users}}
+            <div class="la-choice-user-card {{#if selected}}selected{{/if}}"
+                 data-user-id="{{{id}}}">
+                <img src="{{{avatar}}}" />
+                <div class="la-choice-user-name">{{{name}}}</div>
+                {{#if isGM}}<i class="fas fa-crown la-choice-user-gm"></i>{{/if}}
+            </div>
+        {{/each}}

@@ -1,0 +1,123 @@
+
+            <div class="la-extras-drawer lancer-dialog-base">
+                <div class="la-extras-drawer-head">
+                    <div class="la-extras-drawer-lead">
+                        <span class="la-extras-drawer-back" title="{{{labels.back}}}" style="display:none;"><i class="fas fa-arrow-left"></i></span>
+                        <div class="la-extras-drawer-title">New Action</div>
+                    </div>
+                    <span class="la-extras-drawer-close" title="{{{labels.close}}}">&times;</span>
+                </div>
+                <div class="la-extras-editor-action">
+                    <div class="la-extras-action-fields">
+                    <div class="la-extras-act-basics">
+                    <div class="la-extras-act-grid">
+                        <span class="la-extras-act-icon la-extras-icon-pick" title="Click to change icon">{{{actIcon}}}</span>
+                        <input type="text" class="la-extras-act-name la-extras-in" placeholder="{{{labels.name}}}">
+                        <select class="la-extras-act-act la-extras-in">{{#each activations}}<option value="{{this}}">{{this}}</option>{{/each}}</select>
+                    </div>
+                    <textarea class="la-extras-act-detail la-extras-area" placeholder="{{{labels.detail}}}" rows="2"></textarea>
+                    <div class="la-extras-act-limits">
+                        <label class="la-extras-limit"><input type="checkbox" class="la-extras-act-loading"> Loading</label>
+                        <label class="la-extras-limit">Limited <input type="number" class="la-extras-act-uses la-extras-num" placeholder="—" min="1" max="99"></label>
+                        <label class="la-extras-limit">Recharge <input type="number" class="la-extras-act-recharge la-extras-num" placeholder="—" min="2" max="6"></label>
+                        <label class="la-extras-limit">Per Turn <input type="number" class="la-extras-act-perturn la-extras-num" placeholder="—" min="1" max="9"></label>
+                        <label class="la-extras-limit">Per Round <input type="number" class="la-extras-act-perround la-extras-num" placeholder="—" min="1" max="9"></label>
+                        {{{tierAct}}}
+                    </div>
+                    </div>
+                    <div class="la-extras-overlay-note" style="display:none;">Attack or damage attached to this action. The action itself is untouched.</div>
+                    <div class="la-extras-combat la-extras-box">
+                        <div class="la-extras-line">
+                            <span class="la-extras-caps">Combat</span>
+                            <div class="la-extras-combat-seg">
+                                {{#each combatModes}}<label class="la-extras-seg-opt{{#unless @last}} is-split{{/unless}}"><input type="radio" name="la-extras-combat-mode" value="{{value}}"{{#unless value}} checked{{/unless}}>{{label}}</label>{{/each}}
+                            </div>
+                        </div>
+                        <div class="la-extras-combat-fields">
+                            <div class="la-extras-combat-attack">
+                                <label class="la-extras-mini">Acc<input type="number" class="la-extras-act-acc" value="0"></label>
+                                <label class="la-extras-mini">Diff<input type="number" class="la-extras-act-diff" value="0"></label>
+                                <label class="la-extras-mini">Bonus<input type="number" class="la-extras-act-atkbonus" value="0"></label>
+                                <label class="la-extras-mini is-end"><input type="checkbox" class="la-extras-act-melee"> Melee</label>
+                            </div>
+                            <div class="la-extras-tags">
+                                {{#each combatTags}}<label data-modes="{{modes}}" class="la-extras-mini"><input type="checkbox" class="la-extras-wtag" value="{{lid}}"> {{label}}</label>{{/each}}
+                            </div>
+                            <div class="la-extras-sub">
+                                <div class="la-extras-line"><span class="la-extras-dimtext">Dmg</span><span class="la-extras-dmg-add la-extras-adder" title="Add damage"><i class="fas fa-plus"></i></span></div>
+                                <div class="la-extras-dmg-rows la-extras-stack">{{{dmgRow}}}</div>
+                            </div>
+                            <div class="la-extras-sub">
+                                <div class="la-extras-line"><span class="la-extras-dimtext">Range</span><span class="la-extras-range-add la-extras-adder" title="Add range"><i class="fas fa-plus"></i></span></div>
+                                <div class="la-extras-range-rows la-extras-stack">{{{rangeRow}}}</div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+                    <div class="la-extras-foot">
+                        <button class="la-extras-act-add la-extras-btn">Add Action</button>
+                    </div>
+                </div>
+                <div class="la-extras-editor-dep" style="display:none;">
+                    <input type="text" class="la-extras-dep-search" placeholder="{{{labels.searchActors}}}">
+                    <div class="la-extras-dep-pick-list lancer-scroll">{{#each depActors}}
+                <div class="la-extras-dep-pick-row" data-uuid="{{uuid}}" data-name="{{name}}">
+                    {{{icon}}}
+                    <span class="la-extras-pick-name">{{{name}}} <span class="la-extras-pick-dim">[{{{type}}}]</span></span>
+                </div>{{else}}<div class="la-extras-pick-empty">No actors in world.</div>{{/each}}</div>
+                    <button class="la-extras-dep-find-lid la-extras-wide-btn" type="button"><i class="fas fa-rocket"></i> Add by LID</button>
+                    <button class="la-extras-dep-new-spec la-extras-wide-btn is-tight" type="button"><i class="fas fa-plus"></i> {{{labels.newDeployable}}}</button>
+                </div>
+                <div class="la-extras-editor-depspec" style="display:none;">
+                    <div class="la-extras-spec-scroll">
+                        <div class="la-extras-grid3">
+                            <span class="la-extras-spec-icon la-extras-icon-pick" title="Click to change icon">{{{specIcon}}}</span>
+                            <input type="text" class="la-extras-spec-name la-extras-in" placeholder="{{{labels.name}}}">
+                            <select class="la-extras-spec-type la-extras-in">{{#each deployableTypes}}<option value="{{this}}">{{this}}</option>{{/each}}</select>
+                        </div>
+                        <input type="text" class="la-extras-spec-lid" placeholder="{{{labels.specLid}}}">
+                        <div class="la-extras-box">
+                            <div class="la-extras-caps">{{{labels.specStats}}}</div>
+                            <div class="la-extras-stats">
+                                {{#each specStats}}<label class="la-extras-mini is-spread">{{label}}<input type="text" class="la-extras-spec-stat la-extras-stat-in{{#if wide}} is-wide{{/if}}" data-key="{{key}}" placeholder="{{placeholder}}"></label>{{/each}}
+                            </div>
+                        </div>
+                        <div class="la-extras-box">
+                            <div class="la-extras-caps">{{{labels.specActivation}}}</div>
+                            <div class="la-extras-acts">
+                                {{#each specActivations}}<span>{{label}}</span><select class="la-extras-spec-act" data-key="{{key}}">{{#unless first}}<option value="">—</option>{{/unless}}{{#each @root.activations}}<option value="{{this}}">{{this}}</option>{{/each}}</select>{{/each}}
+                            </div>
+                        </div>
+                        <textarea class="la-extras-spec-detail la-extras-area" placeholder="{{{labels.detail}}}" rows="3"></textarea>
+                        <input type="text" class="la-extras-spec-tags" placeholder="{{{labels.specTags}}}">
+                        <div class="la-extras-box">
+                            <div class="la-extras-line"><span class="la-extras-dimtext">{{{labels.specActions}}}</span><span class="la-extras-spec-action-add la-extras-adder" title="{{{labels.addAction}}}"><i class="fas fa-plus"></i></span></div>
+                            <div class="la-extras-spec-actions la-extras-stack"></div>
+                        </div>
+                        <div class="la-extras-spec-own"></div>
+                        {{#if showTier}}<div class="la-extras-spec-tier-row"><span class="la-extras-dimtext">{{{labels.specTier}}}</span><span class="la-extras-spec-tier">{{{tierSpec}}}</span></div>{{/if}}
+                    </div>
+                    <div class="la-extras-spec-paste-box" style="display:none;">
+                        <textarea class="la-extras-spec-paste" rows="5" placeholder="{{{labels.paste}}}"></textarea>
+                        <div class="la-extras-spec-paste-warn" style="display:none;"></div>
+                        <div class="la-extras-fill-row"><button type="button" class="la-extras-spec-fill la-extras-btn">{{{labels.fillForm}}}</button></div>
+                    </div>
+                    <div class="la-extras-pair">
+                        <button type="button" class="la-extras-spec-paste-open la-extras-ghost-btn"><i class="fas fa-paste"></i> {{{labels.pasteJson}}}</button>
+                        <button type="button" class="la-extras-spec-copy la-extras-ghost-btn"><i class="fas fa-copy"></i> {{{labels.copyJson}}}</button>
+                    </div>
+                    <div class="la-extras-foot"><button type="button" class="la-extras-spec-save la-extras-btn">{{{labels.addDeployable}}}</button></div>
+                </div>
+                <div class="la-extras-editor-bar" style="display:none;">
+                    <div class="la-extras-bar-grid">
+                        <input type="text" class="la-extras-bar-label la-extras-in" placeholder="{{{labels.label}}}" maxlength="14">
+                        <input type="color" class="la-extras-bar-color" value="#66cc66">
+                    </div>
+                    <div class="la-extras-bar-pair">
+                        <input type="number" class="la-extras-bar-val la-extras-in" placeholder="{{{labels.value}}}" value="1">
+                        <input type="number" class="la-extras-bar-max la-extras-in" placeholder="Max" value="3">
+                    </div>
+                    <button class="la-extras-bar-add">Add Resource</button>
+                </div>
+            </div>
+        

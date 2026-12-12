@@ -4,7 +4,7 @@ import { getModuleSetting, getExternalSetting } from '../tools/settings-utils.js
 const SOCKET_CHANNEL = `module.${MODULE_ID}`;
 const DSN_ID = 'dice-so-nice';
 const DICE_STEP = `${MODULE_ID}:diceFirst`;
-const SHOWN_FLAG = 'laDiceShown';
+export const SHOWN_FLAG = 'laDiceShown';
 const WAIT_CAP_MS = 10000;
 const POLL_MS = 30;
 

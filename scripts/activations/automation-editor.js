@@ -1,14 +1,20 @@
 import { MODULE_ID, PILOT_LINKED_ITEM_TYPES as RUNS_ON_ITEM_TYPES, RUNS_ON_CHOICES } from "../tools/constants.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
-import { localize, localizeFormat, escapeHtml } from "../tools/string-utils.js";
+import { localize, localizeFormat } from "../tools/string-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { addResizeIcon } from "../tools/dom-utils.js";
+import { renderLATemplate } from "../tools/template-utils.js";
 import { openItemBrowserDialog, attachEditorResizeObserver } from "../tools/misc-tools.js";
 import { installLancerHints } from "../setup/codemirror-hints.js";
-import { openApiRefPopup } from "./api-reference-popup.js";
+import { openApiRefPopup, openTriggerRefPopup } from "./api-reference-popup.js";
 import { openDeployablePicker, openDocumentPicker } from "../interactive/deployables.js";
 import { getDefaultGeneralAutomationRegistry } from "./automation-registry.js";
 import { ACTIVATION_TRIGGER_SELECTOR, BUILT_IN_TRIGGERS, TRIGGER_GROUPS, TARGET_CAPABLE_TRIGGERS, SOURCE_MATCH_TRIGGERS } from "./trigger-catalog.js";
 import { AutomationManager, clearScriptCache, stringToFunction, stringToAsyncFunction } from "./automation-manager.js";
+import { BlocksDrawer, quote } from "./automation-blocks.js";
+
+let lastEditorSection = 'triggers';
 
 // "Actor.<id>" keys point at a world actor rather than a compendium item.
 function resolveKeyedDocument(lid)
@@ -17,24 +23,75 @@ function resolveKeyedDocument(lid)
     return match ? (game.actors.get(match[1]) ?? null) : null;
 }
 
-export class AutomationEditor extends FormApplication
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class AutomationEditor extends HandlebarsApplicationMixin(ApplicationV2)
 {
 
-    static get defaultOptions()
+    static DEFAULT_OPTIONS = {
+        id: "reaction-editor",
+        tag: "form",
+        classes: ["lancer-reaction-editor", "lancer-dialog-base", "lancer-no-title", "themed", "theme-light"],
+        window: {
+            title: 'LA.dialogTitle.editActivation',
+            resizable: true
+        },
+        position: {
+            width: 860
+        },
+        form: {
+            handler: AutomationEditor.#onSubmitForm,
+            closeOnSubmit: false
+        }
+    };
+
+    static PARTS = {
+        form: { template: `modules/lancer-automations/templates/automation-editor.html` }
+    };
+
+    constructor(object = {}, options = {})
     {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            title: localize('LA.dialogTitle.editActivation'),
-            id: "reaction-editor",
-            template: `modules/lancer-automations/templates/automation-editor.html`,
-            width: 860,
-            height: Math.min(1100, Math.max(640, Math.round(document.documentElement.clientHeight * 0.9))),
-            resizable: true,
-            closeOnSubmit: false,
-            classes: ["lancer-reaction-editor", "lancer-dialog-base", "lancer-no-title"]
-        });
+        super(foundry.utils.mergeObject({ position: { height: Math.min(1100, Math.max(640, Math.round(document.documentElement.clientHeight * 0.9))) } }, options));
+        this.object = object;
     }
 
-    async getData()
+    async render(options, _options)
+    {
+        const open = foundry.applications.instances.get(this.id);
+
+        if (open && open !== this && open.rendered)
+        {
+            await open.close();
+
+            if (open.rendered)
+            {
+                open.bringToFront();
+                return this;
+            }
+        }
+
+        return super.render(options, _options);
+    }
+
+    async _renderFrame(options)
+    {
+        const frame = await super._renderFrame(options);
+        addResizeIcon(frame);
+        return frame;
+    }
+
+    async _onRender()
+    {
+        this.activateListeners($(this.element).find('.la-ed-form'));
+    }
+
+    /** @this {AutomationEditor} */
+    static async #onSubmitForm(event, form, formData)
+    {
+        await this._onSubmit(event, formData.object);
+    }
+
+    async _prepareContext()
     {
         const config = this.object;
         const automation = config.reaction || {};
@@ -126,7 +183,8 @@ export class AutomationEditor extends FormApplication
             onPreDamage: "{ triggeringToken, weapon, targets, hitTokens, attackType, actionName, tags, actionData, flowState, distanceToTrigger, canTriggerReaction}",
             onDamage: "{ triggeringToken, weapon, target, hitTokens, damages, types, isCrit, isHit, attackType, actionName, tags, actionData, flowState, distanceToTrigger, canTriggerReaction}",
             onPreMove: "{ triggeringToken, distanceToMove, elevationToMove, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, isUndo, isModified, pathHexes }, cancel(), cancelTriggeredMove(reasonText, allowConfirm, userIdControl, preConfirm, postChoice), changeTriggeredMove(position, extraData, reasonText, allowConfirm, userIdControl, preConfirm, postChoice), distanceToTrigger, canTriggerReaction}",
-            onMove: "{ triggeringToken, distanceMoved, elevationMoved, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, pathHexes, isFreeMovement, movementCost, isModified, extraData }, distanceToTrigger, canTriggerReaction}",
+            onMove: "{ triggeringToken, distanceMoved, elevationMoved, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, pathHexes, isFreeMovement, movementCost, isModified, extraData }, moveLeg: { start, end, boosted, granted, spentBefore, spentAfter, boostId, endsBoost }, distanceToTrigger, canTriggerReaction}",
+            onPostMove: "{ triggeringToken, distanceMoved, elevationMoved, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, pathHexes, isFreeMovement, movementCost, isModified, extraData }, moveLeg: { start, end, boosted, granted, spentBefore, spentAfter, boostId, endsBoost }, distanceToTrigger, canTriggerReaction}",
             onTurnStart: "{ triggeringToken, distanceToTrigger, canTriggerReaction}",
             onTurnEnd: "{ triggeringToken, distanceToTrigger, canTriggerReaction}",
             onRoundStart: "{ combat, round, canTriggerReaction}",
@@ -152,6 +210,7 @@ export class AutomationEditor extends FormApplication
             onInvadeHit: "{ triggeringToken, techItem, targets: [{target, roll, crit}], hitTokens, actionName, isInvade, tags, actionData, flowState, distanceToTrigger, canTriggerReaction}",
             onCheck: "{ triggeringToken, statName, roll, total, success, checkAgainstToken, targetVal, flowState, distanceToTrigger, canTriggerReaction}",
             onInitCheck: "{ triggeringToken, statName, checkAgainstToken, targetVal, cancelCheck(reasonText, title, allowConfirm, userIdControl), flowState, distanceToTrigger, canTriggerReaction}",
+            onSearch: "{ triggeringToken, target, hitTokens, found, distanceToTrigger, canTriggerReaction}",
             onInitAttack: "{ triggeringToken, weapon, targets, hitTokens, actionName, tags, actionData, cancelAttack(reasonText, title, allowConfirm, userIdControl), flowState, distanceToTrigger, canTriggerReaction}",
             onInitTechAttack: "{ triggeringToken, techItem, targets, hitTokens, actionName, isInvade, tags, actionData, cancelTechAttack(reasonText, title, allowConfirm, userIdControl), flowState, distanceToTrigger, canTriggerReaction}",
             onInitActivation: "{ triggeringToken, actionType, actionName, item, actionData, deployable, endActivation, cancelAction(reasonText, title, allowConfirm, userIdControl), flowState, distanceToTrigger, canTriggerReaction}",
@@ -167,6 +226,7 @@ export class AutomationEditor extends FormApplication
             onHeatLoss: "{ triggeringToken, heatCleared, currentHeat, distanceToTrigger, canTriggerReaction}",
             onPreInvoluntaryMove: "{ triggeringToken, distanceToMove, elevationToMove, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, isUndo, isModified, pathHexes }, sourceToken, actionName, item, cancel(), cancelTriggeredMove(reasonText, allowConfirm, userIdControl, preConfirm, postChoice), changeTriggeredMove(position, extraData, reasonText, allowConfirm, userIdControl, preConfirm, postChoice), distanceToTrigger, canTriggerReaction}",
             onInvoluntaryMove: "{ triggeringToken, distanceMoved, elevationMoved, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, pathHexes, isFreeMovement, movementCost, isModified, extraData }, sourceToken, actionName, item, distanceToTrigger, canTriggerReaction}",
+            onPostInvoluntaryMove: "{ triggeringToken, distanceMoved, elevationMoved, startPos, endPos, isDrag, moveInfo: { isInvoluntary, isTeleport, pathHexes, isFreeMovement, movementCost, isModified, extraData }, sourceToken, actionName, item, distanceToTrigger, canTriggerReaction}",
             onRoll: "{ triggeringToken, rollType: 'attackRoll'|'techAttackRoll'|'damageRoll'|'skillRoll'|'structureRoll'|'stressRoll', roll, total, success, targets, item, isReroll, rerollCount, hitTokens, reroll(reasonText, subtype, title, allowConfirm, userIdControl), changeRoll(newTotal, reasonText, title, allowConfirm, userIdControl), flowState, distanceToTrigger, canTriggerReaction}",
             onDeploy: "{ triggeringToken, item, deployedTokens, deployType, distanceToTrigger, canTriggerReaction}",
             onUpdate: "{ triggeringToken, document, change, options, distanceToTrigger, canTriggerReaction}",
@@ -208,7 +268,6 @@ export class AutomationEditor extends FormApplication
             sceneId: automation.sceneId || "",
             sceneOptions: game.scenes.map(scene => ({ id: scene.id, name: scene.name })).sort((left, right) => left.name.localeCompare(right.name)),
             triggerPairs,
-            bandOpen: !automation.triggers?.length || !getModuleSetting('reactionEditorBandFolded'),
             customTriggers: (automation.triggers || []).filter(trigger => !BUILT_IN_TRIGGERS.has(trigger)).join(", "),
             evaluate: automation.evaluate?.toString() || "return true;",
             triggerHelp: this._triggerHelp,
@@ -236,6 +295,15 @@ export class AutomationEditor extends FormApplication
                 "Protocol": "Protocol",
                 "Other": "Other"
             },
+            reminderAudience: automation.reminderAudience || "",
+            reminderAudienceOptions: {
+                "": localize('LA.reactionEditor.reminderAudienceWorld'),
+                owner: localize('LA.reactionEditor.reminderAudienceOwner'),
+                gm: localize('LA.reactionEditor.reminderAudienceGm'),
+                both: localize('LA.reactionEditor.reminderAudienceBoth')
+            },
+            reminderLine: automation.reminderLine || "",
+            reminderButton: automation.reminderButton || "",
             frequency: automation.frequency || "Unlimited",
             frequencyOptions: {
                 "1/Round": "1/Round",
@@ -252,13 +320,11 @@ export class AutomationEditor extends FormApplication
             }
         };
 
-        return result;
+        return /** @type {any} */ (result);
     }
 
     activateListeners(html)
     {
-        super.activateListeners(html);
-
         this._bindDirtyTracking(html);
         html.find('.la-close-btn').on('click', () => this.close());
 
@@ -275,6 +341,38 @@ export class AutomationEditor extends FormApplication
 
         generalCheckbox.on('change', toggleFields);
         toggleFields();
+
+        const titleName = html.find('.la-ed-title-name');
+        const titleSub = html.find('.la-ed-title-sub');
+        let foundItemTitle = generalCheckbox.prop('checked') ? null : (titleName.text().trim() || null);
+
+        const updateTitle = () =>
+        {
+            const isGeneral = generalCheckbox.prop('checked');
+            const lid = String(html.find('input[name="lid"]').val() ?? '').trim();
+            const name = isGeneral ? String(html.find('input[name="name"]').val() ?? '').trim() : (lid ? foundItemTitle : null);
+            const sub = isGeneral ? localize('LA.reactionEditor.scopeGeneralHint') : (lid || localize('LA.reactionEditor.notBoundYet'));
+            titleName.text(name || localize(isGeneral ? 'LA.reactionEditor.newGeneralAutomation' : 'LA.reactionEditor.newAutomation'));
+            titleSub.text(sub).attr('title', sub);
+            html.find('.la-scope-switch button').each(function ()
+            {
+                this.setAttribute('aria-pressed', String((this.dataset.scope === 'general') === isGeneral));
+            });
+        };
+
+        const setFoundItemTitle = (name) =>
+        {
+            foundItemTitle = name;
+            updateTitle();
+        };
+
+        html.find('.la-scope-switch button').on('click', (event) =>
+        {
+            generalCheckbox.prop('checked', event.currentTarget.dataset.scope === 'general').trigger('change');
+        });
+        generalCheckbox.on('change', updateTitle);
+        html.find('input[name="name"], input[name="lid"]').on('input', updateTitle);
+        updateTitle();
 
         // Clipboard copy: read live form + editor values
         html.find('.clipboard-copy').on('click', async () =>
@@ -303,6 +401,9 @@ export class AutomationEditor extends FormApplication
                     effectDescription: String(html.find('textarea[name="effectDescription"]').val() || ""),
                     actionType: String(html.find('select[name="actionType"]').val() || existingAutomation.actionType || "Automation"),
                     frequency: String(html.find('select[name="frequency"]').val() || existingAutomation.frequency || "Unlimited"),
+                    reminderAudience: String(html.find('select[name="reminderAudience"]').val() || ""),
+                    reminderLine: String(html.find('input[name="reminderLine"]').val() || ""),
+                    reminderButton: String(html.find('input[name="reminderButton"]').val() || ""),
                     checkReaction: html.find('input[name="checkReaction"]').prop('checked'),
                     requireCanProvoke: html.find('input[name="requireCanProvoke"]').prop('checked'),
                     checkUsage: html.find('input[name="checkUsage"]').prop('checked'),
@@ -323,7 +424,7 @@ export class AutomationEditor extends FormApplication
                     onInit: this.onInitEditor ? this.onInitEditor.getValue() : (html.find('textarea[name="onInit"]').val() || ""),
                     onMessage: this.onMessageEditor ? this.onMessageEditor.getValue() : (html.find('textarea[name="onMessage"]').val() || ""),
                     reactionPath: String(html.find('input[name="reactionPath"]').val() || ""),
-                    comments: String(html.find('input[name="commentsItem"], input[name="commentsGeneral"]').filter(':visible').val() || ""),
+                    comments: String(html.find(html.find('#isGeneral').prop('checked') ? 'input[name="commentsGeneral"]' : 'input[name="commentsItem"]').val() || ""),
                     dispositionFilter: dispositionFilter.length ? dispositionFilter : null,
                 };
 
@@ -386,6 +487,8 @@ export class AutomationEditor extends FormApplication
             if (compiled)
                 ui.notifications.info(localizeFormat('LA.notify.compiledFunctions', { count: compiled, base }));
         });
+
+        html.find('.la-copy-toggle-macro').on('click', () => this._copyToggleMacro(html));
 
         html.find('.clipboard-paste').on('click', async () =>
         {
@@ -482,6 +585,47 @@ export class AutomationEditor extends FormApplication
         html.on('change', ACTIVATION_TRIGGER_SELECTOR, toggleRecursionWarning);
         toggleActivationFields();
 
+        const alsoBox = html.find('.la-do-also-box');
+
+        const activationCase = () =>
+        {
+            const type = activationTypeSelect.val();
+            const isGeneral = generalCheckbox.prop('checked');
+
+            if (type === 'flow')
+                return [isGeneral ? 'flowGeneral' : 'flowItem'];
+            if (type !== 'macro' && type !== 'code')
+                return ['none'];
+            return activationModeSelect.val() === 'after' ? [type, isGeneral ? 'alsoCard' : 'alsoItem'] : [type];
+        };
+
+        const describeActivation = () => activationCase().map(key => localize(`LA.reactionEditor.doDesc${key[0].toUpperCase()}${key.slice(1)}`)).join(' ');
+
+        const syncDoButtons = () =>
+        {
+            const type = activationTypeSelect.val();
+            html.find('[data-activation-type]').each(function ()
+            {
+                this.setAttribute('aria-pressed', String(this.dataset.activationType === type));
+            });
+            alsoBox.prop('checked', activationModeSelect.val() === 'after');
+            html.find('.la-do-also').toggle(type === 'macro' || type === 'code');
+            html.find('.la-do-desc').text(describeActivation());
+        };
+
+        html.find('[data-activation-type]').on('click', (event) =>
+        {
+            activationTypeSelect.val(event.currentTarget.dataset.activationType).trigger('change');
+        });
+        alsoBox.on('change', () =>
+        {
+            activationModeSelect.val(alsoBox.prop('checked') ? 'after' : 'instead').trigger('change');
+        });
+        activationTypeSelect.on('change', syncDoButtons);
+        activationModeSelect.on('change', syncDoButtons);
+        generalCheckbox.on('change', syncDoButtons);
+        syncDoButtons();
+
         html.find('.show-item-btn').on('click', async (ev) =>
         {
             ev.preventDefault();
@@ -500,6 +644,14 @@ export class AutomationEditor extends FormApplication
         const previewContainer = html.find('.item-preview-container');
         const showItemBtn = html.find('.show-item-btn');
         const previewItemName = html.find('#preview-item-name');
+        const lidHint = html.find('.la-lid-hint');
+
+        const setPreviewState = (state) =>
+        {
+            lidHint.toggle(state === 'empty');
+            previewContainer.toggle(state !== 'empty');
+            previewContainer.toggleClass('la-found', state === 'found').toggleClass('la-missing', state === 'missing');
+        };
 
         const actionTypeSelect = html.find('#actionType');
         const frequencySelect = html.find('#frequency');
@@ -507,12 +659,14 @@ export class AutomationEditor extends FormApplication
         const autoActivateCheckbox = html.find('input[name="autoActivate"]');
         const forceSyncOption = html.find('.force-sync-option');
         const frequencyOption = html.find('.frequency-option');
+        const reminderOption = html.find('.reminder-option');
 
         const syncAutoActivateLock = () =>
         {
             const checked = autoActivateCheckbox.prop('checked');
             forceSyncOption.toggle(checked);
             frequencyOption.toggle(!checked);
+            reminderOption.toggle(!checked);
         };
 
         autoActivateCheckbox.on('change', syncAutoActivateLock);
@@ -524,7 +678,11 @@ export class AutomationEditor extends FormApplication
             const reactionPath = pathInput.val()?.trim() || "";
 
             if (!lid)
+            {
+                setPreviewState('empty');
+                setFoundItemTitle(null);
                 return;
+            }
 
             let foundItemUuid = null;
             let foundItemName = null;
@@ -558,7 +716,13 @@ export class AutomationEditor extends FormApplication
             }
 
             if (!foundItemUuid)
+            {
+                previewItemName.text(localize('LA.reactionEditor.noItemFound'));
+                html.find('#preview-action-name').hide();
+                setPreviewState('missing');
+                setFoundItemTitle(null);
                 return;
+            }
 
             let foundActionName = null;
             let detectedActionType = null;
@@ -636,7 +800,7 @@ export class AutomationEditor extends FormApplication
                 console.warn("lancer-automations | Error resolving action name:", error);
             }
 
-            previewItemName.html(`<strong>${foundItemKind}:</strong> ${foundItemName}`);
+            previewItemName.html((await renderLATemplate('editor/preview-label.html', { label: foundItemKind, value: foundItemName })).trim());
 
             if (foundItemUuid)
             {
@@ -651,9 +815,9 @@ export class AutomationEditor extends FormApplication
             if (foundActionName && foundActionName !== foundItemName)
             {
                 if ($existingAction.length)
-                    $existingAction.html(`<strong>Action:</strong> ${foundActionName}`).show();
+                    $existingAction.html((await renderLATemplate('editor/preview-label.html', { label: 'Action', value: foundActionName })).trim()).show();
                 else
-                    previewItemName.after(`<span id="preview-action-name" style="margin-left: 10px;"><strong>Action:</strong> ${foundActionName}</span>`);
+                    previewItemName.after((await renderLATemplate('editor/preview-action.html', { value: foundActionName })).trim());
             }
             else
                 $existingAction.hide();
@@ -663,16 +827,11 @@ export class AutomationEditor extends FormApplication
                 const options = new Set(["Reaction", "Free Action", "Quick Action", "Full Action", "Protocol", "Other"]);
 
                 const $options = actionTypeSelect.find('option');
-                $options.css('color', '');
+                $options.removeClass('la-detected-option');
                 $options.each(function ()
                 {
                     if ($(this).val() === detectedActionType)
-                    {
-                        $(this).css({
-                            'color': '#4caf50',
-                            'font-weight': 'bold'
-                        });
-                    }
+                        $(this).addClass('la-detected-option');
                 });
 
                 if (autoSelect && (options.has(detectedActionType) || detectedActionType === "Other"))
@@ -683,16 +842,11 @@ export class AutomationEditor extends FormApplication
             {
                 const options = new Set(["1/Round", "Unlimited", "1/Scene", "1/Combat", "Other"]);
                 const $options = frequencySelect.find('option');
-                $options.css('color', '');
+                $options.removeClass('la-detected-option');
                 $options.each(function ()
                 {
                     if ($(this).val() === detectedFrequency)
-                    {
-                        $(this).css({
-                            'color': '#4caf50',
-                            'font-weight': 'bold'
-                        });
-                    }
+                        $(this).addClass('la-detected-option');
                 });
 
                 if (autoSelect && (options.has(detectedFrequency) || detectedFrequency === "Other"))
@@ -700,7 +854,8 @@ export class AutomationEditor extends FormApplication
             }
 
             showItemBtn.data('uuid', foundItemUuid);
-            previewContainer.show();
+            setPreviewState('found');
+            setFoundItemTitle(foundItemName);
         };
 
         const debouncedUpdate = foundry.utils.debounce(() => updatePreview(), 300);
@@ -822,15 +977,88 @@ export class AutomationEditor extends FormApplication
                 setTimeout(refreshEditors, 50);
             });
 
-            html.find('details.code-section').on('toggle', function ()
-            {
-                if (!this.open)
-                    return;
-                setTimeout(refreshEditors, 0);
-            });
-
+            this._refreshCodeEditors = () => setTimeout(refreshEditors, 0);
             setTimeout(refreshEditors, 100);
         }
+
+        const summaryLine = html.find('.la-ed-summary');
+        const isTicked = (name) => !!html.find(`input[name="${name}"]`).prop('checked');
+        const summaryText = (key) => localize(`LA.reactionEditor.summary.${key}`);
+        const renderSummary = async (context) => summaryLine.html((await renderLATemplate('editor/summary-line.html', context)).trim());
+
+        const updateSummary = async () =>
+        {
+            const triggers = [
+                ...html.find('input[name^="trigger."]:checked').map((_, input) => String($(input).attr('name')).replace('trigger.', '')).get(),
+                ...String(html.find('#custom-triggers').val() ?? '').split(',').map(entry => entry.trim()).filter(Boolean),
+            ];
+
+            summaryLine.toggleClass('la-empty', !triggers.length);
+            const text = Object.fromEntries(['noTrigger', 'noTriggerText', 'when', 'from', 'onlyIf', 'then'].map(key => [key, summaryText(key)]));
+
+            if (!triggers.length)
+            {
+                await renderSummary({ empty: true, text });
+                return;
+            }
+
+            const from = [
+                isTicked('triggerSelf') && summaryText('itself'),
+                isTicked('triggerOther') && summaryText('otherTokens'),
+                isTicked('triggerTarget') && summaryText('targetingIt'),
+                isTicked('triggerEnvironment') && summaryText('environment'),
+            ].filter(Boolean);
+
+            const dispositions = html.find('input[name^="dispositionFilter."]:checked').map((_, input) => $(input).closest('label').find('span').text().trim()).get();
+
+            const conditions = [
+                !isTicked('outOfCombat') && summaryText('inCombat'),
+                isTicked('checkReaction') && summaryText('reactionLeft'),
+                isTicked('onlyOnSourceMatch') && summaryText('sourceMatches'),
+                isTicked('requireCanProvoke') && summaryText('canBeProvoked'),
+            ].filter(Boolean);
+
+            const doing = activationCase().map(summaryText).join(' ');
+
+            await renderSummary({
+                text,
+                triggers: triggers.join(', '),
+                from: from.join(', ') || summaryText('nobody'),
+                dispositions: dispositions.join(', '),
+                conditions,
+                doing,
+                after: summaryText(isTicked('autoActivate') ? 'byItself' : 'afterReminder'),
+            });
+        };
+
+        html.on('change input', updateSummary);
+        updateSummary();
+
+        const showSection = (sectionId) =>
+        {
+            const section = html.find(`.la-ed-section[data-ed-section="${sectionId}"]`).length ? sectionId : 'triggers';
+            html.find('.la-ed-rail a').each(function ()
+            {
+                $(this).toggleClass('active', this.dataset.edSection === section);
+            });
+            html.find('.la-ed-section').each(/** @this {HTMLElement} */ function ()
+            {
+                this.hidden = this.dataset.edSection !== section;
+            });
+            lastEditorSection = section;
+            this._refreshCodeEditors?.();
+        };
+
+        this._showSection = showSection;
+        html.find('.la-ed-rail a').on('click', (event) =>
+        {
+            event.preventDefault();
+            showSection(event.currentTarget.dataset.edSection);
+        });
+        showSection(lastEditorSection);
+
+        this._blocksDrawer ??= new BlocksDrawer(this);
+        this._blocksDrawer.attach();
 
         html.find('.find-item-btn').on('click', async (ev) =>
         {
@@ -862,63 +1090,7 @@ export class AutomationEditor extends FormApplication
 
         html.find('.expand-editor').on('click', this._onExpandEditor.bind(this));
 
-        const bandFold = html.find('.la-band-fold');
-        const isShown = (element) => !$(element).closest('[style*="display: none"], [style*="display:none"]').length;
-
-        const checkedLabels = (selector) => html.find(selector).filter(':checked').filter((_, input) => isShown(input))
-            .map((_, input) => $(input).closest('label').find('span').first().text().trim()).get();
-
-        const selectedText = (selector) => (isShown(html.find(selector)) ? [html.find(selector).find('option:selected').text().trim()] : []);
-
-        const updateBandDigest = () =>
-        {
-            const triggers = [
-                ...html.find('input[name^="trigger."]:checked').map((_, input) => String($(input).attr('name')).replace('trigger.', '')).get(),
-                ...String(html.find('#custom-triggers').val() ?? '').split(',').map(entry => entry.trim()).filter(Boolean),
-            ];
-
-            const parts = [
-                checkedLabels('input[name="triggerSelf"], input[name="triggerOther"], input[name="triggerTarget"], input[name="triggerEnvironment"], input[name="outOfCombat"]'),
-                checkedLabels('input[name^="dispositionFilter."]'),
-                checkedLabels('input[name="runsOn"]'),
-                checkedLabels('input[name="checkReaction"], input[name="checkUsage"], input[name="requireCanProvoke"]'),
-                checkedLabels('input[name="autoActivate"], input[name="awaitActivationCompletion"]'),
-                [...selectedText('select[name="actionType"]'), ...selectedText('select[name="frequency"]')],
-            ].filter(labels => labels.length).map(labels => escapeHtml(labels.join(', ')));
-
-            if (triggers.length)
-                parts.unshift(`<code>${escapeHtml(triggers.join(', '))}</code>`);
-            bandFold.find('.la-fold-digest').html(parts.join('<span class="la-sep">·</span>'));
-        };
-
-        bandFold.on('change input', updateBandDigest);
-        generalCheckbox.on('change', updateBandDigest);
         const slideMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150;
-        html.find('details.code-section > summary').on('click', function (event)
-        {
-            if ($(event.target).closest('a, button, input, select').length)
-                return;
-            event.preventDefault();
-            const details = $(this).parent();
-            const content = details.children(':not(summary)').stop(true, true);
-            const closing = !!details.prop('open');
-
-            if (details.hasClass('la-band-fold'))
-                game.settings.set(MODULE_ID, 'reactionEditorBandFolded', closing);
-
-            if (closing)
-            {
-                content.slideUp(slideMs).promise().done(() =>
-                {
-                    details.prop('open', false);
-                    content.css('display', '');
-                });
-                return;
-            }
-
-            details.prop('open', true);
-            content.hide().slideDown(slideMs).promise().done(() => content.css('display', ''));
-        });
 
         const groupBody = (header) => html.find(`.trigger-group-body[data-group="${$(header).data('group')}"]`);
 
@@ -939,7 +1111,7 @@ export class AutomationEditor extends FormApplication
             const customCount = String(html.find('#custom-triggers').val() ?? '').split(',').filter(entry => entry.trim()).length;
             const total = html.find('input[name^="trigger."]:checked').length + customCount;
             html.find('.trigger-selected-count').text(`${total} selected`);
-            updateBandDigest();
+            updateSummary();
         };
 
         syncGroupCounts = updateGroupCounts;
@@ -978,7 +1150,7 @@ export class AutomationEditor extends FormApplication
                 body.find('.trigger-item').each(function ()
                 {
                     const key = String($(this).find('input').attr('name') || '').replace('trigger.', '');
-                    const match = !query || key.toLowerCase().includes(query);
+                    const match = !query || `${key} ${$(this).find('.trigger-label').text()}`.toLowerCase().includes(query);
                     $(this).toggle(match);
                     if (match)
                         visible++;
@@ -992,7 +1164,7 @@ export class AutomationEditor extends FormApplication
             });
         });
 
-        html.find('#open-api-ref').on('click', (event) =>
+        html.find('#open-api-ref').on('click', async (event) =>
         {
             event.preventDefault();
 
@@ -1002,157 +1174,27 @@ export class AutomationEditor extends FormApplication
                 return;
             }
 
-            this._apiRefPopup = openApiRefPopup();
+            this._apiRefPopup = await openApiRefPopup();
         });
 
-        html.find('#open-trigger-ref').on('click', (event) =>
+        html.find('#open-trigger-ref').on('click', async (event) =>
         {
             event.preventDefault();
 
-            if (this._triggerRefPopup && document.body.contains(this._triggerRefPopup))
+            if (this._triggerRefPopup && document.body.contains(this._triggerRefPopup.element))
             {
                 this._closeTriggerRefPopup();
                 return;
             }
 
-            const triggerHelp = this._triggerHelp ?? {};
-            const checked = new Set();
-            html.find('input[name^="trigger."]:checked').each(function ()
-            {
-                checked.add($(this).attr('name').replace('trigger.', ''));
-            });
-
-            const rows = Object.entries(triggerHelp)
-                .sort((left, right) => left[0].localeCompare(right[0]))
-                .map(([key, help]) =>
-                {
-                    const isActive = checked.has(key);
-                    const inner = help.replace(/^\{\s*|\s*\}$/g, '');
-                    // Split on commas, honoring (), {}, and [] nesting
-                    const fields = [];
-                    let depth = 0, current = '';
-
-                    for (const ch of inner)
-                    {
-                        if (ch === '(' || ch === '{' || ch === '[')
-                            depth++;
-                        else if (ch === ')' || ch === '}' || ch === ']')
-                            depth--;
-                        if (ch === ',' && depth === 0)
-                        {
-                            fields.push(current.trim());
-                            current = '';
-                        }
-                        else
-                            current += ch;
-                    }
-
-                    if (current.trim())
-                        fields.push(current.trim());
-
-                    const tagBase = "display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 0.78em; margin: 1px 2px; max-width: 100%; white-space: normal; word-break: break-word;";
-
-                    const tags = fields.map(field =>
-                    {
-                        const fnMatch = field.match(/^(\w+)\((.+)\)$/);
-                        if (fnMatch)
-                            return `<span title="${fnMatch[1]}( ${fnMatch[2]} )" style="${tagBase} background: color-mix(in srgb, var(--primary-color), transparent 75%); color: var(--la-accent); font-weight: bold; cursor: help;">${fnMatch[1]}()</span>`;
-                        if (field.match(/^\w+\(\)$/))
-                            return `<span style="${tagBase} background: color-mix(in srgb, var(--primary-color), transparent 75%); color: var(--la-accent); font-weight: bold;">${field}</span>`;
-                        return `<span style="${tagBase} background: color-mix(in srgb, var(--la-plate), var(--la-ink) 12%); color: var(--la-ink);">${field}</span>`;
-                    }).join('');
-
-                    const expanded = isActive;
-                    return `<div class="la-trigger-ref-row" data-key="${key}" style="border-bottom: 1px solid var(--la-edge); ${isActive ? 'background: color-mix(in srgb, var(--primary-color), transparent 93%);' : ''}">
-                        <div class="la-trigger-ref-head" style="padding: 5px 8px; font-weight: bold; font-size: 0.85em; ${isActive ? 'color: var(--la-accent);' : 'color: var(--la-ink);'} cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px;">
-                            <span class="la-caret" style="display: inline-block; width: 0.7em; transition: transform 0.1s;">${expanded ? '\u25BC' : '\u25B6'}</span>
-                            <span>${key}</span>
-                        </div>
-                        <div class="la-trigger-ref-body" style="padding: 0 8px 6px 20px; line-height: 1.5; display: ${expanded ? 'block' : 'none'};">${tags}</div>
-                    </div>`;
-                }).join('');
-
-            const popup = document.createElement('div');
-            popup.innerHTML = `
-                <div style="display: flex; align-items: center; padding: 6px 10px; background: var(--primary-color); color: #fff; cursor: move; border-radius: 6px 6px 0 0; font-weight: bold; font-size: 0.85em;">
-                    <span style="flex:1;">Trigger Data Reference</span>
-                    <span id="trigger-ref-close" style="cursor: pointer; font-size: 1.2em; line-height: 1;">&times;</span>
-                </div>
-                <div style="max-height: 400px; overflow-y: auto; padding: 4px;">${rows}</div>
-            `;
-            Object.assign(popup.style, {
-                position: 'fixed',
-                top: '100px',
-                left: '100px',
-                width: '420px',
-                background: 'var(--la-plate)',
-                border: '2px solid var(--primary-color)',
-                borderRadius: '6px',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
-                zIndex: '10000',
-                fontFamily: 'inherit'
-            });
-
-            const header = popup.querySelector('div');
-            let dragging = false, dx = 0, dy = 0;
-            header.addEventListener('mousedown', (event) =>
-            {
-                dragging = true;
-                dx = event.clientX - popup.offsetLeft;
-                dy = event.clientY - popup.offsetTop;
-                event.preventDefault();
-            });
-
-            const onDocMove = (event) =>
-            {
-                if (!dragging)
-                    return;
-                popup.style.left = (event.clientX - dx) + 'px';
-                popup.style.top = (event.clientY - dy) + 'px';
-            };
-
-            const onDocUp = () =>
-            {
-                dragging = false;
-            };
-
-            document.addEventListener('mousemove', onDocMove);
-            document.addEventListener('mouseup', onDocUp);
-            this._triggerRefDocHandlers = { move: onDocMove, up: onDocUp };
-
-            popup.querySelector('#trigger-ref-close').addEventListener('click', () =>
-            {
-                this._closeTriggerRefPopup();
-            });
-
-            popup.querySelectorAll('.la-trigger-ref-head').forEach(head =>
-            {
-                head.addEventListener('click', () =>
-                {
-                    const body = head.nextElementSibling;
-                    const caret = head.querySelector('.la-caret');
-                    const open = body.style.display !== 'none';
-                    body.style.display = open ? 'none' : 'block';
-                    if (caret)
-                        caret.textContent = open ? '\u25B6' : '\u25BC';
-                });
-            });
-
-            document.body.appendChild(popup);
-            this._triggerRefPopup = popup;
+            const checked = html.find('input[name^="trigger."]:checked').map((_, input) => input.name.replace('trigger.', '')).get();
+            this._triggerRefPopup = await openTriggerRefPopup(this._triggerHelp ?? {}, checked);
         });
     }
 
     _closeTriggerRefPopup()
     {
-        if (this._triggerRefDocHandlers)
-        {
-            document.removeEventListener('mousemove', this._triggerRefDocHandlers.move);
-            document.removeEventListener('mouseup', this._triggerRefDocHandlers.up);
-            this._triggerRefDocHandlers = null;
-        }
-
-        this._triggerRefPopup?.remove();
+        this._triggerRefPopup?.destroy();
         this._triggerRefPopup = null;
     }
 
@@ -1184,19 +1226,19 @@ export class AutomationEditor extends FormApplication
 
     _refreshDirtyMark()
     {
-        this.element?.find?.('.la-dirty-star').text(this._dirty ? ' *' : '');
+        $(this.element).find('.la-dirty-star').text(this._dirty ? ' *' : '');
     }
 
-    async _onSubmit(event, options = {})
+    async _onSubmit(event, formData)
     {
         this._lastSaveOk = false;
-        const icon = this.element?.find?.('.la-save-icon');
-        icon?.removeClass('far fa-save').addClass('fas fa-spinner fa-spin');
+        const icon = $(this.element).find('.la-save-icon');
+        icon.removeClass('far fa-save').addClass('fas fa-spinner fa-spin');
 
         try
         {
-            const [result] = await Promise.all([
-                super._onSubmit(event, options),
+            await Promise.all([
+                this._saveForm(event, formData),
                 new Promise(resolve => setTimeout(resolve, 400)),
             ]);
 
@@ -1205,13 +1247,73 @@ export class AutomationEditor extends FormApplication
                 this._dirty = false;
                 this._refreshDirtyMark();
             }
-
-            return result;
         }
         finally
         {
-            icon?.removeClass('fas fa-spinner fa-spin').addClass('far fa-save');
+            icon.removeClass('fas fa-spinner fa-spin').addClass('far fa-save');
         }
+    }
+
+    async _saveForm(event, formData)
+    {
+        if (this._submitting)
+            return;
+        this._submitting = true;
+
+        try
+        {
+            await this._updateObject(event, formData);
+        }
+        catch (error)
+        {
+            console.error(error);
+        }
+        finally
+        {
+            this._submitting = false;
+        }
+    }
+
+    async _copyToggleMacro(html)
+    {
+        const isGeneral = html.find('#isGeneral').prop('checked');
+        const rawIndex = String(html.find('input[name="automationIndex"]').val() ?? '');
+        const index = rawIndex === '' ? Number.NaN : Number.parseInt(rawIndex);
+
+        const target = isGeneral
+            ? { name: String(html.find('input[name="name"]').val() ?? '').trim(), ...(Number.isFinite(index) ? { index } : {}) }
+            : { lid: String(html.find('input[name="lid"]').val() ?? '').trim(), index };
+
+        if ((!isGeneral && !Number.isFinite(index)) || AutomationManager.isAutomationEnabled(target) === null)
+        {
+            ui.notifications.warn(localize('LA.notify.saveAutomationFirst'));
+            return;
+        }
+
+        const targetCode = `{ ${Object.entries(target).map(([key, value]) => `${key}: ${typeof value === 'string' ? quote(value) : value}`).join(', ')} }`;
+
+        const lines = {
+            toggle: `await api.toggleAutomation(${targetCode});`,
+            on: `await api.setAutomationEnabled(${targetCode}, true);`,
+            off: `await api.setAutomationEnabled(${targetCode}, false);`,
+        };
+
+        const copyLine = async (choice) =>
+        {
+            await navigator.clipboard.writeText(`const api = game.modules.get('${MODULE_ID}').api;\n${lines[choice]}`);
+            ui.notifications.info(localize('LA.notify.toggleMacroCopied'));
+        };
+
+        new LADialog({
+            title: localize('LA.reactionEditor.toggleMacroTitle'),
+            content: await renderLATemplate('editor/toggle-macro.html', { text: localize('LA.reactionEditor.toggleMacroText'), code: lines.toggle }),
+            buttons: {
+                toggle: { icon: '<i class="fas fa-power-off"></i>', label: localize('LA.reactionEditor.macroToggle'), callback: () => copyLine('toggle') },
+                on: { icon: '<i class="fas fa-toggle-on"></i>', label: localize('LA.reactionEditor.macroTurnOn'), callback: () => copyLine('on') },
+                off: { icon: '<i class="fas fa-toggle-off"></i>', label: localize('LA.reactionEditor.macroTurnOff'), callback: () => copyLine('off') },
+            },
+            default: 'toggle',
+        }, { width: 520, classes: ['lancer-dialog-base'] }).render(true);
     }
 
     _confirmUnsaved()
@@ -1219,7 +1321,7 @@ export class AutomationEditor extends FormApplication
         return new Promise((resolve) =>
         {
             let picked = 'cancel';
-            new Dialog({
+            new LADialog({
                 title: localize('LA.dialogTitle.unsavedChanges'),
                 content: localize('LA.activationManager.content.thisActivationHasUnsavedChanges'),
                 buttons: {
@@ -1264,7 +1366,7 @@ export class AutomationEditor extends FormApplication
 
             if (picked === 'save')
             {
-                await this.submit({ preventClose: true, preventRender: true });
+                await this.submit();
                 if (!this._lastSaveOk)
                     return;
             }
@@ -1272,7 +1374,34 @@ export class AutomationEditor extends FormApplication
 
         this._closeTriggerRefPopup();
         this._closeApiRefPopup();
+        this._blocksDrawer?.destroy();
+        this._blocksDrawer = null;
         return super.close(options);
+    }
+
+    setPosition(position)
+    {
+        const result = super.setPosition(position);
+        this._blocksDrawer?.reposition();
+        return result;
+    }
+
+    bringToFront()
+    {
+        super.bringToFront();
+        this._blocksDrawer?.reposition();
+    }
+
+    async minimize()
+    {
+        await super.minimize();
+        this._blocksDrawer?.reposition();
+    }
+
+    async maximize()
+    {
+        await super.maximize();
+        this._blocksDrawer?.reposition();
     }
 
     async _onExpandEditor(event)
@@ -1308,55 +1437,18 @@ export class AutomationEditor extends FormApplication
 
         const content = editorInstance.getValue();
 
-        const dialogContent = `
-            <div class="expanded-cm-host"></div>
-            <style>
-                .expanded-editor-dialog .window-content {
-                    padding: 0 !important;
-                    overflow: hidden !important;
-                    background: #272822;
-                }
-                .expanded-editor-dialog .dialog-buttons {
-                    height: 40px !important;
-                    min-height: 40px !important;
-                    max-height: 40px !important;
-                    background: #333 !important;
-                    border-top: 1px solid #111 !important;
-                    padding: 0 !important;
-                    margin: 0 !important;
-                    display: flex !important;
-                    overflow: hidden !important;
-                }
-                .expanded-editor-dialog button.dialog-button {
-                    background: #444 !important;
-                    color: #fff !important;
-                    border: none !important;
-                    border-right: 1px solid #222 !important;
-                    width: 100% !important;
-                    height: 100% !important;
-                    margin: 0 !important;
-                    display: flex !important;
-                    align-items: center !important;
-                    justify-content: center !important;
-                    font-size: 1em !important;
-                    border-radius: 0 !important;
-                    box-shadow: none !important;
-                }
-                .expanded-editor-dialog button.dialog-button:last-child { border-right: none !important; }
-                .expanded-editor-dialog button.dialog-button:hover { background: #555 !important; }
-            </style>
-        `;
+        const dialogContent = '<div class="expanded-cm-host"></div>';
 
         let expandedEditor;
         let resizeObserver;
 
-        new Dialog({
+        new LADialog({
             title: localizeFormat('LA.effectManager.editTitle', { title }),
             content: dialogContent,
             buttons: {
                 save: {
                     label: localize("LA.common.saveAndClose"),
-                    icon: '<i class="fas fa-save" style="margin-right: 8px;"></i>',
+                    icon: '<i class="fas fa-save la-dlg-save-icon"></i>',
                     callback: () =>
                     {
                         editorInstance.setValue(expandedEditor.getValue());
@@ -1381,7 +1473,7 @@ export class AutomationEditor extends FormApplication
                 });
                 installLancerHints(expandedEditor, targetName);
 
-                const windowEl = html.closest('.window-app')[0];
+                const windowEl = html.closest('.window-app, .application')[0];
                 resizeObserver = attachEditorResizeObserver(expandedEditor, windowEl);
             },
             close: () =>
@@ -1617,29 +1709,13 @@ export class AutomationEditor extends FormApplication
 
     async _showActionSelectionDialog(itemName, actions)
     {
-        const actionListHtml = actions.map((action, idx) =>
-            `<div class="lancer-item-card action-browser-entry" data-path="${action.path}" style="margin-bottom: 6px; padding: 10px;">
-                <div class="lancer-item-icon"><i class="fas fa-bolt"></i></div>
-                <div class="lancer-item-content">
-                    <div class="lancer-item-name">${action.name}${action.isDefault ? ' <em>(default)</em>' : ''}</div>
-                    <div class="lancer-item-details">Path: ${action.path || '(empty)'}</div>
-                </div>
-            </div>`
-        ).join('');
+        const content = await renderLATemplate('editor/select-action.html', { itemName, actions });
 
         return await new Promise((resolve) =>
         {
-            const dialog = new Dialog({
+            const dialog = new LADialog({
                 title: localize('LA.dialogTitle.selectAction'),
-                content: `
-                    <div class="lancer-dialog-header" style="margin: -8px -8px 10px -8px;">
-                        <h1 class="lancer-dialog-title">Select Action</h1>
-                        <p class="lancer-dialog-subtitle">Choose which action from <strong>${itemName}</strong> to trigger.</p>
-                    </div>
-                    <div id="action-list" style="max-height: 350px; overflow-y: auto; padding: 4px; border: 1px solid #ddd; background: var(--la-plate); border-radius: 4px;">
-                        ${actionListHtml}
-                    </div>
-                `,
+                content,
                 buttons: {
                     noAction: {
                         label: `<i class="fas fa-minus"></i> ${localize("LA.activationManager.noSpecificAction")}`,
@@ -1675,6 +1751,7 @@ export class AutomationEditor extends FormApplication
             label: localize(group.label),
             items: group.triggers.map(triggerKey => ({
                 key: triggerKey,
+                label: localize(`LA.triggerName.${triggerKey}`),
                 checked: selected.includes(triggerKey),
                 cx: hasCancelFn(triggerKey),
                 tg: TARGET_CAPABLE_TRIGGERS.has(triggerKey),
@@ -1775,6 +1852,9 @@ export class AutomationEditor extends FormApplication
                 isReaction: formData.actionType === "Reaction",
                 actionType: formData.actionType || "Automation",
                 frequency: formData.frequency || "1/Round",
+                reminderAudience: formData.reminderAudience || "",
+                reminderLine: formData.reminderLine || "",
+                reminderButton: formData.reminderButton || "",
                 checkReaction: formData.checkReaction === true,
                 requireCanProvoke: formData.requireCanProvoke === true,
                 checkUsage: formData.checkUsage === true,
@@ -1851,6 +1931,9 @@ export class AutomationEditor extends FormApplication
                 isReaction: formData.actionType === "Reaction",
                 actionType: formData.actionType || "Automation",
                 frequency: formData.frequency || "1/Round",
+                reminderAudience: formData.reminderAudience || "",
+                reminderLine: formData.reminderLine || "",
+                reminderButton: formData.reminderButton || "",
                 checkReaction: formData.checkReaction === true,
                 requireCanProvoke: formData.requireCanProvoke === true,
                 checkUsage: formData.checkUsage === true,
@@ -1916,12 +1999,7 @@ export class AutomationEditor extends FormApplication
 
         this._lastSaveOk = true;
         clearScriptCache();
-
-        Object.values(ui.windows).forEach(app =>
-        {
-            if (app.id === "reaction-manager-config")
-                app.render();
-        });
+        foundry.applications.instances.get('reaction-manager-config')?.render();
     }
 
     /** Like item browser but for deployable actors. Omit lidInput for copy-only mode. */

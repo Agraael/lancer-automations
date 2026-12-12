@@ -1,7 +1,7 @@
 import { straightLineDefault, straightLineFor, isForceDebugMovement } from './keybindings.js';
 import { parseAction, isRealStop } from './movement-actions.js';
 import { jumpRoundUp } from './jump-rules.js';
-import { getMovementBands, getMoveDataList } from './move-tracking.js';
+import { getMovementBands, getMoveDataList, legMaxima } from './move-tracking.js';
 import { isPhasing } from './cost-rules.js';
 import { bodyBlocksCell } from './ground.js';
 
@@ -170,8 +170,8 @@ export function extendLine(ring, line, to)
 
 export function bandEdges(token)
 {
-    const bands = getMovementBands(token).filter(band => band.size > 0);
-    return { maxima: bands.map(band => band.max), size: bands.at(-1)?.size ?? 0 };
+    const maxima = legMaxima(getMovementBands(token).filter(band => band.size > 0));
+    return { maxima, size: maxima.length ? maxima.at(-1) - (maxima.at(-2) ?? 0) : 0 };
 }
 
 export function actionSpan(edges, spent)
@@ -450,6 +450,7 @@ function walkLegs(tokenDoc, ring, waypoints, costs, { start, edges, history, jum
     let line = start.line;
     let airborne = !!start.airborne;
     let landed = !!start.landed;
+    let turnPending = false;
 
     const roundedUp = (seg, unit, walked) => (!history.recorded && jumps[seg] ? jumpRoundUp(actionSpan(edges, walked).end, walked, unit) : 0);
 
@@ -501,6 +502,14 @@ function walkLegs(tokenDoc, ring, waypoints, costs, { start, edges, history, jum
         return !ring.same(cell, cells[from]) && !ring.same(cell, cells[to]) && !continuesLine(ring, line, cells[from], cell);
     };
 
+    const runEndAfter = (stopIdx) =>
+    {
+        let index = stopIdx + 1;
+        while (index < stops.length - 1 && through.has(stops[index]))
+            index++;
+        return stops[index];
+    };
+
     for (let stopIdx = 0; stopIdx < stops.length - 1; stopIdx++)
     {
         const from = stops[stopIdx];
@@ -539,7 +548,10 @@ function walkLegs(tokenDoc, ring, waypoints, costs, { start, edges, history, jum
         if (blocker && !block && straight && planned && parseAction(places[to].action).base !== 'fly')
             block = findBlock(blocker, centers, places, pathBetween, from, to);
 
-        if (straight && line?.steps > 0 && !through.has(from) && (!continuesLine(ring, line, cells[from], cells[to]) || endsOffLine(from, to, legCosts)))
+        const turnChecked = !through.has(from) || turnPending;
+        turnPending = !moving && turnChecked;
+
+        if (straight && line?.steps > 0 && turnChecked && (!continuesLine(ring, line, cells[from], cells[runEndAfter(stopIdx)]) || endsOffLine(from, to, legCosts)))
         {
             const span = actionSpan(edges, spent);
 
@@ -601,6 +613,8 @@ function walkLegs(tokenDoc, ring, waypoints, costs, { start, edges, history, jum
                 line = null;
             else if (restart && line)
                 line = freshLine(restartCell(restart));
+            else if (line)
+                line = extendLine(ring, line, cells[from]);
         }
         else
         {

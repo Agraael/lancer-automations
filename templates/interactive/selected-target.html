@@ -1,0 +1,9 @@
+
+<div class="la-selected-target{{#if warnings.length}} is-warned{{/if}}" data-token-id="{{{tokenId}}}">
+    <img src="{{{src}}}" alt="{{{name}}}">
+    <span class="la-selected-target-name">{{{name}}}{{#if tag}} <span class="la-selected-target-tag">{{{tag}}}</span>{{/if}}{{#if sub}} <span class="la-selected-target-sub">{{{sub}}}</span>{{/if}}</span>
+    <span class="la-selected-target-remove"><i class="fas fa-times"></i></span>
+    {{#if warnings.length}}<div class="la-target-warnings">
+        {{#each warnings}}<div><i class="fas fa-exclamation-triangle"></i>{{{this}}}</div>{{/each}}
+    </div>{{/if}}
+</div>

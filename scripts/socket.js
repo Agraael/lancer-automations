@@ -1,9 +1,9 @@
-/* global game, canvas, fromUuid, ui, Dialog, HTMLVideoElement */
+/* global game, canvas, fromUuid, ui, HTMLVideoElement */
 
 import { displayAutomationPopup } from './activations/automation-ui.js';
 import { AutomationManager } from './activations/automation-manager.js';
 import {
-    applyKnockbackMoves, startChoiceCard,
+    applyKnockbackMoves,
     showUserIdControlledChoiceCard, resolveGMChoiceCard,
     showMultiUserControlledChoiceCard, cancelBroadcastChoiceCard,
     drawMovementTrace,
@@ -17,20 +17,24 @@ import { onRemoteReactionCue } from './interactive/reaction-cue.js';
 import { onRemoteSightlines, onRemoteSightlinesClear } from './vision/sightlines.js';
 import { onUplinkRollOpen, onUplinkRollSnapshot, onUplinkRollClose } from './uplink/live-rolls.js';
 import { localize, localizeFormat } from './tools/string-utils.js';
+import { renderLATemplateSync } from './tools/template-utils.js';
 import { handleRemoteFocus } from './tools/auto-focus.js';
 import { handleRemoteDice } from './activations/dice-first.js';
 import { floatTokenText } from './tools/float-text.js';
+import { spawnConsumeFeedback } from './tah/consume-feedback.js';
 import { receiveDeferredResistanceConsumption } from './bonuses/genericBonuses.js';
 import { setEffect, setEffectOnDoc, removeEffectsByName, consumeEffectCharge, resolveEffectTarget } from './bonuses/flagged-effects.js';
 import { performGMInputScan, performSystemScan, showSystemScanDialog } from './tools/scan.js';
-import { preLoadImageForAll } from './tools/wreck.js';
+import { preLoadImageForAll, restoreWreckOf } from './tools/wreck.js';
 import { createActorInDeployableFolder } from './interactive/deployable-specs.js';
-import { executeStatRoll, getItemLID, isExecutorGM, hasExecutorGM } from './tools/misc-tools.js';
+import { getItemLID, isExecutorGM, hasExecutorGM } from './tools/misc-tools.js';
+import { runRequestedRolls, cancelAskRow, onRowStatus } from './interactive/tools/checkAsk.js';
 import { applyTapeOp } from './tah/tape-store.js';
 import { runWorldClockOp } from './tools/world-clocks.js';
 import { openDowntimeSummary, showDowntimeJournalPopup } from './tools/downtime.js';
 import { playTerminalIntro } from './Battelog/intro-terminal.js';
 import { openBattleLogRecap } from './Battelog/recap.js';
+import { openArchivedBattle, answerArchiveRequest } from './Battelog/archive.js';
 import { handleRemoteDamageEvent, handleRemoteDamageUndoEvent } from './Battelog/damage-capture.js';
 import { handleRemoteAttackEvent } from './Battelog/attack-capture.js';
 import { handleRemoteStateEvent } from './Battelog/state-capture.js';
@@ -44,6 +48,7 @@ import {
     getAutomationItems,
     makeSceneReactor,
 } from './main.js';
+import { LADialog } from './tools/la-dialog.js';
 
 const CHANNEL = 'module.lancer-automations';
 
@@ -379,6 +384,13 @@ const HANDLERS = {
             floatTokenText(token, text, fill);
     },
 
+    costOptionFeedback: ({ actorUuid, type, pre, post }) =>
+    {
+        const actor = fromUuidSync(actorUuid);
+        if (actor)
+            spawnConsumeFeedback(actor, type, pre, post);
+    },
+
     deferResistanceConsumption: receiveDeferredResistanceConsumption,
 
     showAutomationPopup: async ({ targetUserId, triggerType, reactions: automations }) =>
@@ -463,6 +475,16 @@ const HANDLERS = {
         emitAck('setActorFlagAck', payload.requestId, { failed });
     },
     setActorFlagAck: ({ requestId }) => resolveAck(requestId),
+
+    setAutomationEnabled: async (payload) =>
+    {
+        if (!isExecutorGM())
+            return;
+
+        const state = await AutomationManager.setAutomationEnabled(payload.target, payload.enabled);
+        emitAck('setAutomationEnabledAck', payload.requestId, { state });
+    },
+    setAutomationEnabledAck: ({ requestId, state }) => resolveAck(requestId, state ?? null),
 
     setItemFlag: async (payload) =>
     {
@@ -778,6 +800,37 @@ const HANDLERS = {
     },
     createTokensResponse: ({ requestId, tokenIds }) => resolveAck(requestId, tokenIds ?? []),
 
+    restoreWreck: async (payload) =>
+    {
+        if (!isExecutorGM())
+            return;
+
+        try
+        {
+            await restoreWreckOf(payload.actorId, payload.sceneId);
+        }
+        catch (e)
+        {
+            console.warn('lancer-automations | restoreWreck GM-side failed:', e);
+        }
+
+        emitAck('restoreWreckResponse', payload.requestId);
+    },
+    restoreWreckResponse: ({ requestId }) => resolveAck(requestId, true),
+
+    joinCombat: async (payload) =>
+    {
+        if (!isExecutorGM())
+            return;
+
+        const tokenDoc = game.scenes.get(payload.sceneId)?.tokens.get(payload.tokenId);
+        const combat = game.combats.get(payload.combatId);
+
+        if (!tokenDoc || !combat || combat.getCombatantsByToken(tokenDoc).length)
+            return;
+        await tokenDoc.toggleCombatant({ active: true, combat });
+    },
+
     createDeployableActor: async (payload) =>
     {
         if (!isExecutorGM())
@@ -876,24 +929,14 @@ const HANDLERS = {
         const target = canvas.tokens.get(payload.targetId);
         if (!target)
             return;
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.journalEntryRequest'),
-            content: `
-                <div class="lancer-dialog-header">
-                    <h2 class="lancer-dialog-title">Journal Entry Request</h2>
-                    <p class="lancer-dialog-subtitle">Requested by: ${payload.requestingUserName}</p>
-                </div>
-                <form>
-                    <div class="form-group">
-                        <p style="margin-bottom: 12px;"><strong>${payload.requestingUserName}</strong> wants to create a journal entry for the scan of <strong>${payload.targetName}</strong>.</p>
-                        <p style="color: #666; margin-bottom: 12px;">Do you want to create this journal entry?</p>
-                    </div>
-                    <div class="form-group">
-                        <label style="font-weight: bold; margin-bottom: 8px; display: block;">Custom Journal Name (optional):</label>
-                        <input type="text" id="custom-journal-name" name="custom-journal-name" value="${payload.customName || ''}" placeholder="${localize('LA.socket.journalNamePlaceholder')}" style="width: 100%; padding: 8px; font-size: 14px; border: 2px solid #999; border-radius: 4px;" />
-                    </div>
-                </form>
-            `,
+            content: renderLATemplateSync('socket/journal-request.html', {
+                user: payload.requestingUserName,
+                target: payload.targetName,
+                customName: payload.customName || '',
+                placeholder: localize('LA.socket.journalNamePlaceholder'),
+            }),
             buttons: {
                 yes: {
                     icon: '<i class="fas fa-check"></i>',
@@ -1158,50 +1201,41 @@ const HANDLERS = {
     },
     asOwnerDone: ({ requestId, result }) => resolveAck(requestId, result ?? null),
 
-    statRollRequest: (payload) =>
+    checkAskRequest: (payload) =>
     {
         if (payload.targetUserId !== game.user.id)
             return;
-        void (async () =>
+
+        const answered = new Set();
+        const reply = (rowId, result) =>
         {
-            let result = { completed: false };
+            answered.add(rowId);
+            emitAck('checkAskRow', rowId, { result });
+        };
 
-            try
+        runRequestedRolls(payload, reply).catch((error) =>
+        {
+            console.error('lancer-automations | checkAskRequest error:', error);
+            for (const row of payload.rows ?? [])
             {
-                const rollActor = /** @type {any} */ (await fromUuid(payload.actorUuid));
-                if (!rollActor)
-                    return;
-
-                const rollToken = rollActor.token?.object ?? rollActor.getActiveTokens()?.[0];
-                const upperStat = payload.stat.toUpperCase();
-
-                const cardResult = await startChoiceCard({
-                    title: payload.cardTitle || payload.title,
-                    description: payload.cardDescription || `<b>${rollToken?.name ?? rollActor.name}</b> must roll a ${upperStat} save.`,
-                    relatedToken: rollToken,
-                    choices: [{ text: `Roll ${upperStat} Save`, icon: 'fas fa-dice' }],
-                    cancelKey: payload.requestId,
-                });
-
-                if (cardResult?.choiceIdx === 0)
-                    result = await executeStatRoll(rollActor, payload.stat, payload.title, payload.targetVal ?? 10, payload.extraData ?? {});
+                if (!answered.has(row.rowId))
+                    reply(row.rowId, { completed: false });
             }
-            catch (error)
-            {
-                console.error('lancer-automations | statRollRequest error:', error);
-            }
-            finally
-            {
-                emitAck('statRollResponse', payload.requestId, { result });
-            }
-        })();
+        });
     },
-    statRollResponse: ({ requestId, result }) => resolveAck(requestId, result ?? { completed: false }),
+    checkAskRow: ({ requestId, result }) => resolveAck(requestId, result ?? { completed: false }),
+    checkAskStatus: ({ requestId, status, targetUserId }) =>
+    {
+        if (targetUserId === game.user.id)
+            onRowStatus(requestId, status);
+    },
 
     remoteRequestCancel: ({ requestId, userId }) =>
     {
-        if (userId === game.user.id)
-            cancelChoiceCardByKey(requestId);
+        if (userId !== game.user.id)
+            return;
+        cancelChoiceCardByKey(requestId);
+        cancelAskRow(requestId);
     },
 
     toolPresence: (payload) => onRemotePresence(payload),
@@ -1212,12 +1246,22 @@ const HANDLERS = {
     sightlinesClear: (payload) => onRemoteSightlinesClear(payload),
 
     // Foundry doesn't echo socket emits to sender, so GM playback is triggered locally in gm-card.
-    battleLogPlayIntro: ({ outcome, battle, mvpId, extraLines }) =>
+    battleArchiveRequest: async (payload) =>
     {
-        if (game.user.isGM)
+        if (!isExecutorGM())
             return;
+        emitAck('battleArchiveRequestAck', payload.requestId, { result: await answerArchiveRequest(payload) });
+    },
+    battleArchiveRequestAck: ({ requestId, result }) => resolveAck(requestId, result),
+
+    battleLogPlayIntro: ({ outcome, battle, mvpId, extraLines, archive = null, recipients = null }) =>
+    {
+        if (recipients && !game.user.isGM && !recipients.includes(game.user.id))
+            return;
+
+        const archived = archive ? { ...archive, replay: () => openArchivedBattle(archive.uuid, { replay: true }) } : null;
         playTerminalIntro({ outcome, battle, mvpId, extraLines })
-            .then(() => openBattleLogRecap(battle, { outcome, mvpId }));
+            .then(() => openBattleLogRecap(battle, { outcome, mvpId, archive: archived }));
     },
 
     // Non-GM client wraps damageCalc on its own actor; relays here for the GM to log.

@@ -1,0 +1,146 @@
+
+        <style>
+            :where(.la-deploy-menu) .lancer-items-grid {
+                grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+                gap: 10px;
+                max-height: 60vh;
+                overflow-y: auto;
+            }
+            :where(.la-deploy-menu) .lancer-item-card {
+                min-height: 50px;
+                padding: 8px 10px;
+                padding-top: 20px;
+                position: relative;
+                overflow: hidden;
+            }
+            :where(.la-deploy-menu) .lancer-item-card.disabled {
+                filter: grayscale(1);
+                cursor: not-allowed;
+                border-color: #888;
+                background-color: #00000030;
+            }
+            :where(.la-deploy-menu) .lancer-item-card.disabled:hover {
+                border-color: #888;
+                box-shadow: none;
+            }
+            :where(.la-deploy-menu) .lancer-item-header {
+                display: flex;
+                align-items: flex-start;
+                gap: 6px;
+                margin-bottom: 4px;
+            }
+            :where(.la-deploy-menu) .lancer-item-icon {
+                width: 32px;
+                height: 32px;
+                min-width: 32px;
+                object-fit: cover;
+                border-radius: 3px;
+                flex-shrink: 0;
+            }
+            :where(.la-deploy-menu) .lancer-item-name {
+                flex: 1;
+                font-weight: bold;
+                word-wrap: break-word;
+                overflow-wrap: break-word;
+                line-height: 1.1;
+                font-size: 0.95em;
+            }
+            :where(.la-deploy-menu) .lancer-item-system {
+                font-size: 0.8em;
+                opacity: 0.7;
+                margin-top: 1px;
+                font-style: italic;
+                display: flex;
+                align-items: center;
+                gap: 3px;
+            }
+            :where(.la-deploy-menu) .lancer-item-uses {
+                font-size: 0.8em;
+                color: color-mix(in srgb, #ff6400, var(--la-ink) 45%);
+                margin-top: 1px;
+                display: flex;
+                align-items: center;
+                gap: 3px;
+            }
+            :where(.la-deploy-menu) .lancer-item-not-found {
+                color: color-mix(in srgb, #ff4444, var(--la-ink) 45%);
+                font-style: italic;
+            }
+            :where(.la-deploy-menu) .lancer-item-badge {
+                position: absolute;
+                top: 6px;
+                right: 6px;
+                background: #ff6400;
+                color: white;
+                padding: 2px 6px;
+                border-radius: 3px;
+                font-size: 0.7em;
+                font-weight: bold;
+                text-transform: uppercase;
+            }
+            :where(.la-deploy-menu) .lancer-item-generate {
+                margin-top: 3px;
+                padding: 2px 6px;
+                background: var(--primary-color);
+                color: white;
+                border: none;
+                border-radius: 2px;
+                cursor: pointer;
+                font-size: 0.7em;
+                width: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 2px;
+            }
+            :where(.la-deploy-menu) .lancer-item-generate:hover:not(:disabled) {
+                background: #b5242f;
+            }
+            :where(.la-deploy-menu) .lancer-item-generate:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+                background: #555;
+            }
+            :where(.la-deploy-menu) .lancer-item-uses.is-charges {
+                color: color-mix(in srgb, #4488ff, var(--la-ink) 45%);
+            }
+            :where(.la-deploy-menu) .lancer-item-note {
+                font-size: 0.65em;
+                color: #aaa;
+                font-style: italic;
+                margin-top: 1px;
+            }
+        </style>
+        <div class="lancer-dialog-base la-deploy-menu">
+            <div class="lancer-dialog-header">
+                <div class="lancer-dialog-title">DEPLOY ACTORS</div>
+                <div class="lancer-dialog-subtitle">Select an actor to place on the battlefield.</div>
+            </div>
+            <div class="lancer-items-grid">
+                {{#each items}}
+                    <div class="lancer-item-card {{#if disabled}}disabled{{/if}} {{#if selected}}selected{{/if}}"
+                         data-item-id="{{{id}}}"
+                         title="{{{title}}}">
+                        {{#if fromCompendium}}<div class="lancer-item-badge">Compendium</div>{{/if}}
+                        <div class="lancer-item-header">
+                            <img src="{{{deployableImg}}}" class="lancer-item-icon" />
+                            <div class="lancer-item-name {{#if notFound}}lancer-item-not-found{{/if}}">
+                                {{{deployableName}}}
+                            </div>
+                        </div>
+                        <div class="lancer-item-system">
+                            <i class="cci cci-system i--sm"></i> {{{systemName}}}
+                        </div>
+                        {{#if usesText}}<div class="lancer-item-uses"><i class="fas fa-battery-three-quarters"></i> {{{usesText}}}</div>{{/if}}
+                        {{#if chargesText}}<div class="lancer-item-uses is-charges"><i class="fas fa-bolt"></i> {{{chargesText}}}</div>{{/if}}
+                        {{#if fromCompendium}}
+                            <button class="lancer-item-generate" data-item-id="{{{id}}}" {{#unless @root.isGM}}disabled{{/unless}}>
+                                {{#if @root.isGM}}<i class="fas fa-plus"></i> Generate{{else}}<i class="fas fa-lock"></i> GM Only{{/if}}
+                            </button>
+                            {{#unless @root.isGM}}<div class="lancer-item-note">GM must create</div>{{/unless}}
+                        {{/if}}
+                    </div>
+                {{/each}}
+            </div>
+        </div>
+    

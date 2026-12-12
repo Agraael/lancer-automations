@@ -6,8 +6,9 @@ import { isWeaponItem } from '../utils/lancer-token.js';
 import { setItemFlag, unsetItemFlag } from '../socket.js';
 import { EXTRA_ACTION_KINDS } from '../combat/action-extras.js';
 
-const NPC_IMPORT_ID = "lancer-npc-import";
+export const NPC_IMPORT_ID = "lancer-npc-import";
 const RESIST_DAMAGE_TYPES = ['burn', 'energy', 'explosive', 'heat', 'kinetic'];
+const ALL_DAMAGE_TYPES = ['burn', 'energy', 'explosive', 'kinetic'];
 const DAMAGE_SUBJECTS = [...RESIST_DAMAGE_TYPES, 'aoe'];
 const NON_PASSIVE_SEGMENTS = new Set(['actions', 'sub_actions', 'active_actions', 'passive_actions', 'deployables', 'on_attack', 'on_hit', 'on_crit', 'on_miss']);
 const CORE_PASSIVE_KEYS = new Set(['passive_effects', 'active_effects', 'passive_bonuses', 'active_bonuses']);
@@ -95,9 +96,11 @@ function isAutoEntry(entry)
 function damageTypeList(types)
 {
     const unique = [...new Set(types)];
-    if (RESIST_DAMAGE_TYPES.every(type => unique.includes(type)))
-        return ['All'];
-    return unique.map(type => (type === 'aoe' ? 'AoE' : type.charAt(0).toUpperCase() + type.slice(1)));
+    const label = type => (type === 'aoe' ? 'AoE' : type.charAt(0).toUpperCase() + type.slice(1));
+
+    if (!ALL_DAMAGE_TYPES.every(type => unique.includes(type)))
+        return unique.map(label);
+    return ['All', ...unique.filter(type => type !== 'aoe' && !ALL_DAMAGE_TYPES.includes(type)).map(label)];
 }
 
 function passiveDefenseBonuses(entry)
@@ -129,7 +132,7 @@ function passiveDefenseBonuses(entry)
 function bonusRecordDefenses(record)
 {
     const values = (Array.isArray(record.val) ? record.val : [record.val]).map(value => String(value ?? '').trim().toLowerCase()).filter(Boolean);
-    const damage = values.flatMap(value => (value === 'all' ? RESIST_DAMAGE_TYPES : [value])).filter(value => DAMAGE_SUBJECTS.includes(value));
+    const damage = values.flatMap(value => (value === 'all' ? ALL_DAMAGE_TYPES : [value])).filter(value => DAMAGE_SUBJECTS.includes(value));
 
     if (record.id === 'resistance')
         return damage.length ? [{ type: 'resistance', damageTypes: damageTypeList(damage) }] : [];
@@ -165,7 +168,7 @@ function recordAccuracyBonus(record)
 
 function recordStatMode(record)
 {
-    if (record.overwrite && record.replace)
+    if (record.override === true || (record.overwrite && record.replace))
         return 'replace';
     if (record.replace)
         return 'replace_base';
@@ -178,6 +181,26 @@ function minRangeTypes(record)
     return listed.map(type => String(type).charAt(0).toUpperCase() + String(type).slice(1).toLowerCase());
 }
 
+const STAT_RECORD_PATHS = {
+    hp: 'system.hp.max',
+    armor: 'system.armor',
+    structure: 'system.structure.max',
+    stress: 'system.stress.max',
+    heatcap: 'system.heat.max',
+    heat_cap: 'system.heat.max',
+    speed: 'system.speed',
+    evasion: 'system.evasion',
+    edef: 'system.edef',
+    sensor: 'system.sensor_range',
+    save: 'system.save',
+    size: 'system.size',
+    activations: 'system.activations',
+    hull: 'system.hull',
+    agility: 'system.agi',
+    systems: 'system.sys',
+    engineering: 'system.eng'
+};
+
 const VALUE_BONUS_BUILDERS = {
     threat: record => ({ type: 'range', rangeType: 'Threat', rangeMode: record.replace ? 'override' : 'add' }),
     knockback: () => ({ type: 'tag', tagId: 'tg_knockback', tagName: 'Knockback', tagMode: 'add' }),
@@ -187,8 +210,7 @@ const VALUE_BONUS_BUILDERS = {
     attack: () => ({ type: 'flat', rollTypes: ['ranged', 'melee', 'nexus'] }),
     grapple: () => ({ type: 'flat', rollTypes: ['grapple'] }),
     ram: () => ({ type: 'flat', rollTypes: ['ram'] }),
-    activations: record => ({ type: 'stat', stat: 'system.activations', statMode: recordStatMode(record) }),
-    heat_cap: record => ({ type: 'stat', stat: 'system.heat.max', statMode: recordStatMode(record) }),
+    ...Object.fromEntries(Object.entries(STAT_RECORD_PATHS).map(([id, stat]) => [id, record => ({ type: 'stat', stat, statMode: recordStatMode(record) })])),
     extra_action: record =>
     {
         const kind = String(record.val).trim().toLowerCase();

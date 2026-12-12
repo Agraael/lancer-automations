@@ -58,6 +58,7 @@ const selected = await api.chooseToken(ownerToken, {
 | <kbd>selection</kbd> | `Token[]` | `null` | Restrict picking to these tokens |
 | <kbd>preSelected</kbd> | `Token[]` | `[]` | Start with these selected. Ignored in blast mode. Trimmed to `count` with a warning if longer |
 | <kbd>allowEmptyConfirm</kbd> | `boolean` | `false` | Confirming with nothing selected resolves `[]` instead of `null` |
+| <kbd>warnHidden</kbd> | `boolean` | `true` | Warn under a picked HIDDEN hostile |
 | <kbd>pattern</kbd> | `"token"\|"blast"\|"burst"\|"cone"\|"line"` | `"token"` | Pick tokens directly, or place an area that captures them |
 | <kbd>areaRange</kbd> | `number` | `null` | Area size in spaces. Required when `pattern` is not `"token"`, must be >= 1 or the call resolves `null` |
 | <kbd>areaCount</kbd> | `number` | `1` | Areas to place. `0` counts as `1` |
@@ -229,7 +230,7 @@ const result = await api.openHaseContestCard({ tokenA, skillA: 'HULL', tokenB, s
 </details>
 
 <details id="openForceCheckCard">
-<summary><b><code>openForceCheckCard</code></b> <sup>async</sup> → <code>{ completed, results } | null</code></summary>
+<summary><b><code>openForceCheckCard</code></b> <sup>async</sup> → <code>{ completed, results, targets, area } | null</code></summary>
 
 <br>
 
@@ -242,17 +243,37 @@ const result = await api.openForceCheckCard(options)
 | **inside `opts`** | | | |
 | <kbd>tokenA</kbd> | `Token` | `null` | Caster for the pickers' range pulse |
 | <kbd>skill</kbd> | `string` | `"HULL"` | Stat every target rolls: `HULL` / `AGI` / `SYS` / `ENG` |
-| <kbd>range</kbd> | `number` | `null` | Preset range on the target picker |
+| <kbd>range</kbd> | `number\|Array` | `null` | Preset range on the target picker. A ranges array with an area (`[{ type: 'Range', val: 5 }, { type: 'Blast', val: 1 }]`) opens the area picker |
 | <kbd>saveVs</kbd> | `Token\|Actor` | `null` | Save target. Empty = plain check |
 | <kbd>targets</kbd> | `Token[]` | `null` | Pre-picked rollers |
 | <kbd>sendToOwner</kbd> | `boolean` | `true` | Route each roll to its token owner |
 | <kbd>accuracy</kbd> / <kbd>difficulty</kbd> / <kbd>flatModifier</kbd> | `number \| ((rollerToken: Token) => number)` | `0` | Pre-fill each roller's HASE HUD |
+| <kbd>filter</kbd> | `(token: Token) => boolean` | `null` | Which picked tokens roll |
+| <kbd>against</kbd> | `string\|string[]` | `[]` | Save tags, see [`executeForceCheck`](API_COMBAT.md#executeForceCheck) |
+| <kbd>title</kbd> / <kbd>description</kbd> | `string` | `null` / `''` | Card header and stakes line |
+| <kbd>onRun</kbd> | `({ targets, blastCenters }) => any` | `null` | Runs when the checks are sent, before the rolls. `blastCenters`: `[{ center, tokenIds }]` |
+| <kbd>halfDamageOnSave</kbd> | `{ value, type?, title? }` | `null` | After the rolls, this damage on every roller, halved for the ones that passed. With an area `range`, it is area damage and the placed area is drawn |
+
+The `saveVs` token never rolls, even inside the area. `area` in the result is the placed area (`null` without one), ready for [`executeDamageRoll`](API_COMBAT.md#executeDamageRoll)'s `area`. `targets` in the result lists every picked token, so check it for `saveVs` and roll that one with `executeForceCheck`.
 
 Card to force HASE checks: targets are picked as for an attack roll, the save target as for a stat-roll save. Returns the [`executeForceCheck`](API_COMBAT.md) result, or `null` if cancelled.
 
 ```js
 const result = await api.openForceCheckCard({ tokenA: casterToken, skill: 'ENG', range: 5, saveVs: casterToken });
 ```
+
+</details>
+
+<details id="promptFall">
+<summary><b><code>promptFall</code></b> <sup>async</sup> → <code>Promise&lt;void&gt;</code></summary>
+
+<br>
+
+```js
+await api.promptFall(token, item)
+```
+
+FALLING? card to the GM. Yes makes `token` fall, with the fall FX. `item` (optional) shows on the card.
 
 </details>
 
@@ -446,12 +467,15 @@ await api.placeZone(casterToken, options)
 
 Passing `x` and `y` places the zone at that world point directly and skips the card entirely.
 
+Placing by hand keeps the tokens you had selected.
+
 | Param | Type | Default | Description |
 |:------|:-----|:--------|:------------|
 | **inside `options`** | | | |
 | <kbd>range</kbd> | `number` | `null` | Max range highlight |
 | <kbd>rangeOrigin</kbd> | `{x, y}\|Token` | `null` | Override the range-measurement origin |
-| <kbd>los</kbd> | `boolean` | `true` | Range highlight clipped by line of sight. Needs the `rangePulseLos` setting |
+| <kbd>soft</kbd> | `boolean` | `true` | Out-of-range placements warn but stay, like [`chooseToken`](#chooseToken). `false` refuses them and asks again |
+| <kbd>los</kbd> | `boolean` | `true` | Range highlight clipped by line of sight, and a placement out of sight warns like one out of range. Needs the `rangePulseLos` setting |
 | <kbd>size</kbd> | `number` | `1` | Zone size |
 | <kbd>type</kbd> | `string` | `"Blast"` | `"Blast"`, `"Burst"`, `"Cone"`, `"Line"` |
 | <kbd>fillColor</kbd> | `string` | `"#ff6400"` | Template color |
@@ -475,6 +499,8 @@ Passing `x` and `y` places the zone at that world point directly and skips the c
 | <kbd>expires</kbd> | `Object` | `null` | `{ on: 'ownerTurnStart'\|'ownerTurnEnd', originToken?, turns? }`: template auto-deletes on that combat event (default origin = caster, and `turns` > 1 survives that many occurrences) |
 | <kbd>key</kbd> | `string` | `null` | Stamps the placed templates with this key for the caster, for [`findZones`](#findZones) and `clearZones` |
 | <kbd>replace</kbd> | `boolean` | `false` | With `key`: delete the caster's zones with that key before placing. Cancelling the new placement still leaves them deleted |
+| <kbd>deferCreate</kbd> | `boolean` | `false` | Blast only: placing only marks the spots, the templates are created on Confirm |
+| <kbd>onConfirm</kbd> | `(spots: Array<{ x, y, template }>) => any` | `null` | Runs on Confirm, before deferred templates are created (`template` is `null` then) |
 
 `hooks`, `dangerous`, `statusEffects`, `difficultTerrain`, `centerLabel` and `preset` all need templatemacro. Without it the zone falls back to a plain Lancer template and those options are ignored.
 
@@ -600,6 +626,7 @@ await api.placeToken(options)
 | <kbd>actor</kbd> | `Actor\|Array<Actor>\|Array<{actor, extraData}>` | `null` | Single Actor, Array of Actors, or Array of `{actor, extraData}`. Array shows selector. |
 | <kbd>range</kbd> | `number` | `null` | Placement range |
 | <kbd>los</kbd> | `boolean` | `true` | Placement range clipped and checked by line of sight. Needs the `rangePulseLos` setting |
+| <kbd>cells</kbd> | `Array<string \| {col, row}>` | `null` | Allowed cells, as `"col,row"` keys or offsets. Only these light up, within `range` when it is set. Others warn but still place |
 | <kbd>count</kbd> | `number` | `1` | Total tokens to place |
 | <kbd>extraData</kbd> | `Object` | `{}` | Token data overrides, deep-merged over the prototype token, so nested flags merge key by key |
 | <kbd>origin</kbd> | `Token\|{x: number, y: number}` | `null` | Measurement origin |
@@ -639,6 +666,7 @@ Moves the token straight to `destination`, no picker. Without `destination`, ope
 | <kbd>free</kbd> | `boolean` | `false` | Interactive mode: free movement, no cap consumption, involuntary |
 | <kbd>urgent</kbd> | `boolean` | `false` | Interactive mode: jump the card queue |
 | <kbd>canBeBlocked</kbd> | `boolean` | `false` | Direct mode: stop the move before blocking token bodies |
+| <kbd>disengage</kbd> | `boolean` | `false` | The move ignores engagement and provokes no reactions, see [`moveTokenRuler`](#moveTokenRuler) |
 | <kbd>title</kbd> | `string` | `"TELEPORT"` / `"MOVE"` | Card header (interactive mode). Defaults to TELEPORT when `teleport` is on |
 | <kbd>description</kbd> | `string` | `"Select destination."` | Card description |
 | <kbd>icon</kbd> | `string` | none | FontAwesome class for the card |
@@ -682,6 +710,7 @@ Interactive drag-ruler with pathfinding: Ctrl+click adds a waypoint, right-click
 | **inside `options`** | | | |
 | <kbd>range</kbd> | `number` | `-1` | Max movement budget in grid units (-1 = unlimited), soft warning only |
 | <kbd>free</kbd> | `boolean` | `false` | Free movement: no cap consumption, involuntary |
+| <kbd>disengage</kbd> | `boolean` | `false` | The move ignores engagement and provokes no reactions. `moveInfo.isDisengaged` is true on its move triggers |
 | <kbd>action</kbd> | `string` | `null` | Movement action key, same table as `moveToken`. Teleport and forced actions ignore walls and cost |
 | <kbd>cost</kbd> | `number` | `null` | Fixed movement cost recorded instead of the measured path cost |
 | <kbd>title</kbd> | `string` | `"MOVE"` | Card header |
@@ -707,7 +736,7 @@ Returns the moved document(s), the plans with `planOnly`, or `null` on cancel.
 await api.boostMove(token, options)
 ```
 
-Triggers the Boost action, then opens the ruler move with the token's speed as the budget. It calls the ruler directly, not `moveToken`, so card options pass through but `destination`, `teleport`, `action` and `canBeBlocked` do not apply.
+Triggers the Boost action, then opens the ruler move with that Boost's full length as the budget (Speed, Boost bonuses and opt-in extras taken at the Boost). With a free Boost option up, it first asks which to spend. It calls the ruler directly, not `moveToken`, so card options pass through but `destination`, `teleport`, `action` and `canBeBlocked` do not apply.
 
 </details>
 
@@ -945,7 +974,7 @@ Per-deployable settings keyed by LID or UUID. `opts` is a patch merged into the 
 | <kbd>key</kbd> | `string` | LID or actor UUID |
 | **inside `opts`** | | |
 | <kbd>range</kbd> | `number` | Placement range. Wins over the `deployRange` flag |
-| <kbd>count</kbd> | `number` | How many to place. Wins over `deployCount` |
+| <kbd>count</kbd> | `number` | How many to place. Wins over `deployCount` and the deployable's `instances` |
 | <kbd>tier</kbd> | `1\|2\|3` | NPC owner tier gate |
 | <kbd>ownMove</kbd> | `boolean` | Moves on its own: the deployable has its own movement while its owner is in a started combat, reset at the owner's turn start |
 | <kbd>speed</kbd> | `number` | With `ownMove`. Empty uses the deployable's own speed, else the owner's |
@@ -1045,7 +1074,7 @@ await api.placeDeployable(options)
 | <kbd>width</kbd> | `number` | `null` | Width override |
 | <kbd>height</kbd> | `number` | `null` | Height override |
 | <kbd>range</kbd> | `number` | `deployRange` flag, else `1` | Placement range. The option wins over the flag. With neither, a Drone uses the owner's Sensors (5 for a pilot) |
-| <kbd>count</kbd> | `number` | `deployCount` flag, else `1` | Total to place. The option wins over the flag |
+| <kbd>count</kbd> | `number` | `deployCount` flag, else the deployable's `instances`, else `1` | Total to place. The option wins over the flag |
 | <kbd>at</kbd> | `Token\|Object` | `null` | Measurement origin |
 | <kbd>title</kbd> | `string` | `"DEPLOY"` | Card title |
 | <kbd>description</kbd> | `string` | `""` | Card text |
@@ -1177,6 +1206,7 @@ Places tokens of a shared "Template Hard Cover" deployable actor, created on fir
 | <kbd>originToken</kbd> | `Token` | *required* | Measurement origin |
 | **inside `options`** | | | |
 | <kbd>range</kbd> | `number` | `null` | Placement range, `null` = unlimited |
+| <kbd>cells</kbd> | `Array<string \| {col, row}>` | `null` | Allowed cells, see [`placeToken`](#placeToken) |
 | <kbd>count</kbd> | `number` | `1` | Number of hard covers |
 | <kbd>size</kbd> | `number` | `1` | Token size in cells, 1 or 2. HP scales with it, 10 x size |
 | <kbd>name</kbd> | `string` | `"Hard Cover"` | Display name |
@@ -1185,6 +1215,13 @@ Places tokens of a shared "Template Hard Cover" deployable actor, created on fir
 
 ```js
 await api.spawnHardCover(casterToken, { count: 2, range: 3, name: 'Rampart Wall' });
+```
+
+`api.hardCoverTokenFlags()` returns the LA token flags of this hard cover (solid, blocks line of sight per your LOS setting). Set them on any token to make it act the same.
+
+```js
+for (const [key, value] of Object.entries(api.hardCoverTokenFlags()))
+    await api.setLAFlag(token.document, key, value);
 ```
 
 </details>

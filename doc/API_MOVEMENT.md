@@ -94,11 +94,12 @@ api.tokenSpeed(tokenOrActor)                // speed after prone halving
 
 A turn's movement is a list of **legs**, returned as cumulative bands:
 
-- `name` is `'standard'`, `'boost'` or `'over-boost'`.
+- `name` is `'standard'`, `'boost'`, `'boost-extra'` or `'over-boost'`.
 - `granted: true` means the token has paid for it, and only those count toward the cap.
 - `size` is recomputed live from speed, statuses and standing bonuses, so a mid-turn speed change moves the bands and the cap together.
+- `'boost-extra'` is an opt-in `movement_extra` the token could add (orange on the ruler), never granted. It carries `label` and `itemId`.
 
-The bands come in order: the standard move, then one band per Boost actually taken, then previews of what is still available. Both previews are dropped while the token is slow or prone, and the over-boost preview also stops once two Boosts have been taken.
+The bands come in order: the standard move, then one band per Boost actually taken, then previews of what is still available: the Boost action if unused, one per free Boost option still open, the opt-in extras, then the over-boost. A Boost paid with a free option stays `'boost'`. Only a second Boost paid with the Boost action is `'over-boost'`, and the over-boost preview stops after that. Previews are dropped while the token is slow or prone.
 
 The ruler colours and the boost/overcharge offer both read this.
 
@@ -108,13 +109,36 @@ unless spend already floors it above that. `getMovementHistory().movementCap` is
 
 </details>
 
-<details id="recordMovementExtra">
-<summary><b><code>recordMovementExtra</code></b> → <code>void</code><br><b><code>recordBoostCast</code></b> → <code>void</code></summary>
+<details id="hasMovementTrait">
+<summary><b><code>hasMovementTrait</code></b> → <code>boolean</code></summary>
 
 <br>
 
 ```js
-api.recordMovementExtra(tokenOrId, value, { leg: 'boost' })
+api.hasMovementTrait(token, trait)
+```
+
+| Param | Type | Description |
+|:------|:-----|:------------|
+| <kbd>token</kbd> | `Token \| TokenDocument` | Token to read |
+| <kbd>trait</kbd> | `string` | `climber`, `terrain_immunity`, `surefoot`, `phasing` or `straight_line` |
+
+True when the token has the trait, from the status of the same id or from a movement bonus with that subtype.
+
+```js
+if (api.hasMovementTrait(token, 'terrain_immunity')) return false;
+```
+
+</details>
+
+<details id="recordMovementExtra">
+<summary><b><code>recordMovementExtra</code></b> → <code>string</code><br><b><code>hasBoostExtra</code></b> → <code>boolean</code><br><b><code>recordBoostCast</code></b> <sup>async</sup> → <code>void</code></summary>
+
+<br>
+
+```js
+api.recordMovementExtra(tokenOrId, value, { leg: 'boost', label: item.name, unique: true })
+api.hasBoostExtra(tokenOrId, label)
 api.recordBoostCast(tokenOrId, speed)       // a Boost happened: grants a boost leg
 ```
 
@@ -123,13 +147,20 @@ api.recordBoostCast(tokenOrId, speed)       // a Boost happened: grants a boost 
 | <kbd>tokenOrId</kbd> | `string \| Token \| TokenDocument` | *required* | Token to modify. |
 | <kbd>value</kbd> | `number` | *required* | `recordMovementExtra` only. Spaces to add to a leg. May be negative. |
 | <kbd>leg</kbd> | `"standard" \| "boost" \| "current"` | `"current"` | `recordMovementExtra` only. Which leg receives it. |
+| <kbd>label</kbd> | `string` | `null` | Names the source in the Boost popup and on a waiting bonus. |
+| <kbd>nextIfSpent</kbd> | `boolean` | `false` | `'boost'` only. Wait for the next Boost when the latest one is used up. |
+| <kbd>unique</kbd> | `boolean` | `false` | With `label`. Add nothing when that Boost, or the waiting bonus, already has `label`. |
 | <kbd>speed</kbd> | `number` | *required* | `recordBoostCast` only. Stored on the cast entry but read nowhere: the granted leg's size is recomputed live, so this value has no effect. |
 
 `recordMovementExtra` targets:
 
 - `'standard'`: the normal move.
-- `'boost'`: the latest granted boost leg (parked for the next one if no Boost has been taken yet).
+- `'boost'`: the latest granted boost leg. With no Boost taken yet, it becomes a one-use Boost bonus (named `label`) that the next Boost uses up, removable like any bonus.
 - `'current'`: whichever granted leg the spent distance sits in.
+
+It returns where the spaces went: `'standard'`, `'boost'`, `'pending'` (waiting bonus) or `'duplicate'` (`unique` refused it).
+
+`hasBoostExtra` is true when the latest Boost or a waiting bonus already has `label`.
 
 Use a `movement_extra` **bonus** (`subtype: "standard" | "boost"`) instead when the effect lengthens *every* leg
 of that kind rather than one. `recordMovementExtra` is for one-shots like "double your speed for this boost".

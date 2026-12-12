@@ -16,6 +16,8 @@ import { laPositionPopup, laRenderTags, laRenderTextSection, laRenderActions, la
 import { getWeaponProfiles_WithBonus, getActorActionItems, isItemUsable } from "../tools/misc-tools.js";
 import { plannedBonus, orderMount, bonusGoesToFirst } from "../tools/fire-chain.js";
 import { clearTokenMovementHistory, revertLastMovement, getRecordedWaypoints } from "../movement/history.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 /**
  * Opens a dialog to select and throw a weapon.
@@ -227,6 +229,8 @@ export async function resetMovementCap(token)
  * On response, a chat message from the requester is posted showing the selection.
  * @returns {Promise<void>}
  */
+const CHOICE_MODES = [['vote', 'Vote'], ['vote-hidden', 'Hidden Vote'], ['or', 'Pick One (OR)'], ['and', 'Pick All (AND)']];
+
 export async function openChoiceMenu()
 {
     const activeUsers = game.users.filter(user => user.active);
@@ -250,45 +254,18 @@ export async function openChoiceMenu()
 
     function refresh(html)
     {
-        const usersHtml = activeUsers.map(user =>
-        {
-            const isSelected = selectedUserIds.includes(user.id);
-            return `
-            <div class="la-choice-user-card ${isSelected ? 'selected' : ''}"
-                 data-user-id="${user.id}"
-                 style="padding: 4px 6px; min-height: 28px; display: flex; align-items: center; border: 1px solid #7a7971; border-radius: 4px; background: rgba(0,0,0,0.1); cursor: pointer; margin: 0; gap: 4px; overflow: hidden;">
-                <img src="${user.avatar || 'icons/svg/user.svg'}" style="width: 18px; height: 18px; border: none; flex-shrink: 0;" />
-                <div style="font-size: 0.75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;">${user.name}</div>
-                ${user.isGM ? '<i class="fas fa-crown" style="font-size: 0.6em; color: #ff6400; flex-shrink: 0;"></i>' : ''}
-            </div>
-        `;
-        }).join('');
+        html.find('.la-choice-users-grid').html(renderLATemplateSync('combat/choice-menu-users.html', {
+            users: activeUsers.map(user => ({ id: user.id, name: user.name, avatar: user.avatar || 'icons/svg/user.svg', isGM: user.isGM, selected: selectedUserIds.includes(user.id) })),
+        }));
 
-        html.find('.la-choice-users-grid').html(usersHtml);
+        html.find('.la-choice-mode-container').html(renderLATemplateSync('combat/choice-menu-mode.html', {
+            modes: CHOICE_MODES.map(([value, label]) => ({ value, label, selected: mode === value })),
+        }));
 
-        const modeHtml = `
-            <div class="form-group" style="margin: 0; display: flex; align-items: center; gap: 10px;">
-                <label style="font-size: 0.85em; flex: 1;">Mode</label>
-                <select class="la-choice-mode" style="height: 24px; font-size: 0.85em; flex: 2; color: #fff; background: #222; border: 1px solid #7a7971; border-radius: 4px; padding: 0 4px;">
-                    <option value="vote" ${mode === "vote" ? 'selected' : ''} style="background: #222; color: #fff;">Vote</option>
-                    <option value="vote-hidden" ${mode === "vote-hidden" ? 'selected' : ''} style="background: #222; color: #fff;">Hidden Vote</option>
-                    <option value="or" ${mode === "or" ? 'selected' : ''} style="background: #222; color: #fff;">Pick One (OR)</option>
-                    <option value="and" ${mode === "and" ? 'selected' : ''} style="background: #222; color: #fff;">Pick All (AND)</option>
-                </select>
-            </div>
-        `;
-
-        html.find('.la-choice-mode-container').html(modeHtml);
-
-        const choicesHtml = choicesInfo.map((choice, idx) => `
-            <div class="form-group la-choice-row" data-idx="${idx}" style="display: flex; gap: 5px; margin-bottom: 2px; align-items: center;">
-                <span style="font-size: 0.9em; font-weight: bold; width: 15px; text-align: right;">${idx + 1}.</span>
-                <input type="text" class="la-choice-text" value="${choice.text || ''}" placeholder="${localize('LA.choiceCard.optionText')}" style="flex: 1; height: 24px; font-size: 0.9em;" />
-                <button type="button" class="la-choice-remove" style="flex: 0 0 24px; height: 24px; padding: 0; background: none; border: none; color: #c33; cursor: pointer;"><i class="fas fa-times"></i></button>
-            </div>
-        `).join('');
-
-        html.find('.la-choices-container').html(choicesHtml);
+        html.find('.la-choices-container').html(renderLATemplateSync('combat/choice-menu-options.html', {
+            options: choicesInfo.map((choice, idx) => ({ number: idx + 1, text: choice.text || '' })),
+            placeholder: localize('LA.choiceCard.optionText'),
+        }));
 
         html.find('.la-choice-user-card').off('click').on('click', function ()
         {
@@ -328,46 +305,9 @@ export async function openChoiceMenu()
             this.setPosition({ height: "auto" });
     }
 
-    const htmlContent = `
-        <style>
-            .la-choice-config { display: flex; flex-direction: column; gap: 8px; }
-            .la-choice-users-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border: 1px solid #7a7971; padding: 6px; border-radius: 4px; background: rgba(0,0,0,0.15); }
-            .la-choice-user-card { transition: all 0.1s ease; opacity: 0.8; }
-            .la-choice-user-card:hover { opacity: 1; background: rgba(255,255,255,0.05) !important; }
-            .la-choice-user-card.selected { border-color: #ff6400 !important; background: rgba(255, 100, 0, 0.25) !important; box-shadow: 0 0 4px #ff6400 inset; font-weight: bold; opacity: 1; }
-            .la-choices-container { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
-            .la-choice-config input, .la-choice-config select, .la-choice-config textarea { background: color-mix(in srgb, var(--la-plate), var(--la-ink) 8%); color: var(--la-ink); border: 1px solid var(--la-edge); border-radius: 4px; }
-            .la-choice-add { background: var(--la-plate); color: var(--la-ink); border: 2px solid var(--la-edge); padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 0.8em; font-weight: 600; align-self: flex-start; margin-top: 4px; }
-            .la-choice-add:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); border-color: var(--primary-color); color: var(--la-ink); }
-            .la-choice-mode:focus { border-color: var(--primary-color); outline: none; }
-        </style>
-        <div class="lancer-dialog-base la-choice-config">
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">CHOICE MENU</div>
-                <div class="lancer-dialog-subtitle">Configure a card to send to players.</div>
-            </div>
+    const htmlContent = renderLATemplateSync('combat/choice-menu.html', { title, description, count: activeUsers.length });
 
-            <div class="form-group" style="margin: 0;">
-                <label style="font-size: 0.85em;">Title</label>
-                <input type="text" class="la-choice-title" value="${title}" style="height: 24px;" />
-            </div>
-            <div class="form-group" style="margin: 0;">
-                <label style="font-size: 0.85em;">Description</label>
-                <input type="text" class="la-choice-description" value="${description}" style="height: 24px;" />
-            </div>
-
-            <div class="la-choice-mode-container"></div>
-
-            <label style="font-weight: bold; font-size: 0.85em; margin-top: 4px;">Recipients (${activeUsers.length} Active)</label>
-            <div class="la-choice-users-grid"></div>
-
-            <label style="font-weight: bold; font-size: 0.85em; margin-top: 8px;">Options</label>
-            <div class="la-choices-container"></div>
-            <button type="button" class="la-choice-add"><i class="fas fa-plus"></i> Add Option</button>
-        </div>
-    `;
-
-    const dialogObj = new Dialog({
+    const dialogObj = new LADialog({
         title: localize('LA.dialogTitle.choiceConfiguration'),
         content: htmlContent,
         buttons: {
@@ -400,15 +340,7 @@ export async function openChoiceMenu()
                             callback: async (data) =>
                             {
                                 await ChatMessage.create({
-                                    content: `
-                                        <div>
-                                            <div class="lancer-dialog-title" style="font-size: 1.1em; color: #ff6400; border-bottom: 1px solid #ff640050; padding-bottom: 4px; margin-bottom: 8px;">${finalTitle}: Vote Result</div>
-                                            <div class="lancer-dialog-subtitle">The vote has concluded. Winner:</div>
-                                            <div style="font-weight: bold; font-size: 1.25em; padding: 12px; background: rgba(0,0,0,0.05); border-left: 3px solid #ff6400; margin-top: 5px; display: flex; align-items: center; gap: 8px;">
-                                                <span style="color: #ff6400; opacity: 0.7;">${data.number}.</span> ${data.text}
-                                            </div>
-                                        </div>
-                                    `,
+                                    content: renderLATemplateSync('chat/choice-result.html', { title: `${finalTitle}: Vote Result`, subtitle: 'The vote has concluded. Winner:', number: data.number, text: data.text }),
                                     speaker: ChatMessage.getSpeaker({ alias: game.user.name })
                                 });
                             }
@@ -431,15 +363,7 @@ export async function openChoiceMenu()
                             {
                                 const name = data.responderName || "A user";
                                 await ChatMessage.create({
-                                    content: `
-                                        <div>
-                                            <div class="lancer-dialog-title" style="font-size: 1.1em; color: #ff6400; border-bottom: 1px solid #ff640050; padding-bottom: 4px; margin-bottom: 8px;">${finalTitle}</div>
-                                            <div class="lancer-dialog-subtitle"><b>${name}</b> selected:</div>
-                                            <div style="font-weight: bold; font-size: 1.25em; padding: 12px; background: rgba(0,0,0,0.05); border-left: 3px solid #ff6400; margin-top: 5px; display: flex; align-items: center; gap: 8px;">
-                                                <span style="color: #ff6400; opacity: 0.7;">${data.number}.</span> ${data.text}
-                                            </div>
-                                        </div>
-                                    `,
+                                    content: renderLATemplateSync('chat/choice-result.html', { title: finalTitle, subtitle: `<b>${name}</b> selected:`, number: data.number, text: data.text }),
                                     speaker: ChatMessage.getSpeaker({ alias: game.user.name })
                                 });
                             }
@@ -475,6 +399,14 @@ export async function openChoiceMenu()
     dialogObj.render(true);
 }
 
+const choiceLabelHtml = (entry, info = {}) => renderLATemplateSync('combat/choice-label.html', {
+    name: entry.name,
+    destroyed: entry.destroyed,
+    disabled: entry.disabled,
+    disabledOnly: !entry.destroyed && entry.disabled,
+    ...info,
+});
+
 /**
  * Builds and renders the standard multi-select choice dialog.
  * Used by choseMount, choseSystem, choseTrait.
@@ -483,43 +415,21 @@ export async function openChoiceMenu()
  */
 export function _buildChoiceDialog(choices, { title, titleHtml, subtitle, hint, numberToChoose, selectionValidator, onContextMenu, resolve })
 {
-    const content = `
-        <div class="lancer-dialog-header">
-            <div class="lancer-dialog-title">${titleHtml}</div>
-            <div class="lancer-dialog-subtitle">${subtitle}</div>
-        </div>
-        <div class="lancer-dialog-body" style="padding: 10px;">
-            <div class="la-selection-validation-msg" style="color: #d97000; font-style: italic; font-size: 0.9em; margin-bottom: 4px; min-height: 18px;"></div>
-            <div style="font-size: 0.72em; color: #777; font-style: italic; margin-bottom: 6px;"><i class="fas fa-mouse-pointer"></i> ${hint}</div>
-            <div class="la-choice-list" style="max-height: 350px; overflow-y: auto; padding-right: 5px;">
-                ${choices.map(choice =>
-                {
-                    // SVGs are monochrome and get colour-filtered; raster art is left untouched
-                    const isSvg = typeof choice.img === 'string' && choice.img.endsWith('.svg');
-                    const iconCls = isSvg ? ` class="la-hud-icon--${isWhiteSvgIcon(choice.img) ? 'white' : 'dark'}"` : '';
-                    const iconFilter = isSvg ? `filter:${isWhiteSvgIcon(choice.img) ? 'invert(1)' : 'none'};` : '';
-                    return `
-                    <div class="la-choice-item ${choice.selectable ? '' : 'unselectable'}" data-idx="${choice.id}"
-                         style="display: flex; align-items: center; padding: 5px 8px; border: 1px solid ${choice.selectable ? '#444' : (choice.destroyed ? '#b71c1c' : '#222')};
-                                margin-bottom: 3px; cursor: ${choice.selectable ? 'pointer' : 'not-allowed'}; border-radius: 3px;
-                                background: ${choice.selectable ? 'rgba(255,255,255,0.03)' : (choice.destroyed ? 'rgba(183,28,28,0.08)' : 'rgba(0,0,0,0.2)')};
-                                opacity: ${choice.selectable ? '1' : '0.75'}; transition: all 0.15s;">
-                        <img${iconCls} src="${choice.img}" style="width: 28px; height: 28px; object-fit: contain; margin-right: 8px; border: 1px solid #333; flex-shrink: 0;${iconFilter}">
-                        <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
-                            <div style="margin-bottom: 1px;">${choice.labelHtml}</div>
-                            <span style="font-size: 0.68em; opacity: 0.45; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">${choice.sublabel}</span>
-                        </div>
-                        <i class="fas fa-check selection-check" style="color: #ff6400; margin-left: 6px; font-size: 0.85em; visibility: hidden;"></i>
-                    </div>
-                `;
-                }).join('')}
-            </div>
-        </div>
-    `;
+    const content = renderLATemplateSync('combat/choice-dialog.html', {
+        titleHtml,
+        subtitle,
+        hint,
+        choices: choices.map(choice =>
+        {
+            // SVGs are monochrome and get colour-filtered; raster art is left untouched
+            const svg = typeof choice.img === 'string' && choice.img.endsWith('.svg');
+            return { ...choice, svg, white: svg && isWhiteSvgIcon(choice.img) };
+        }),
+    });
 
     let selectedIndices = new Set();
 
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title,
         content,
         buttons: {
@@ -546,12 +456,13 @@ export function _buildChoiceDialog(choices, { title, titleHtml, subtitle, hint, 
                     const result = selectionValidator(selectedItems);
                     confirmBtn.prop('disabled', !result.valid);
                     validationMsg.text(result.message || '');
+                    validationMsg.removeClass('la-valid-success la-valid-error la-valid-warning');
                     if (result.level === 'success')
-                        validationMsg.css('color', '#4caf50');
+                        validationMsg.addClass('la-valid-success');
                     else if (result.level === 'error')
-                        validationMsg.css('color', '#f44336');
+                        validationMsg.addClass('la-valid-error');
                     else
-                        validationMsg.css('color', '#d97000');
+                        validationMsg.addClass('la-valid-warning');
                 }
                 else
                 {
@@ -578,23 +489,20 @@ export function _buildChoiceDialog(choices, { title, titleHtml, subtitle, hint, 
                 if (selectedIndices.has(idx))
                 {
                     selectedIndices.delete(idx);
-                    $(this).css({ 'border-color': '#444', 'background': 'rgba(255,255,255,0.03)' })
-                        .find('.selection-check').css('visibility', 'hidden');
+                    $(this).removeClass('la-pickdlg-selected');
                 }
                 else
                 {
                     if (numberToChoose === 1)
                     {
                         selectedIndices.clear();
-                        listItems.css({ 'border-color': '#444', 'background': 'rgba(255,255,255,0.03)' })
-                            .find('.selection-check').css('visibility', 'hidden');
+                        listItems.removeClass('la-pickdlg-selected');
                     }
 
                     if (selectedIndices.size < numberToChoose)
                     {
                         selectedIndices.add(idx);
-                        $(this).css({ 'border-color': '#ff6400', 'background': 'rgba(255,100,0,0.05)' })
-                            .find('.selection-check').css('visibility', 'visible');
+                        $(this).addClass('la-pickdlg-selected');
                     }
                 }
 
@@ -848,30 +756,34 @@ export function choseFiringOrder(actorOrToken, { count = 1, filterPredicate = nu
     });
 }
 
-export async function choseBonusWeapons(actor, mounts)
+export async function choseBonusWeapons(actor, mounts, { firstWeapon = null, title = null } = {})
 {
     const groups = [];
 
     for (const { label, weapons } of mounts)
     {
         const usable = weapons.filter(isItemUsable);
+        const bonusPick = bonusGoesToFirst(weapons);
 
-        if (usable.length < 2 || !bonusGoesToFirst(weapons))
+        if (usable.length < 2 || weapons.includes(firstWeapon) || !(firstWeapon || bonusPick))
         {
             groups.push(weapons);
             continue;
         }
 
+        const bonus = plannedBonus(weapons);
+
         const first = await startPickCard({
-            title: localize('LA.fireChain.bonusPickTitle'),
+            title: bonusPick ? localize('LA.fireChain.bonusPickTitle') : title || 'CHOOSE WEAPON',
             origin: label ? `${actor.name} · ${label}` : actor.name,
-            description: localize('LA.fireChain.bonusPickHint'),
+            description: localize(bonusPick ? 'LA.fireChain.bonusPickHint' : 'LA.fireChain.skirmishPick'),
             fitRows: true,
             getRows: () => usable.map(weapon => ({
                 weapon,
                 icon: weaponTypeIcon(weapon),
                 name: weapon.name,
                 sub: [weapon.system?.size, weapon.system?.active_profile?.type ?? weapon.system?.weapon_type].filter(Boolean).join(' '),
+                tags: bonusPick || bonus[weapons.indexOf(weapon)] ? [] : [{ text: localize('LA.fireChain.noBonus'), tone: 'nobonus', corner: true }],
             })),
             onPick: (row, card) => card.finish(row.weapon),
         });
@@ -1238,32 +1150,11 @@ export async function choseSystem(actorOrToken, numberToChoose = 1, filterPredic
     {
         const choices = allItems.map((entry, idx) =>
         {
-            let nameStyle = "font-weight: bold;";
-            let statusTags = "";
-
-            if (entry.destroyed)
-                statusTags += `<span style="font-size: 0.7em; background: #b71c1c; color: #fff; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">✕ DESTROYED</span>`;
-            else if (entry.disabled)
-            {
-                nameStyle += " color: #ff9800;";
-                statusTags += `<span style="font-size: 0.7em; background: #ff9800; color: #000; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">DISABLED</span>`;
-            }
-
-            let infoTags = "";
-            if (entry.sp > 0)
-                infoTags += `<span style="font-size: 0.7em; background: #1a3a5c; color: #7ec8e3; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">SP: ${entry.sp}</span>`;
-
-            if (entry.uses)
-            {
-                const usesColor = entry.uses.value <= 0 ? '#888' : '#e6a817';
-                infoTags += `<span style="font-size: 0.7em; background: rgba(230,168,23,0.15); color: ${usesColor}; border: 1px solid rgba(230,168,23,0.3); padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">${entry.uses.value}/${entry.uses.max}</span>`;
-            }
-
-            const labelHtml = `
-                <div style="display: block; margin-bottom: 2px;">
-                    <span style="${nameStyle}">${entry.name}${statusTags}${infoTags}</span>
-                </div>
-            `;
+            const labelHtml = choiceLabelHtml(entry, {
+                sp: entry.sp > 0 ? entry.sp : null,
+                uses: entry.uses ?? null,
+                usesOut: !!entry.uses && entry.uses.value <= 0,
+            });
 
             return {
                 item: entry.item,
@@ -1369,22 +1260,7 @@ export async function choseTrait(actorOrToken, numberToChoose = 1, filterPredica
     {
         const choices = allItems.map((entry, idx) =>
         {
-            let nameStyle = "font-weight: bold;";
-            let statusTags = "";
-
-            if (entry.destroyed)
-                statusTags += `<span style="font-size: 0.7em; background: #b71c1c; color: #fff; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">✕ DESTROYED</span>`;
-            else if (entry.disabled)
-            {
-                nameStyle += " color: #ff9800;";
-                statusTags += `<span style="font-size: 0.7em; background: #ff9800; color: #000; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle;">DISABLED</span>`;
-            }
-
-            const labelHtml = `
-                <div style="display: block; margin-bottom: 2px;">
-                    <span style="${nameStyle}">${entry.name}${statusTags}</span>
-                </div>
-            `;
+            const labelHtml = choiceLabelHtml(entry);
 
             return {
                 item: entry.item,

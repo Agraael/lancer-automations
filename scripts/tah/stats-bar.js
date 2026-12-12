@@ -8,8 +8,9 @@ import { movesOnItsOwn } from '../interactive/deployable-owner.js';
 import { corePowerState, corePowerDisplay, isDangerZoneHeat, shortOverchargeTerm, hasReaction } from '../utils/lancer-token.js';
 import { ownReactionCounts } from '../combat/per-frequency-tags.js';
 import { REPAIR_COLOR_CSS, haseValueColor, overchargeColor, mixColor, cssHex, hpColorCss, heatColorCss, dangerHeatColorCss, pilotStressColorCss } from '../tools/color-utils.js';
-import { ensureHaseChipStyle, statPipsHtml } from '../tools/hase-chip.js';
+import { statPipsHtml } from '../tools/hase-chip.js';
 import { reactionCounts } from '../combat/action-extras.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 /** Whether the secondary stats panel is expanded. Persists across in-place updates. */
 let _statsExpanded = false;
@@ -40,7 +41,6 @@ function deployableReactionCounts(actor)
  */
 export function buildStatsHtml(actor, token = null)
 {
-    ensureHaseChipStyle();
     const sys = actor.system;
     const strVal    = sys.structure?.value ?? 0;
     const strMax    = sys.structure?.max  ?? 0;
@@ -81,11 +81,7 @@ export function buildStatsHtml(actor, token = null)
     const glyph = (/** @type {string} */ cls) => `<i class="${cls}"></i>`;
 
     const cell = (/** @type {string} */ title, /** @type {string} */ color, /** @type {string} */ glyphHtml, /** @type {string|number} */ value, { extra = '', ghost = '' } = {}) =>
-    {
-        const val = `<span class="la-stats-val">${value}</span>`;
-        const slot = ghost ? `<span class="la-stats-slot" data-ghost="${ghost}">${val}</span>` : val;
-        return `<span class="la-stats-cell${extra ? ` ${extra}` : ''}" title="${title}" style="color:${color};"><span class="la-stats-glyph">${glyphHtml}</span>${slot}</span>`;
-    };
+        renderLATemplateSync('tah/stats-cell.html', { title, color, glyph: glyphHtml, value: String(value), extra, ghost });
 
     const group = (/** @type {string} */ inner) => `<span class="la-stats-group">${inner}</span>`;
     const overshieldHtml = overshield > 0 ? `${SEP}${cell('Overshield', '#60a5fa', glyph('mdi mdi-hexagon-multiple-outline'), overshield)}` : '';
@@ -135,31 +131,12 @@ export function buildStatsHtml(actor, token = null)
     const sensorRange = sys.sensor_range ?? 0;
     const core        = corePowerState(actor);
     const coreShown   = corePowerDisplay(core);
-    const S_STAT = 'font-size:0.95em;';
-    const S_ICON = 'width:1.3em;height:1.3em;vertical-align:middle;background:none;border:none;';
-    const statIcon = (/** @type {string} */ src, /** @type {string} */ title) => `<img src="${src}" title="${title}" style="${S_ICON}">`;
-
-    const statCell = (/** @type {string} */ iconSrc, /** @type {string} */ title, /** @type {string} */ valueHtml) =>
-        `<span style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;">${statIcon(iconSrc, title)}${valueHtml}</span>`;
-
-    const coreCell = core.hasCore
-        ? `<span title="Core Power" style="display:inline-flex;align-items:center;gap:2px;color:${coreShown.color};">${statIcon('systems/lancer/assets/icons/white/corepower.svg', 'Core Power')}${coreShown.label}</span>`
-        : '';
+    const statCell = (/** @type {string} */ icon, /** @type {string} */ title, /** @type {string|number} */ value) => ({ icon, title, value: String(value) });
 
     const haseCell = (/** @type {string} */ letter, /** @type {string} */ title, /** @type {number|null|undefined} */ value, chipClass = '') =>
-        `<span title="${title}" style="white-space:nowrap;display:inline-flex;align-items:center;gap:4px;"><i class="la-hase-chip${chipClass}">${letter}</i><span style="color:${haseValueColor(value ?? 0)};">${signedNumber(value)}</span></span>`;
+        ({ letter, title, chipClass, color: haseValueColor(value ?? 0), value: signedNumber(value) });
 
     const hasHase = [sys.hull, sys.agi, sys.sys, sys.eng].some(value => value != null);
-
-    const haseHtml = hasHase
-        ? `<div style="width:1px;background:#444;align-self:stretch;margin:0 6px;flex-shrink:0;"></div>` +
-          `<div style="display:grid;grid-template-columns:repeat(2,auto);column-gap:8px;row-gap:2px;align-items:center;justify-items:start;align-self:center;${S_STAT}">` +
-          `${haseCell('H', 'Hull', sys.hull)}${haseCell('A', 'Agility', sys.agi)}` +
-          `${haseCell('S', 'Systems', sys.sys)}${haseCell('E', 'Engineering', sys.eng)}` +
-          `</div>`
-        : '';
-
-    const expanded = _statsExpanded ? 'display:flex' : 'display:none';
     const arrow = _statsExpanded ? '◀' : '▶';
 
     // Two rows sharing grid columns so values align; │ separators are their own cells.
@@ -208,29 +185,26 @@ export function buildStatsHtml(actor, token = null)
         bottomRow.push(infection > 0 ? SEP : EMPTY, infection > 0 ? cell('Infection', '#1a8a3a', glyph('mdi mdi-biohazard'), infection) : EMPTY);
     }
 
-    return `<div id="la-hud-stats">` +
-        `<div class="la-stats-grid" style="grid-template-columns:repeat(${topRow.length},auto);">` +
-        `${topRow.join('')}${bottomRow.join('')}` +
-        `</div>` +
-        `<div class="la-stats-toggle" title="Toggle Stats">` +
-        `<span>${arrow}</span>` +
-        `</div>` +
-        `<div class="la-stats-detail" style="${expanded};padding:0 8px 0 6px;justify-content:center;align-items:stretch;">` +
-        `<div style="display:grid;grid-template-columns:repeat(${core.hasCore ? 4 : 3},auto);column-gap:10px;row-gap:2px;align-items:center;justify-items:start;align-self:center;${S_STAT}">` +
-        `${statCell('systems/lancer/assets/icons/white/shield_outline.svg', 'Armor', `<span title="Armor" style="color:#aaa;">${armor}</span>`)}` +
-        `${statCell('systems/lancer/assets/icons/white/evasion.svg', 'Evasion', `<span title="Evasion" style="color:#aaa;">${evasion}</span>`)}` +
-        `${statCell('systems/lancer/assets/icons/white/edef.svg', 'E-Defense', `<span title="E-Defense" style="color:#aaa;">${edef}</span>`)}` +
-        `${core.hasCore ? (sys.grit != null
-            ? haseCell('G', 'Grit', sys.grit, ' la-grit')
-            : '<span></span>') : ''}` +
-        `${statCell('systems/lancer/assets/icons/white/tech_quick.svg', 'Tech Attack', `<span title="Tech Attack" style="color:#aaa;">${signedNumber(techAttack)}</span>`)}` +
-        `${statCell('systems/lancer/assets/icons/white/save.svg', 'Save', `<span title="Save" style="color:#aaa;">${save}</span>`)}` +
-        `${statCell('systems/lancer/assets/icons/white/sensor.svg', 'Sensors', `<span title="Sensors" style="color:#aaa;">${sensorRange}</span>`)}` +
-        `${coreCell}` +
-        `</div>` +
-        `${haseHtml}` +
-        `</div>` +
-        `</div>`;
+    return renderLATemplateSync('tah/stats-bar.html', {
+        columns: topRow.length,
+        topRow: topRow.join(''),
+        bottomRow: bottomRow.join(''),
+        arrow,
+        expanded: _statsExpanded,
+        statsBefore: [
+            statCell('systems/lancer/assets/icons/white/shield_outline.svg', 'Armor', armor),
+            statCell('systems/lancer/assets/icons/white/evasion.svg', 'Evasion', evasion),
+            statCell('systems/lancer/assets/icons/white/edef.svg', 'E-Defense', edef),
+        ],
+        grit: sys.grit != null ? haseCell('G', 'Grit', sys.grit, ' la-grit') : null,
+        statsAfter: [
+            statCell('systems/lancer/assets/icons/white/tech_quick.svg', 'Tech Attack', signedNumber(techAttack)),
+            statCell('systems/lancer/assets/icons/white/save.svg', 'Save', save),
+            statCell('systems/lancer/assets/icons/white/sensor.svg', 'Sensors', sensorRange),
+        ],
+        core: core.hasCore ? { color: coreShown.color, label: coreShown.label } : null,
+        hase: hasHase ? [haseCell('H', 'Hull', sys.hull), haseCell('A', 'Agility', sys.agi), haseCell('S', 'Systems', sys.sys), haseCell('E', 'Engineering', sys.eng)] : null,
+    });
 }
 
 /**

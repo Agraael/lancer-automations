@@ -1,6 +1,7 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { getLAFlag, setLAFlag } from '../tools/flag-utils.js';
 import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { isExecutorGM } from '../utils/lancer-token.js';
 import { startPickCard } from '../interactive/pick-card.js';
 import { ARRIVAL_FLAG } from '../fx/arrival-fx.js';
@@ -409,11 +410,12 @@ async function worldActor(uuid, cache)
 function postLanded(entries, docs)
 {
     const anyShown = entries.some(entry => entry.visibility !== 'secret');
-    const art = docs.map(doc => `<img src="${escapeHtml(doc.texture.src)}" alt="">`).join('');
-
     ChatMessage.create(/** @type {any} */ ({
         speaker: { alias: localize('LA.reinforcement.title') },
-        content: `<div class="la-reinforcement-chat"><h3>${escapeHtml(localizeFormat('LA.reinforcement.landed', { count: docs.length }))}</h3><div class="la-reinforcement-art">${art}</div></div>`,
+        content: renderLATemplateSync('chat/reinforcement-landed.html', {
+            title: localizeFormat('LA.reinforcement.landed', { count: docs.length }),
+            art: docs.map(doc => doc.texture.src),
+        }),
         whisper: anyShown ? [] : ChatMessage.getWhisperRecipients('GM'),
     }));
 }

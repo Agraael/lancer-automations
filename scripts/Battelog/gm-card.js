@@ -1,13 +1,20 @@
-/* global Dialog, ui, game */
+/* global ui, game */
 
 import { playTerminalIntro } from './intro-terminal.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { openBattleLogRecap } from './recap.js';
-import { escapeHtml as _escape, localize } from '../tools/string-utils.js';
+import { localize } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { saveBattleToArchive } from './archive.js';
 
-/** Open the GM card for a battle. */
-export function openBattleLogGMCard(battle)
+/**
+ * Open the GM card for a battle.
+ * @param {any} battle
+ * @param {{telemetry?: any, sceneName?: string, saveDefault?: boolean}} [options]
+ */
+export function openBattleLogGMCard(battle, { telemetry = null, sceneName = '', saveDefault = true } = {})
 {
     const players = battle?.players ?? [];
     const mission = battle?.mission ?? {};
@@ -17,62 +24,27 @@ export function openBattleLogGMCard(battle)
         outcome: mission.outcome ?? 'VICTORY',
         mvpId: null,
         extraLines: [],
+        save: saveDefault,
+        name: sceneName || localize('LA.battleArchive.defaultName'),
     };
 
-    const outcomeCard = (val, label, icon, tone) => `
-        <div class="lancer-scaling-card battelog-${tone} ${state.outcome === val ? 'selected' : ''}" data-outcome="${val}">
-            <i class="fas ${icon} lancer-scaling-card-icon"></i>
-            <div class="lancer-scaling-card-name">${label}</div>
-        </div>`;
+    const outcomes = [
+        { value: 'VICTORY', label: 'SUCCESS', icon: 'fa-trophy', tone: 'win' },
+        { value: 'PARTIAL', label: 'PARTIAL', icon: 'fa-scale-balanced', tone: 'partial' },
+        { value: 'DEFEAT', label: 'FAILURE', icon: 'fa-skull', tone: 'lose' },
+    ].map(outcome => ({ ...outcome, selected: state.outcome === outcome.value }));
 
-    const mvpCard = player => `
-        <div class="lancer-list-item ${player.id === state.mvpId ? 'selected' : ''}" data-mvp="${player.id}">
-            <div style="flex:1;font-weight:600;text-align:center;">
-                <i class="fas fa-star battelog-mvp-star"></i>${_escape(player.callsign)}
-                ${awardsDisabled ? '' : `<span style="font-weight:400;opacity:0.55;font-size:0.82em;margin-left:6px;">${player.awardPoints ?? 0} PTS</span>`}
-            </div>
-        </div>`;
+    const content = renderLATemplateSync('battelog/gm-dialog.html', {
+        squadStatus: mission.squadStatus ?? '',
+        rounds: mission.rounds ?? 0,
+        outcomes,
+        awardsDisabled,
+        players: players.map(player => ({ id: player.id, callsign: player.callsign, points: player.awardPoints ?? 0, selected: player.id === state.mvpId })),
+        save: state.save,
+        battleName: state.name,
+    });
 
-    const content = `
-        <div class="lancer-dialog-header">
-            <div class="lancer-dialog-title">COMBAT CONCLUDED</div>
-            <div class="lancer-dialog-subtitle">${_escape(mission.squadStatus ?? '')} · ${_escape(mission.rounds ?? 0)} rounds</div>
-        </div>
-
-        <div class="lancer-section-title">Record Outcome</div>
-        <div class="lancer-scaling-cards battelog-outcome">
-            ${outcomeCard('VICTORY', 'SUCCESS', 'fa-trophy', 'win')}
-            ${outcomeCard('PARTIAL', 'PARTIAL', 'fa-scale-balanced', 'partial')}
-            ${outcomeCard('DEFEAT', 'FAILURE', 'fa-skull', 'lose')}
-        </div>
-
-        <div class="lancer-section-title" style="margin-top:14px;">
-            <i class="fas fa-star" style="color:#ffaa00;margin-right:5px;"></i> Award MVP
-            <span style="font-weight:400;opacity:0.55;font-size:0.85em;margin-left:6px;">${awardsDisabled ? 'Awards disabled · manual MVP only' : 'manual pick, auto-selected if left blank'}</span>
-        </div>
-        <div class="lancer-list battelog-mvp">
-            ${players.map(mvpCard).join('')}
-        </div>
-
-        <div class="lancer-section-title" style="margin-top:14px;">
-            <i class="fas fa-clipboard-list" style="color:#7bd3ff;margin-right:5px;"></i> Custom Analysis
-        </div>
-        <div class="battelog-extra-list"></div>
-        <button type="button" class="battelog-extra-add">
-            <i class="fas fa-plus"></i> Add analysis line
-        </button>
-
-        <div class="battelog-actions">
-            <button type="button" class="battelog-btn-secondary" data-action="dismiss">Dismiss</button>
-            <button type="button" class="battelog-btn-primary" data-action="broadcast">
-                <i class="fas fa-satellite-dish"></i> Broadcast Recap
-            </button>
-        </div>
-
-        <p class="battelog-footer-note">Visible to all connected pilots.</p>
-    `;
-
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.battleLogGm'),
         content,
         buttons: {
@@ -93,14 +65,7 @@ export function openBattleLogGMCard(battle)
                 $list.empty();
                 state.extraLines.forEach((row, idx) =>
                 {
-                    const rowEl = htmlToElement(`
-                        <div class="battelog-extra-row" data-idx="${idx}">
-                            <input type="text" class="battelog-extra-label" placeholder="test" value="${_escape(row.label)}" />
-                            <span class="battelog-extra-sep">:</span>
-                            <input type="text" class="battelog-extra-result" placeholder="result" value="${_escape(row.result)}" />
-                            <button type="button" class="battelog-extra-remove" title="Remove"><i class="fas fa-times"></i></button>
-                        </div>
-                    `);
+                    const rowEl = htmlToElement(renderLATemplateSync('battelog/gm-extra-row.html', { idx, label: row.label, result: row.result }));
 
                     $list.append(rowEl);
                 });
@@ -157,6 +122,14 @@ export function openBattleLogGMCard(battle)
                     $(this).addClass('selected');
                 }
             });
+            $root.on('change', 'input[name="laSaveBattle"]', function ()
+            {
+                state.save = !!this.checked;
+            });
+            $root.on('input', 'input[name="laBattleName"]', function ()
+            {
+                state.name = String(this.value ?? '');
+            });
             $root.on('click', '[data-action="dismiss"]', () => dlg.close());
             $root.on('click', '[data-action="broadcast"]', async () =>
             {
@@ -170,6 +143,8 @@ export function openBattleLogGMCard(battle)
                 dlg.close();
                 // Foundry sockets don't echo to sender; GM plays locally after emitting.
                 const finalMvpId = state.mvpId ?? battle.mvpId ?? null;
+                if (state.save)
+                    saveBattleToArchive({ battle, telemetry, outcome: state.outcome, mvpId: finalMvpId, extraLines, name: state.name, sceneName });
                 game.socket.emit('module.lancer-automations', {
                     action: 'battleLogPlayIntro',
                     payload: { outcome: state.outcome, battle, mvpId: finalMvpId, extraLines },

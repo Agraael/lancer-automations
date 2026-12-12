@@ -1,0 +1,14 @@
+<div class="lancer-dialog-header">
+    <h2 class="lancer-dialog-title">Journal Entry Request</h2>
+    <p class="lancer-dialog-subtitle">Requested by: {{{user}}}</p>
+</div>
+<form>
+    <div class="form-group">
+        <p class="la-journal-lead"><strong>{{{user}}}</strong> wants to create a journal entry for the scan of <strong>{{{target}}}</strong>.</p>
+        <p class="la-journal-ask">Do you want to create this journal entry?</p>
+    </div>
+    <div class="form-group">
+        <label class="la-journal-label">Custom Journal Name (optional):</label>
+        <input type="text" id="custom-journal-name" name="custom-journal-name" value="{{{customName}}}" placeholder="{{{placeholder}}}" />
+    </div>
+</form>

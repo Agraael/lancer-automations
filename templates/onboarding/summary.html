@@ -1,0 +1,1 @@
+{{#if rows.length}}{{#each rows}}<div class="la-onb-summary-row">{{{label}}} &nbsp;<b>{{{value}}}</b></div>{{/each}}{{else}}<p class="la-onb-summary-empty">{{{empty}}}</p>{{/if}}{{#if alsoOn.length}}<h3 class="la-onb-summary-head">{{{alsoOnTitle}}}</h3>{{#each alsoOn}}<div class="la-onb-summary-row">{{{label}}} &nbsp;<b>{{{value}}}</b></div>{{/each}}{{/if}}

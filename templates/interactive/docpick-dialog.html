@@ -1,0 +1,16 @@
+
+            <div class="lancer-dialog-header la-docpick-head">
+                <h1 class="lancer-dialog-title">{{{title}}}</h1>
+                <p class="lancer-dialog-subtitle">{{{subtitle}}}</p>
+            </div>
+            <div class="lancer-search-container la-docpick-search">
+                <div class="la-docpick-field">
+                    <i class="fas fa-search lancer-search-icon"></i>
+                    <input type="text" id="{{searchId}}" placeholder="{{{placeholder}}}">
+                </div>
+                <label class="la-docpick-all">
+                    <input type="checkbox" id="{{showAllId}}"> Show all
+                </label>
+            </div>
+            <div id="{{listId}}" class="docpick-list">{{> "modules/lancer-automations/templates/interactive/docpick-note.html" hint}}</div>
+        

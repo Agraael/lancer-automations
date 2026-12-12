@@ -1,0 +1,47 @@
+{{#*inline "list"}}{{#each items}}<div class="la-reserve-row" data-uuid="{{{uuid}}}">
+            <div class="la-reserve-text">
+                <div class="la-reserve-name">{{{name}}}</div>
+                {{#if shortDesc}}<div class="la-reserve-desc">{{{shortDesc}}}</div>{{/if}}
+            </div>
+            <a class="la-add-btn" data-uuid="{{{uuid}}}"><i class="fas fa-plus"></i></a>
+        </div>{{else}}<div class="la-reserve-empty">No items found.</div>{{/each}}{{/inline~}}
+<div class="lancer-dialog-header la-tool-header">
+    <h1 class="lancer-dialog-title la-tool-title">Reserves & Bonuses</h1>
+    <p class="lancer-dialog-subtitle la-tool-subtitle">{{{pilotName}}}</p>
+</div>
+<nav class="la-rtab-nav">{{#each tabs}}<a class="la-rtab{{#if @first}} active{{/if}}" data-tab="{{{key}}}">{{{label}}}</a>{{/each}}</nav>
+<div id="la-reserve-body">
+    <div class="la-rtab-content" data-tab="bonus">{{> list items=lists.bonus}}</div>
+    <div class="la-rtab-content" data-tab="resource" style="display:none;">{{> list items=lists.resource}}</div>
+    <div class="la-rtab-content" data-tab="tactical" style="display:none;">{{> list items=lists.tactical}}</div>
+    <div class="la-rtab-content" data-tab="mech" style="display:none;">{{> list items=lists.mech}}</div>
+    <div class="la-rtab-content" data-tab="custom" style="display:none;">
+        <div class="la-subtype-row">{{#each subtypes}}<a class="la-subtype-btn{{#if @first}} active{{/if}}" data-val="{{{this}}}">{{{this}}}</a>{{/each}}</div>
+        <div class="form-group"><label class="la-reserve-label">Resource Name</label><input type="text" id="cr-name" placeholder="{{{placeholders.name}}}"></div>
+        <div class="form-group"><label class="la-reserve-label">Details</label><textarea id="cr-desc" rows="2" placeholder="{{{placeholders.details}}}"></textarea></div>
+        <button type="button" id="cr-add" class="la-reserve-add"><i class="fas fa-plus"></i> Add Reserve</button>
+    </div>
+    <div class="la-rtab-content" data-tab="project" style="display:none;">
+        <div class="form-group"><label class="la-reserve-label">Project Name</label><input type="text" id="pj-name" placeholder="{{{placeholders.name}}}"></div>
+        <div class="form-group"><label class="la-reserve-label">Details</label><textarea id="pj-desc" rows="2" placeholder="{{{placeholders.details}}}"></textarea></div>
+        <div class="la-reserve-checks">
+            <label class="la-reserve-check"><input type="checkbox" id="pj-complicated"> Complicated</label>
+            <label class="la-reserve-check"><input type="checkbox" id="pj-finished"> Finished</label>
+        </div>
+        <div class="form-group"><label class="la-reserve-label">Requirements</label>{{#each requirements}}<label class="la-reserve-req"><input type="checkbox" class="proj-req" value="{{{this}}}"> {{{this}}}</label>{{/each}}</div>
+        <div class="form-group"><label class="la-reserve-label">Other</label><input type="text" id="pj-custom-req" placeholder="{{{placeholders.customRequirement}}}"></div>
+        <button type="button" id="pj-add" class="la-reserve-add"><i class="fas fa-plus"></i> Add Project</button>
+    </div>
+    <div class="la-rtab-content" data-tab="org" style="display:none;">
+        <div class="form-group"><label class="la-reserve-label">Name</label><input type="text" id="org-name" placeholder="{{{placeholders.orgName}}}"></div>
+        <div class="form-group"><label class="la-reserve-label">Type</label><select id="org-type">{{#each orgTypes}}<option value="{{{this}}}">{{{this}}}</option>{{/each}}</select></div>
+        <div class="form-group"><label class="la-reserve-label">Description</label><textarea id="org-desc" rows="2" placeholder="{{{placeholders.orgPurpose}}}"></textarea></div>
+        <div class="form-group"><label class="la-reserve-label">Start with</label>
+            <div class="la-org-start-row">
+                <a class="la-org-start active" data-val="efficiency">Efficiency (+2)</a>
+                <a class="la-org-start" data-val="influence">Influence (+2)</a>
+            </div>
+        </div>
+        <button type="button" id="org-add" class="la-reserve-add"><i class="fas fa-plus"></i> Add Organization</button>
+    </div>
+</div>

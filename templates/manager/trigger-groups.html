@@ -1,0 +1,13 @@
+{{#each groups}}
+<div class="trigger-group" data-trigger="{{trigger}}">
+    <div class="reaction-item flexrow folder-header la-mgr-trigger-header">
+        <span class="col-enabled"><i class="fas fa-bolt"></i></span>
+        <span class="col-type"></span>
+        <span class="col-name"><strong>{{trigger}}</strong>
+            <span class="la-mgr-trigger-count">({{count}})</span>
+        </span>
+        <span class="col-triggers"></span>
+        <span class="col-controls"></span>
+    </div>
+</div>
+{{/each}}

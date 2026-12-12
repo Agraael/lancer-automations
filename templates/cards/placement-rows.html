@@ -1,0 +1,9 @@
+{{#each placements}}<div class="la-selected-target{{#if warnings.length}} is-warned{{/if}}" data-placement-index="{{@index}}">
+    {{#if img}}<img src="{{{img}}}" class="la-card-thumb">{{else}}<i class="fas fa-user la-card-thumb-icon"></i>{{/if}}
+    <span class="la-selected-target-name">{{{name}}} #{{{number}}}</span>
+    <span class="la-selected-target-elev" title="Elevation (use {{{../keys.down}}} / {{{../keys.up}}} keys)"><i class="fas fa-arrows-alt-v"></i> {{{elevation}}}</span>
+    <span class="la-selected-target-remove"><i class="fas fa-times"></i></span>
+    {{#if warnings.length}}<div class="la-target-warnings">
+        {{#each warnings}}<div><i class="fas fa-exclamation-triangle"></i>{{{this}}}</div>{{/each}}
+    </div>{{/if}}
+</div>{{/each}}

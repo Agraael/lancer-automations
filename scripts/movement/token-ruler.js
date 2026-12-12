@@ -9,10 +9,10 @@ import { CLIMB_WAYPOINTS_SETTING } from './jump-rules.js';
 import { isClimbingImmune } from './cost-rules.js';
 import { isHexUnderTerrain } from '../combat/terrain-utils.js';
 import { snapElevationForDisplay } from './tactical-distance.js';
-import { ISO_SETTINGS, isIsoPerspectiveFeatureEnabled, getIsoProvider } from '../setup/iso-settings.js';
+import { ISO_PERSPECTIVE_ID, getIsoProvider } from '../setup/iso-settings.js';
 import { playUiSound, WAYPOINT_ADD_SOUND, WAYPOINT_REMOVE_SOUND } from '../tah/sound.js';
 import { drawSightlines, clearSightlines } from '../vision/sightlines.js';
-import { tokenAtPoint } from '../combat/grid-helpers.js';
+import { tokenHitTest } from '../interactive/canvas-helpers.js';
 import { localize, signedNumber } from '../tools/string-utils.js';
 import { gridScale } from '../tools/canvas-utils.js';
 import { laTokenHeight } from '../tools/token-height.js';
@@ -133,12 +133,12 @@ function _applyIsoCounter(displayObject)
     displayObject.scale.set(provider.counterScale, 1 / provider.counterScale);
 }
 
-function _isoProjectLabelPos(pos)
+function _isoProjectLabelPos(pos, ruler)
 {
-    // Grape Juice wraps _getWaypointLabelContext and projects the label itself; projecting again doubles it.
-    if (!isIsoPerspectiveFeatureEnabled(ISO_SETTINGS.waypointLabel))
+    // Grape Juice, and Isometric Perspective from 14.0.1 (its ruler subclass now wraps ours), project the label themselves; projecting again doubles it.
+    if (ruler?._isIsometricRuler || ruler?._isIsometricCanvasRuler)
         return pos;
-    if (!_isoActive())
+    if (getIsoProvider()?.id !== ISO_PERSPECTIVE_ID)
         return pos;
 
     const proj = canvas.stage.toGlobal({ x: pos.x, y: pos.y });
@@ -1085,7 +1085,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
 
         const starts = ranges
             .map((range, index) => ({ range, before: ranges[index - 1] }))
-            .filter(({ range, before }) => before && BAND_START_ICONS[range.name]);
+            .filter(({ range, before }) => before && (range.icon || BAND_START_ICONS[range.name]));
 
         if (!starts.length)
             return [];
@@ -1133,7 +1133,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         for (const { range, point } of spots)
         {
             const badge = pathBadge(point.x, point.y, scale);
-            const texture = iconTexture(BAND_START_ICONS[range.name]);
+            const texture = iconTexture(range.icon || BAND_START_ICONS[range.name]);
 
             if (texture)
             {
@@ -1548,7 +1548,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         {
             const base = super._getWaypointLabelContext(waypoint, _state);
             if (base?.position)
-                base.position = _isoProjectLabelPos(base.position);
+                base.position = _isoProjectLabelPos(base.position, this);
             return base;
         }
 
@@ -1601,7 +1601,8 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         const movedAcross = leg.slice(1).some((wp, index) => wp.x !== leg[index].x || wp.y !== leg[index].y);
         const across = movedAcross ? (measurement.distance ?? 0) - (leg[0].measurement?.distance ?? 0) : 0;
         const climbed = leg.slice(1).reduce((sum, wp, index) => sum + Math.abs(legElevation(wp) - legElevation(leg[index])), 0);
-        const legDistance = round(across + snapElevationForDisplay(climbed));
+        const diagonal = movedAcross ? leg.slice(1).reduce((sum, wp) => sum + (Number(wp.measurement?.lancerDiagonal) || 0), 0) : 0;
+        const legDistance = round(across + snapElevationForDisplay(climbed) - diagonal);
 
         let elevFrom = waypoint.previous;
         while (skip(elevFrom) && elevFrom.stage !== 'passed' && elevFrom.previous)
@@ -1651,7 +1652,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         catch
         { /* neutral ring */ }
 
-        const labelPos = _isoProjectLabelPos({ x: ray.B.x, y: ray.B.y });
+        const labelPos = _isoProjectLabelPos({ x: ray.B.x, y: ray.B.y }, this);
 
         return {
             cssClass: [isLast ? 'last' : '', isForceLabel ? 'force' : '', isFreeLabel ? 'free' : ''].filter(Boolean).join(' '),
@@ -1716,7 +1717,7 @@ function toggleSightlineMode()
 
 function _sightlineRef(point)
 {
-    const token = tokenAtPoint(point.x, point.y);
+    const token = canvas.tokens?.placeables?.find(candidate => tokenHitTest(candidate, point.x, point.y)) ?? null;
     if (token)
         return token;
 
@@ -1946,7 +1947,7 @@ class LancerCanvasRuler extends foundry.canvas.interaction.Ruler
     {
         const ctx = super._getWaypointLabelContext(waypoint, state);
         if (ctx?.position)
-            ctx.position = _isoProjectLabelPos(ctx.position);
+            ctx.position = _isoProjectLabelPos(ctx.position, this);
         if (!settingOn())
             return ctx;
 

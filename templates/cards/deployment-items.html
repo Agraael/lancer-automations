@@ -1,0 +1,6 @@
+{{#each deployables}}<div class="la-choice-item {{{disabledClass}}} la-card-dep-item" data-dep-index="{{@index}}">
+    {{#if img}}<img src="{{{img}}}" class="la-card-thumb">{{else}}<i class="cci cci-deployable la-pick-icon"></i>{{/if}}
+    <span class="la-choice-text la-card-grow">{{{name}}}{{#if fromCompendium}}<span class="la-card-comp-badge">COMP</span>{{/if}}</span>
+    {{#if usesText}}<span class="la-card-dep-uses"><i class="fas fa-battery-three-quarters"></i> {{{usesText}}}</span>{{/if}}
+    {{#if chargesText}}<span class="la-card-dep-charges"><i class="fas fa-bolt"></i> {{{chargesText}}}</span>{{/if}}
+</div>{{/each}}

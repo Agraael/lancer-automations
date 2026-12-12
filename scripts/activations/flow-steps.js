@@ -2,7 +2,7 @@
 
 import { injectExtraDataUtility } from './flows.js';
 import { getLAFlag, setLAFlag } from '../tools/flag-utils.js';
-import { flowActionTitle } from '../tools/flow-title.js';
+import { flowActionTitle, stripFlowTag } from '../tools/flow-title.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { accDiffTargetToken, getMinGridDistance } from '../combat/grid-helpers.js';
 import { applyDamageImmunities, getApplicableImmunityBonuses, getApplicableDefenseBonuses, getAttackImmunityBonuses, convertHeatToEnergyIfHeatless, consumeImmunityUse, burnBonusUsageForFlow, bonusCoversDamage } from '../bonuses/genericBonuses.js';
@@ -27,10 +27,12 @@ import { weaponTypeIcon } from '../tah/item-helpers.js';
 import { recordRollSnapshot } from '../uplink/snapshots.js';
 
 import { localize, localizeFormat } from '../tools/string-utils.js';
+import { renderLATemplate } from '../tools/template-utils.js';
 import { trackerSnapshot, slotLedger, quickOnlyGranted } from '../combat/action-extras.js';
 import { spendReactionForTape, runHeldReactionHook } from '../tools/action-economy.js';
 import { isOrdnanceWeapon } from '../combat/action-limits.js';
 import { canEngage } from '../combat/overwatch.js';
+import { setTableRoll } from './reroll.js';
 
 // Stat rolls are built on an actor, so the item/action they belong to only exists if a caller stamped it.
 function checkAttribution(state)
@@ -128,10 +130,10 @@ async function announceAttackImmunity(token, label, body, bonuses, fill)
 {
     broadcastFloatTokenText(token, label, fill);
     const sources = [...new Set(bonuses.map(bonus => bonus.source || bonus.name).filter(Boolean))];
-    const from = sources.length ? `<br><i>${localizeFormat('LA.flow.immunityFrom', { sources: sources.join(', ') })}</i>` : '';
+    const from = sources.length ? localizeFormat('LA.flow.immunityFrom', { sources: sources.join(', ') }) : '';
     await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ token: token.document }),
-        content: `<div class="lancer-chat-message"><b>${label}</b><br>${body}${from}</div>`
+        content: (await renderLATemplate('flow/chat-notice.html', { label, body, from })).trim()
     });
 }
 
@@ -429,14 +431,14 @@ export async function onStructureStep(state)
     const actor = state.actor;
     const token = actor?.token ? canvas.tokens.get(actor.token.id) : actor?.getActiveTokens()?.[0];
     const roll = state.data?.result?.roll;
+    let setTotal = null;
 
     const modifyRoll = (newTotal) =>
     {
-        if (state.data?.result?.roll)
-            state.data.result.roll._total = newTotal;
+        setTotal = newTotal;
     };
 
-    return runCancellableStep(state, {
+    const proceed = await runCancellableStep(state, {
         trigger: 'onStructure',
         cancelKey: 'cancelStructureOutcome',
         reason: "Structure outcome has been overridden.",
@@ -452,6 +454,10 @@ export async function onStructureStep(state)
         {},
         choice2Text: null
     });
+
+    if (proceed && typeof setTotal === 'number')
+        await setTableRoll(state, 'structureRoll', setTotal);
+    return proceed;
 }
 
 export async function onPreStressStep(state)
@@ -475,14 +481,14 @@ export async function onStressStep(state)
     const actor = state.actor;
     const token = actor?.token ? canvas.tokens.get(actor.token.id) : actor?.getActiveTokens()?.[0];
     const roll = state.data?.result?.roll;
+    let setTotal = null;
 
     const modifyRoll = (newTotal) =>
     {
-        if (state.data?.result?.roll)
-            state.data.result.roll._total = newTotal;
+        setTotal = newTotal;
     };
 
-    return runCancellableStep(state, {
+    const proceed = await runCancellableStep(state, {
         trigger: 'onStress',
         cancelKey: 'cancelStressOutcome',
         reason: "Stress outcome has been overridden.",
@@ -498,6 +504,10 @@ export async function onStressStep(state)
         {},
         choice2Text: null
     });
+
+    if (proceed && typeof setTotal === 'number')
+        await setTableRoll(state, 'stressRoll', setTotal);
+    return proceed;
 }
 
 export async function onTechAttackStep(state)
@@ -524,10 +534,10 @@ export async function onTechAttackStep(state)
             tracker,
             activation: state.la_extraData?.asReaction
                 ? 'Reaction'
-                : actionData.isInvade
+                : state.la_extraData?.costActivation ?? (actionData.isInvade
                     ? 'Invade'
                     : (state.data?.action?.activation
-                        ?? (techItem?.system?.tech_type === 'Full' ? 'Full Tech' : 'Quick Tech')),
+                        ?? (techItem?.system?.tech_type === 'Full' ? 'Full Tech' : 'Quick Tech'))),
             item: techItem,
             ...(state.la_extraData?.freeUse ? { type: 'free' } : {})
         });
@@ -906,8 +916,7 @@ export async function stunnedAutoFailStep(state)
     const statLabel = (path.includes('hull') || title.includes('HULL')) ? 'HULL' : 'AGILITY';
     await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ token: token.document }),
-        content: `<div class="lancer-chat-message"><b>${statLabel}</b><br>`
-            + localizeFormat('LA.flow.stunnedAutoFail', { name: token.name, stat: statLabel }) + '</div>'
+        content: (await renderLATemplate('flow/chat-notice.html', { label: statLabel, body: localizeFormat('LA.flow.stunnedAutoFail', { name: token.name, stat: statLabel }) })).trim()
     });
 
     return true;
@@ -1016,7 +1025,7 @@ export async function onInitTechAttackStep(state)
 function normalizedActivation(state, actor, item, rawName, rawType)
 {
     // Lancer prepends ALL-CAPS flow tags like "CORE ACTIVATION :: " / "RESERVE :: " to action names.
-    let name = rawName.replace(/^[A-Z][A-Z ]+ :: /, '');
+    let name = stripFlowTag(rawName);
     let type = rawType;
     let aided = false;
 
@@ -1099,6 +1108,8 @@ export async function onActivationStep(state)
 
     if (state.la_extraData?.asReaction)
         actionType = 'Reaction';
+    else if (state.la_extraData?.costActivation)
+        actionType = state.la_extraData.costActivation;
 
     const actionData = {
         type: "action",
@@ -1140,7 +1151,7 @@ export async function onActivationStep(state)
     const chipId = foundry.utils.randomID();
 
     if (token)
-        noteActivation(token, actionName, isEndActivation, chipId);
+        await noteActivation(token, actionName, isEndActivation, chipId, item, state.la_extraData?.freeUse ? 'Free' : (state.la_extraData?.costOption?.cost ?? null));
 
     if (token && !isEndActivation)
     {
@@ -1307,6 +1318,8 @@ export async function onInitActivationStep(state)
 
     if (state.la_extraData?.asReaction)
         actionType = 'Reaction';
+    else if (state.la_extraData?.costActivation)
+        actionType = state.la_extraData.costActivation;
 
     const actionData = {
         type: "action",

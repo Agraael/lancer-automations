@@ -27,3 +27,19 @@ export function attachEditorResizeObserver(editor, windowEl, buttonReservedH = 4
     observer.observe(windowEl);
     return observer;
 }
+
+export function setGridAreaRow($grid, row, shown)
+{
+    const areas = $grid.css('grid-template-areas') || '';
+    const has = areas.includes(row);
+
+    if (shown && !has)
+        $grid.css('grid-template-areas', `${areas} ${row}`);
+    else if (!shown && has)
+        $grid.css('grid-template-areas', areas.replace(row, '').trim());
+}
+
+export function addResizeIcon(frame)
+{
+    frame.querySelector('.window-resize-handle')?.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-left-right fa-rotate-by" inert></i>');
+}

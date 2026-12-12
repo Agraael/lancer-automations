@@ -6,6 +6,7 @@ import { getSupabase } from '../setup/supabase-client.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 import { localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 const SENT_SETTING = 'birthdayWishYear';
 const DECLINED_SETTING = 'birthdayDeclinedYear';
 const BALLOON_SETTING = 'birthdayBalloonState';
@@ -207,20 +208,7 @@ function _renderForm(inner, { finish, later, interval })
 
     const form = document.createElement('div');
     form.className = 'battelog-intro-form';
-    form.innerHTML = `
-        <div>
-            <label for="la-bday-msg">Your nice thing</label>
-            <textarea id="la-bday-msg" maxlength="${MAX_MESSAGE}" placeholder="${localize('LA.seasonal.birthdayPlaceholder')}"></textarea>
-        </div>
-        <div class="battelog-intro-form-row">
-            <button type="button" class="battelog-intro-decline">Sorry, not right now</button>
-            <span class="battelog-intro-form-actions">
-                <span class="battelog-intro-count">0 / ${MAX_MESSAGE}</span>
-                <button type="button" class="battelog-intro-send">Send it</button>
-            </span>
-        </div>
-        <div class="battelog-intro-nags"></div>
-    `;
+    form.innerHTML = renderLATemplateSync('seasonal/birthday-form.html', { max: MAX_MESSAGE, placeholder: localize('LA.seasonal.birthdayPlaceholder') });
     inner.appendChild(form);
 
     const msg = /** @type {any} */ (form.querySelector('#la-bday-msg'));
@@ -409,7 +397,7 @@ function _mountButton(footer)
     button.className = 'la-bday-btn';
     button.title = '?';
     button.setAttribute('aria-label', '?');
-    button.innerHTML = '<span class="la-bday-glyph" aria-hidden="true">&#127880;</span>' + '<span class="la-bday-mark" aria-hidden="true">?</span>';
+    button.innerHTML = renderLATemplateSync('seasonal/birthday-button.html');
     button.addEventListener('click', () =>
     {
         _playBirthdayIntro().catch(err => console.error('lancer-automations | birthday intro failed:', err));

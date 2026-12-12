@@ -2,10 +2,11 @@ import { isLancerActor as isLancerCombatant, hasMechStats, hasReaction, corePowe
 import { MODULE_ID, SETTING_MIN_ZOOM_SCALE, SETTING_SHOW_VALUES, MAX_BAR_WIDTH, REF_GRID_SIZE, REF_ROW_HEIGHT } from './config.js';
 import { _lastValues, _overlayHubs, getHubOverlay, getOriginalDrawBars, _countFrom } from './state.js';
 import { isEnabled, _getIsoState, getWorldSetting, statBarRowHeight, shouldShowBars, followsTokenWidth } from './rules.js';
-import { BAR_DEFS, _hubRows, _pipSlotCount, _armorTicks, _hubExtraLines, getEffectiveMax, _parseHex, snapshotValues } from './model.js';
+import { BAR_DEFS, _hubRows, _pipSlotCount, _armorTicks, _hubExtraLines, _hubExtraStrips, getEffectiveMax, _parseHex, snapshotValues } from './model.js';
 import { _gaugeSegment, _reduceMotion, _breath, _easeOut } from './animations.js';
 import { reactionCounts } from '../../combat/action-extras.js';
 import { drawElevationBadge } from './elevation-badge.js';
+import { canSee } from '../../tools/intel.js';
 import { overchargeColor, REPAIR_COLOR } from '../../tools/color-utils.js';
 
 // Rendering
@@ -153,6 +154,45 @@ function drawSegment(gfx, x, y, w, h, def, barValue, chromeScale = 1)
             gfx.drawRect(x + chromeScale, y + chromeScale, fillW, h - 2 * chromeScale);
             gfx.endFill();
         }
+    }
+}
+
+function drawStrip(gfx, x, y, w, h, def, barValue, chromeScale = 1)
+{
+    const max = (barValue.max && barValue.max > 0) ? barValue.max : (def.softMax ?? 1);
+    const value = Math.max(0, barValue.value ?? 0);
+
+    gfx.lineStyle(0);
+    gfx.beginFill(0x111111, 0.9);
+    gfx.drawRect(x, y, w, h + chromeScale);
+    gfx.endFill();
+    gfx.beginFill(0x222222, 0.9);
+    gfx.drawRect(x + chromeScale, y, w - 2 * chromeScale, h);
+    gfx.endFill();
+
+    if (def.pips)
+    {
+        const segW = (w - 2 * chromeScale - chromeScale * (max - 1)) / max;
+        const filledCount = Math.min(max, value);
+
+        for (let pipIdx = 0; pipIdx < max; pipIdx++)
+        {
+            const filled = pipIdx < filledCount;
+            gfx.beginFill(filled ? def.color : 0x333333, filled ? 1 : 0.6);
+            gfx.drawRect(x + chromeScale + pipIdx * (segW + chromeScale), y, segW, h);
+            gfx.endFill();
+        }
+
+        return;
+    }
+
+    const fillW = (w - 2 * chromeScale) * Math.clamp(value / max, 0, 1);
+
+    if (fillW > 0)
+    {
+        gfx.beginFill(def.color, 1);
+        gfx.drawRect(x + chromeScale, y, fillW, h);
+        gfx.endFill();
     }
 }
 
@@ -330,6 +370,7 @@ export function _syncHubPosition(token)
     _ensureSyncTicker(token);
 }
 
+/** @this {Token & {displayBars?: any, _laBarsGeom?: any, _laFirstDraw?: boolean}} */
 export function drawStatHub()
 {
     const token = this;
@@ -377,7 +418,7 @@ export function drawStatHub()
     const { visibleIds, rows } = _hubRows(actor, token.document);
     const find = id => BAR_DEFS.find(def => def.id === id);
     const mechStats = hasMechStats(actor);
-    const reactionEnabled = hasReaction(actor);
+    const reactionEnabled = hasReaction(actor) && canSee(game.user, token, 'resources');
 
     if (rows.length === 0)
     {
@@ -834,19 +875,44 @@ export function drawStatHub()
     }
 
     // Extra bars (user-defined via Resources tab): drawn live post-bake so value redraws don't invalidate the baked chrome.
-    const extraLines = _hubExtraLines(actor, token.document);
+    const extraLines = _hubExtraLines(actor, token.document, { skipStrips: true });
+    const extraStrips = _hubExtraStrips(actor, token.document);
     const extrasGeom = [];
+    const rowsBottom = rows.length * (rowHeight + rowGap) - rowGap;
+    const stripH = Math.max(1.5, Math.round(rowHeight * 0.3));
+    const stripsHeight = extraStrips.length * (stripH + chromeScale);
 
     const extrasSeparator = extraLines.length > 0 && rows.length > 0
         ? Math.max(1, Math.round(chromeScale))
         : 0;
 
-    if (extraLines.length > 0)
+    if (extraLines.length > 0 || extraStrips.length > 0)
     {
         const extraGfx = new PIXI.Graphics();
         extraGfx.name = 'la-extras';
         container.addChild(extraGfx);
-        const extrasStartY = rows.length * (rowHeight + rowGap) + extrasSeparator;
+
+        extraStrips.forEach(({ entry, width, value, max, segments, color }, stripIdx) =>
+        {
+            const stripY = rowsBottom + stripIdx * (stripH + chromeScale);
+            const stripW = Math.max(2, Math.floor(rightColW * (width / 100)));
+            const pips = !!entry?.segmented;
+
+            drawStrip(
+                extraGfx, rightColX, stripY, stripW, stripH,
+                { color: _parseHex(color), pips, softMax: 1 },
+                { value, max: pips ? segments : max },
+                chromeScale
+            );
+
+            extrasGeom.push({
+                y: stripY,
+                stripH,
+                entries: [{ entryId: entry.id, x: rightColX, w: stripW, segmented: pips, segments, max, primaryColor: _parseHex(color) }],
+            });
+        });
+
+        const extrasStartY = rowsBottom + stripsHeight + rowGap + extrasSeparator;
         const lineGap = Math.floor(chromeScale);
         const interGap = chromeScale;
 
@@ -938,7 +1004,7 @@ export function drawStatHub()
         ? extraLines.length * rowHeight + (extraLines.length - 1) * Math.floor(chromeScale) + Math.floor(chromeScale)
         : 0;
 
-    const totalHeight = rows.length * (rowHeight + rowGap) - rowGap + extrasSeparator + extraLinesHeight;
+    const totalHeight = rowsBottom + stripsHeight + extrasSeparator + extraLinesHeight;
     token.bars.visible = true;
     token.bars.height = totalHeight;
     const _hubEntry = _overlayHubs.get(token.id);

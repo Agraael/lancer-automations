@@ -1,5 +1,4 @@
 import { isLancerActor as isLancerCombatant, resolvePilot } from '../../utils/lancer-token.js';
-import { escapeAttr as _escAttr } from '../../tools/misc-tools.js';
 import * as altFlags from '../../integrations/alt-sheets-flags.js';
 import {
     MODULE_ID,
@@ -14,6 +13,8 @@ import { _resetAutoInjectedExtras, _groupExtrasIntoLines, _defaultExtraBar, rein
 import { getModuleSetting } from '../../tools/settings-utils.js';
 import { getLAFlag, setLAFlag } from '../../tools/flag-utils.js';
 import { localize } from '../../tools/string-utils.js';
+import { LADialog } from '../../tools/la-dialog.js';
+import { renderLATemplateSync } from '../../tools/template-utils.js';
 
 function _renderExtraBarRowHtml(entry, idx, overflow, collapsed)
 {
@@ -21,133 +22,45 @@ function _renderExtraBarRowHtml(entry, idx, overflow, collapsed)
     const maxSource = entry.maxSource ?? {};
     const stops = entry.color?.stops ?? ['#888888'];
     const summary = entry.label || (valueSource.kind === 'path' ? (valueSource.path || 'unset') : `${valueSource.value ?? 0}`);
-    return `
-        <div class="la-extra-bar-row${collapsed ? ' collapsed' : ''}" data-idx="${idx}" data-id="${entry.id}">
-            <div class="la-extra-bar-header">
-                <span class="la-extra-bar-drag" draggable="true" title="Drag to reorder">≡</span>
-                <button type="button" class="la-extra-bar-toggle" title="${collapsed ? 'Expand' : 'Collapse'}">
-                    <i class="fas fa-chevron-${collapsed ? 'right' : 'down'}"></i>
-                </button>
-                <input type="text" class="la-extra-bar-label" data-field="label" value="${_escAttr(entry.label ?? '')}" placeholder="${localize('LA.common.label')}" maxlength="14">
-                <span class="la-extra-bar-summary" title="${_escAttr(summary)}">${_escAttr(summary)}</span>
-                <input type="number" data-field="widthPct" value="${entry.widthPct}" min="1" max="100" step="1" title="Width %" class="la-extra-bar-width" style="${overflow ? 'border-color:#c33;color:#c33;' : ''}">
-                <span class="la-extra-bar-pct">%</span>
-                ${(() =>
-                {
-                    const vis = entry.visibility ?? (entry.ownerOnly === true ? 'owner' : entry.ownerOnly === false ? 'all' : 'scanned');
-                    return `<select class="la-extra-bar-vis" data-field="visibility" title="Visibility: who sees this bar">
-                        <option value="owner" ${vis === 'owner' ? 'selected' : ''}>Owner only</option>
-                        <option value="scanned" ${vis === 'scanned' ? 'selected' : ''}>Scanned</option>
-                        <option value="all" ${vis === 'all' ? 'selected' : ''}>All</option>
-                    </select>`;
-                })()}
-                <button type="button" class="la-extra-bar-del" title="Delete"><i class="fas fa-trash"></i></button>
-            </div>
-            <div class="la-extra-bar-body" style="${collapsed ? 'display:none;' : ''}">
-                <div class="la-extra-bar-line">
-                    <span class="la-extra-bar-tag">Layout</span>
-                    <select data-field="layoutMode">
-                        <option value="newLine" ${entry.layoutMode === 'newLine' ? 'selected' : ''}>New line</option>
-                        <option value="sameLine" ${entry.layoutMode === 'sameLine' ? 'selected' : ''}>Same line</option>
-                    </select>
-                </div>
-                <div class="la-extra-bar-line">
-                    <span class="la-extra-bar-tag">Value</span>
-                    <select data-field="valueSource.kind">
-                        <option value="path" ${valueSource.kind === 'path' ? 'selected' : ''}>Path</option>
-                        <option value="manual" ${valueSource.kind === 'manual' ? 'selected' : ''}>Manual</option>
-                    </select>
-                    <input type="text" data-field="valueSource.path" value="${_escAttr(valueSource.path ?? '')}" placeholder="system.hp.value" class="la-extra-bar-grow" style="${valueSource.kind !== 'path' ? 'display:none;' : ''}">
-                    <input type="number" data-field="valueSource.value" value="${valueSource.value ?? 0}" step="1" style="${valueSource.kind !== 'manual' ? 'display:none;' : ''}">
-                </div>
-                <div class="la-extra-bar-line">
-                    <span class="la-extra-bar-tag">Max</span>
-                    <select data-field="maxSource.kind">
-                        <option value="path" ${maxSource.kind === 'path' ? 'selected' : ''}>Path</option>
-                        <option value="manual" ${maxSource.kind === 'manual' ? 'selected' : ''}>Manual</option>
-                    </select>
-                    <input type="text" data-field="maxSource.path" value="${_escAttr(maxSource.path ?? '')}" placeholder="system.hp.max" class="la-extra-bar-grow" style="${maxSource.kind !== 'path' ? 'display:none;' : ''}">
-                    <input type="number" data-field="maxSource.value" value="${maxSource.value ?? 1}" step="1" style="${maxSource.kind !== 'manual' ? 'display:none;' : ''}">
-                </div>
-                <div class="la-extra-bar-line">
-                    <label class="la-extra-bar-cb" title="Display as discrete pips using the max value as the segment count."><input type="checkbox" data-field="segmented" ${entry.segmented ? 'checked' : ''}><span>Segmented</span></label>
-                    <span class="la-extra-bar-tag" style="margin-left:auto;">Color</span>
-                    <input type="color" data-field="color.stops.0" value="${stops[0] ?? '#888888'}">
-                </div>
-                <div class="la-extra-bar-line">
-                    <span class="la-extra-bar-tag">Icon</span>
-                    <img class="la-extra-bar-icon-preview" src="${_escAttr(entry.icon ?? DEFAULT_EXTRA_BAR_ICON)}" alt="" onerror="this.style.opacity='0.3';">
-                    <input type="text" data-field="icon" value="${_escAttr(entry.icon ?? DEFAULT_EXTRA_BAR_ICON)}" placeholder="${DEFAULT_EXTRA_BAR_ICON}" class="la-extra-bar-grow">
-                    <button type="button" class="la-extra-bar-icon-pick" title="Browse files"><i class="fas fa-file-import"></i></button>
-                    <label class="la-extra-bar-cb" title="Show label next to the icon in the hover stat hint"><input type="checkbox" data-field="showLabelInHint" ${entry.showLabelInHint ? 'checked' : ''}><span>Show label in hint</span></label>
-                    <label class="la-extra-bar-cb" title="Float a +/- text over the token and play the generic_stat sound on value change"><input type="checkbox" data-field="audioTextFeedback" ${entry.audioTextFeedback ? 'checked' : ''}><span>Audio/Text Feedback</span></label>
-                </div>
-                ${entry.autoKey ? '' : `
-                <div class="la-extra-bar-line">
-                    <span class="la-extra-bar-tag" title="Right-click in TAH Resources opens this item's sheet.">Linked Item</span>
-                    <input type="text" data-field="linkedItemUuid" value="${_escAttr(entry.linkedItemUuid ?? '')}" placeholder="${localize('LA.extras.uuidPlaceholder')}" class="la-extra-bar-grow" readonly>
-                    <button type="button" class="la-extra-bar-item-pick" title="Pick an item from the actor"><i class="fas fa-link"></i></button>
-                    <button type="button" class="la-extra-bar-item-clear" title="Clear linked item"><i class="fas fa-times"></i></button>
-                </div>`}
-            </div>
-        </div>
-    `;
-}
+    const vis = entry.visibility ?? (entry.ownerOnly === true ? 'owner' : entry.ownerOnly === false ? 'all' : 'scanned');
 
-// Inject CSS once for the extra-bars editor.
-function _ensureExtraBarsStyles()
-{
-    if (document.getElementById('la-extra-bars-styles'))
-        return;
-
-    const styleEl = document.createElement('style');
-    styleEl.id = 'la-extra-bars-styles';
-    styleEl.textContent = `
-        .la-extra-bars-group { grid-column: 1 / -1; display: block !important; } /* Span both columns of the form grid and lay the section out vertically. */
-        .la-extra-bars-group > label { display: block; margin-bottom: 4px; }
-        .la-extra-bars-group > .notes { display: block; margin-top: 6px; }
-        .la-extra-bars-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; width: 100%; }
-        .la-extra-bar-row { border: 1px solid #888; border-radius: 3px; background: rgba(0,0,0,0.04); width: 100%; box-sizing: border-box; }
-        .la-extra-bar-row.dragging { opacity: 0.4; }
-        .la-extra-bar-row.drag-over { border-color: var(--color-warm-1, #c97a2b); }
-        .la-extra-bar-row.collapsed { background: rgba(0,0,0,0.02); }
-        .la-extra-bar-header { display: flex; align-items: center; gap: 4px; padding: 4px 6px; width: 100%; box-sizing: border-box; }
-        .la-extra-bar-body { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px 6px; border-top: 1px dashed rgba(128,128,128,0.4); }
-        .la-extra-bar-line { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 100%; }
-        .la-extra-bar-tag { font-size: 0.75em; text-transform: uppercase; opacity: 0.65; letter-spacing: 0.05em; min-width: 44px; flex-shrink: 0; }
-        .la-extra-bar-drag { cursor: grab; user-select: none; padding: 0 2px; font-size: 1.1em; opacity: 0.55; flex-shrink: 0; }
-        .la-extra-bar-drag:active { cursor: grabbing; }
-        .la-extra-bar-toggle { background: none; border: none; cursor: pointer; padding: 2px 4px; color: inherit; opacity: 0.7; flex-shrink: 0; }
-        .la-extra-bar-toggle:hover { opacity: 1; }
-        .la-extra-bar-label { width: 110px; flex-shrink: 0; }
-        .la-extra-bar-summary { font-size: 0.8em; opacity: 0.6; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; font-family: var(--font-mono, monospace); }
-        .la-extra-bar-row:not(.collapsed) .la-extra-bar-summary { display: none; }
-        .la-extra-bar-width { width: 50px; flex-shrink: 0; }
-        .la-extra-bar-pct { opacity: 0.55; font-size: 0.85em; margin-left: -2px; }
-        .la-extra-bar-cb { display: inline-flex; align-items: center; gap: 3px; font-size: 0.85em; white-space: nowrap; flex-shrink: 0; }
-        .la-extra-bar-cb input { margin: 0; width: auto; }
-        .la-extra-bar-del { background: none; border: 1px solid #c33; color: #c33; padding: 2px 6px; border-radius: 3px; cursor: pointer; flex-shrink: 0; }
-        .la-extra-bar-del:hover { background: #c33; color: #fff; }
-        .la-extra-bar-stops { padding: 2px 6px; cursor: pointer; flex-shrink: 0; }
-        .la-extra-bars-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-        .la-extra-bars-add, .la-extra-bars-reset { padding: 4px 10px; cursor: pointer; }
-        .la-extra-bars-reset { background: rgba(25, 97, 97, 0.18); border-color: #196161; }
-        .la-extra-bars-reset:hover { background: rgba(25, 97, 97, 0.32); }
-        .la-extra-bar-row select, .la-extra-bar-row input[type="text"], .la-extra-bar-row input[type="number"] { height: 24px; padding: 0 4px; font-size: 0.9em; box-sizing: border-box; } /* Compact form controls so multiple fit on a line. */
-        .la-extra-bar-row select { width: auto; min-width: 90px; }
-        .la-extra-bar-row input[type="number"] { width: 60px; }
-        .la-extra-bar-grow { flex: 1; min-width: 100px; }
-        .la-extra-bar-row input[type="color"] { width: 28px; height: 24px; padding: 0; cursor: pointer; flex-shrink: 0; border-radius: 3px; }
-        .la-extra-bar-icon-preview { width: 22px; height: 22px; flex-shrink: 0; object-fit: contain; background: rgba(0,0,0,0.25); border: 1px solid #888; border-radius: 3px; padding: 1px; }
-        .la-extra-bar-icon-pick { padding: 2px 6px; cursor: pointer; flex-shrink: 0; background: none; border: 1px solid #888; border-radius: 3px; color: inherit; height: 24px; }
-        .la-extra-bar-icon-pick:hover { background: rgba(255,255,255,0.05); }
-    `;
-    document.head.appendChild(styleEl);
+    return renderLATemplateSync('statbar/extra-bar-row.html', {
+        collapsed,
+        idx,
+        id: entry.id,
+        label: entry.label ?? '',
+        labelPlaceholder: localize('LA.common.label'),
+        summary,
+        widthPct: entry.widthPct,
+        overflow,
+        visOwner: vis === 'owner',
+        visScanned: vis === 'scanned',
+        visAll: vis === 'all',
+        layoutNewLine: entry.layoutMode === 'newLine',
+        layoutSameLine: entry.layoutMode === 'sameLine',
+        layoutStrip: entry.layoutMode === 'strip',
+        valuePath: valueSource.kind === 'path',
+        valueManual: valueSource.kind === 'manual',
+        valueSourcePath: valueSource.path ?? '',
+        valueSourceValue: valueSource.value ?? 0,
+        maxPath: maxSource.kind === 'path',
+        maxManual: maxSource.kind === 'manual',
+        maxSourcePath: maxSource.path ?? '',
+        maxSourceValue: maxSource.value ?? 1,
+        segmented: entry.segmented,
+        color: stops[0] ?? '#888888',
+        icon: entry.icon ?? DEFAULT_EXTRA_BAR_ICON,
+        defaultIcon: DEFAULT_EXTRA_BAR_ICON,
+        showLabelInHint: entry.showLabelInHint,
+        audioTextFeedback: entry.audioTextFeedback,
+        autoKey: entry.autoKey,
+        linkedItemUuid: entry.linkedItemUuid ?? '',
+        uuidPlaceholder: localize('LA.extras.uuidPlaceholder'),
+    });
 }
 
 function _bindExtraBarsUI(root, tokenDoc, app, storeOverride = null)
 {
-    _ensureExtraBarsStyles();
     const listEl = root.querySelector?.('[data-extras]');
     const addBtn = root.querySelector?.('.la-extra-bars-add');
     const formEl = root.querySelector?.('form') ?? root.closest?.('form') ?? root;
@@ -178,7 +91,7 @@ function _bindExtraBarsUI(root, tokenDoc, app, storeOverride = null)
         for (const extra of workingExtras)
         {
             const widthPct = Math.max(1, Math.min(100, Number(extra?.widthPct) || 100));
-            const breaks = !currentLine || extra?.layoutMode === 'newLine' || (currentLine.used + widthPct) > 100;
+            const breaks = !currentLine || extra?.layoutMode === 'newLine' || extra?.layoutMode === 'strip' || (currentLine.used + widthPct) > 100;
 
             if (breaks)
             {
@@ -273,7 +186,7 @@ function _bindExtraBarsUI(root, tokenDoc, app, storeOverride = null)
                 if (iconPreview)
                 {
                     iconPreview.src = iconInput.value || DEFAULT_EXTRA_BAR_ICON;
-                    iconPreview.style.opacity = '';
+                    iconPreview.classList.remove('la-extra-bar-icon-broken');
                 }
             });
 
@@ -294,7 +207,7 @@ function _bindExtraBarsUI(root, tokenDoc, app, storeOverride = null)
                         if (iconPreview)
                         {
                             iconPreview.src = path;
-                            iconPreview.style.opacity = '';
+                            iconPreview.classList.remove('la-extra-bar-icon-broken');
                         }
                     },
                 });
@@ -314,15 +227,14 @@ function _bindExtraBarsUI(root, tokenDoc, app, storeOverride = null)
                 if (pilot && pilot !== actor)
                     sources.push({ label: `${pilot.name ?? 'Pilot'} (Pilot)`, items: [...(pilot.items?.values?.() ?? [])] });
 
-                const optionGroups = sources.filter(source => source.items.length).map(source =>
-                    `<optgroup label="${_escAttr(source.label)}">${source.items.map(item =>
-                        `<option value="${_escAttr(item.uuid)}" ${entry.linkedItemUuid === item.uuid ? 'selected' : ''}>${_escAttr(item.name)} [${_escAttr(item.type)}]</option>`
-                    ).join('')}</optgroup>`
-                ).join('');
+                const groups = sources.filter(source => source.items.length).map(source => ({
+                    label: source.label,
+                    items: source.items.map(item => ({ uuid: item.uuid, name: item.name, type: item.type, selected: entry.linkedItemUuid === item.uuid })),
+                }));
 
-                const content = `<form><div class="form-group"><label>Linked Item</label><select name="uuid" style="width:100%;">${optionGroups || '<option value="">(no items found)</option>'}</select></div></form>`;
+                const content = renderLATemplateSync('statbar/linked-item-picker.html', { groups });
 
-                const picked = await Dialog.prompt({
+                const picked = await LADialog.prompt({
                     title: localize('LA.dialogTitle.linkItemToExtraBar'),
                     content,
                     label: localize('LA.scan.link'),
@@ -593,86 +505,34 @@ export function renderConfigHandler(app, html)
     const isPilotActor = tokenDoc?.actor?.type === 'pilot';
     const pilotStress = showsPilotStress(tokenDoc);
 
-    const visOption = (val, label, current) =>
-        `<option value="${val}" ${current === val ? 'selected' : ''}>${label}</option>`;
-
-    const visSelect = (name, current) => `
-        <select name="${name}">
-            ${visOption('', 'Use world default', current)}
-            ${visOption(VIS_ALL, 'All', current)}
-            ${visOption(VIS_OWNER, 'Owners only', current)}
-            ${visOption(VIS_SCANNED, 'Owners + scanned', current)}
-            ${visOption(VIS_NONE, 'None', current)}
-        </select>
-    `;
+    const options = (entries, current) => entries.map(([value, label]) => ({ value, label, selected: current === value }));
+    const VIS_CHOICES = [['', 'Use world default'], [VIS_ALL, 'All'], [VIS_OWNER, 'Owners only'], [VIS_SCANNED, 'Owners + scanned'], [VIS_NONE, 'None']];
+    const flag = (key) => `flags.${MODULE_ID}.${key}`;
 
     // Hidden bar1/bar2 fields so Foundry's submit handler doesn't crash.
-    const bar1Attr = tokenDoc.bar1?.attribute ?? '';
-    const bar2Attr = tokenDoc.bar2?.attribute ?? '';
-    tab.innerHTML = `
-        <input type="hidden" name="bar1.attribute" value="${bar1Attr}"/>
-        <input type="hidden" name="bar2.attribute" value="${bar2Attr}"/>
-        <div class="la-stat-bar-config">
-        <p class="notes la-managed-by">Lancer Automations is managing this token's bars.</p>
-        <div class="form-group">
-            <label>Hide Stat Bar</label>
-            <input type="checkbox" name="flags.${MODULE_ID}.${FLAG_HIDDEN}" ${hidden ? 'checked' : ''}/>
-            <p class="notes">Hide the stat bar hub for this token. It still flashes briefly when a value changes.</p>
-        </div>
-        <div class="form-group">
-            <label>Disable Stat Bar</label>
-            <input type="checkbox" name="flags.${MODULE_ID}.${FLAG_DISABLED}" ${disabled ? 'checked' : ''}/>
-            <p class="notes">Never show the hub for this token, not even on value changes.</p>
-        </div>
-        <div class="form-group">
-            <label>Show Only In Combat</label>
-            <input type="checkbox" name="flags.${MODULE_ID}.${FLAG_COMBAT_ONLY}" ${combatOnly ? 'checked' : ''}/>
-            <p class="notes">Only display the stat bar hub while this token is part of an active combat encounter.</p>
-        </div>
-        <div class="form-group">
-            <label>Row Height (px)</label>
-            <input type="number" min="0" step="1" name="flags.${MODULE_ID}.${FLAG_ROW_HEIGHT}" value="${rowHeight || ''}" placeholder="auto"/>
-            <p class="notes">Override the height of each bar row, in pixels. Leave blank for the default (scales with grid size).</p>
-        </div>
-        <div class="form-group">
-            <label>Visibility: Out of Combat</label>
-            ${visSelect(`flags.${MODULE_ID}.${FLAG_VIS_OUT_OF_COMBAT}`, visOut)}
-            <p class="notes">Per-token override of who sees the bars when no combat is active. Leave on "Use world default" to inherit from the module settings.</p>
-        </div>
-        <div class="form-group">
-            <label>Visibility: In Combat</label>
-            ${visSelect(`flags.${MODULE_ID}.${FLAG_VIS_IN_COMBAT}`, visIn)}
-            <p class="notes">Per-token override of who sees the bars while this token is in an active combat.</p>
-        </div>
-        <div class="form-group">
-            <label>Show Bars</label>
-            <select name="flags.${MODULE_ID}.${FLAG_SHOW_MODE}">
-                ${visOption('', 'Use world default', showMode)}
-                ${visOption(SHOW_HOVER, 'On hover', showMode)}
-                ${visOption(SHOW_ALWAYS, 'Always', showMode)}
-            </select>
-            <p class="notes">On hover also shows them when selected, targeted or while Alt is held.</p>
-        </div>
-        ${isPilotActor ? `
-        <div class="form-group">
-            <label>Display Stress</label>
-            <input type="checkbox" name="flags.${MODULE_ID}.${FLAG_PILOT_STRESS}" ${pilotStress ? 'checked' : ''}/>
-            <p class="notes">Show the bond stress bar (and input) on this pilot's token.</p>
-        </div>
-        ` : ''}
-        <div class="form-group la-extra-bars-group">
-            <label>Extra Bars</label>
-            <div class="la-extra-bars-list" data-extras></div>
-            <div class="la-extra-bars-actions">
-                <button type="button" class="la-extra-bars-add"><i class="fas fa-plus"></i> Add Bar</button>
-                <button type="button" class="la-extra-bars-reset" title="Re-apply auto-injected counter bars (or remove them when the world setting is off)">
-                    <i class="fas fa-rotate"></i> Reset Auto-Injected
-                </button>
-            </div>
-            <p class="notes">User-defined bars drawn below the standard ones. Layout: 100% width per line; "same line" lays out side-by-side until the line is full.</p>
-        </div>
-        </div>
-    `;
+    tab.innerHTML = renderLATemplateSync('statbar/config-tab.html', {
+        bar1Attr: tokenDoc.bar1?.attribute ?? '',
+        bar2Attr: tokenDoc.bar2?.attribute ?? '',
+        names: {
+            hidden: flag(FLAG_HIDDEN),
+            disabled: flag(FLAG_DISABLED),
+            combatOnly: flag(FLAG_COMBAT_ONLY),
+            rowHeight: flag(FLAG_ROW_HEIGHT),
+            visOut: flag(FLAG_VIS_OUT_OF_COMBAT),
+            visIn: flag(FLAG_VIS_IN_COMBAT),
+            showMode: flag(FLAG_SHOW_MODE),
+            pilotStress: flag(FLAG_PILOT_STRESS),
+        },
+        hidden,
+        disabled,
+        combatOnly,
+        rowHeight: rowHeight || '',
+        visOut: options(VIS_CHOICES, visOut),
+        visIn: options(VIS_CHOICES, visIn),
+        showModes: options([['', 'Use world default'], [SHOW_HOVER, 'On hover'], [SHOW_ALWAYS, 'Always']], showMode),
+        isPilotActor,
+        pilotStress,
+    });
 
     const storeOverride = isPrototype
         ? _makeActorTemplateStore(actor)

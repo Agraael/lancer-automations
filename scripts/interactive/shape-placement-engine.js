@@ -8,14 +8,24 @@ import {
 import { getHexGroundElevation } from "../combat/terrain-utils.js";
 import {
     pointerToWorld, suppressTokenLayerClick, createPickerSession, createCursorPreview,
-    addGraphicsBelowTokens, addGraphicsAboveTokens, destroyGraphics, _paintCells, createMultiPlusIndicator,
+    addGraphicsBelowTokens, addGraphicsAboveTokens, destroyGraphics, createMultiPlusIndicator,
     gridLineWidth, makeText, TG, paintWithHalo,
-    suppressEvent, isShiftDown, dragResistancePx,
+    suppressEvent, isShiftDown, dragResistancePx, usesArtOutline, paintArtOutlines, clearArtOutline, tokenHitTest,
 } from "./canvas-helpers.js";
-import { computeArea, facingToward, facingsToward, angleGap } from "./area-geometry.js";
+import {
+    computeArea, facingToward, facingsToward, angleGap,
+    CONE_AIM_CYCLE, CONE_AIM_ARROWS, isVerticalConeAim, coneFirerAt, coneFirerElevation,
+    verticalOverlap, oneHighBands,
+} from "./area-geometry.js";
 import { playUiSound, playTargetingMove } from "../tah/sound.js";
-import { eventMatchesKeybind, isTypingTarget } from "./keybindings.js";
+import { eventMatchesKeybind, firstKeyFor, isTypingTarget, keyCodesFor } from "./keybindings.js";
 import { isTokenVisible } from "../utils/lancer-token.js";
+import { createAreaSideView } from "./area-side-view.js";
+import { paintAreaShape } from "./iso-volume.js";
+import { getModuleSetting } from "../tools/settings-utils.js";
+import { MODULE_ID } from "../tools/constants.js";
+import { localize, localizeFormat } from "../tools/string-utils.js";
+import { laTokenGameplayHeight } from "../tools/token-height.js";
 
 function elevText(elevation)
 {
@@ -48,9 +58,32 @@ function isTiltedLine(result)
     return values.some(elevation => elevation !== values[0]);
 }
 
+export function tiltLabelEntries(elevByCell, origin)
+{
+    const nearestByLevel = new Map();
+
+    for (const [key, elevation] of elevByCell)
+    {
+        const [col, row] = key.split(',').map(Number);
+        const center = getHexCenter(col, row);
+        const distance = origin ? Math.hypot(center.x - origin.x, center.y - origin.y) : 0;
+        const nearest = nearestByLevel.get(elevation);
+
+        if (!nearest || distance < nearest.distance)
+            nearestByLevel.set(elevation, { col, row, center, distance, elevation });
+    }
+
+    return [...nearestByLevel.values()];
+}
+
 // Single centered label for a non-tilted shape, shared by presence/placed/cursor so they can't diverge.
 function flatLabelText(result)
 {
+    if (result.rangeByCell && result.coneAim)
+        return `${elevText(result.elev)}  ${CONE_AIM_ARROWS[result.coneAim] ?? ''}${result.coneSize}`;
+    if (result.rangeByCell)
+        return bandLabel(result);
+
     const isLine = result.elevByCell || result.pattern === 'line';
     return isLine
         ? (result.elevByCell ? elevText(result.elev) : bandLabel(result))
@@ -63,18 +96,7 @@ export function buildAreaLabels(result)
         return [];
 
     if (isTiltedLine(result))
-    {
-        const labels = [];
-
-        for (const [key, elevation] of result.elevByCell)
-        {
-            const [col, row] = key.split(',').map(Number);
-            const center = getHexCenter(col, row);
-            labels.push({ x: center.x, y: center.y, text: elevText(elevation) });
-        }
-
-        return labels;
-    }
+        return tiltLabelEntries(result.elevByCell, result.labelPt).map(entry => ({ x: entry.center.x, y: entry.center.y, text: elevText(entry.elevation) }));
 
     if (result.labelPt)
         return [{ x: result.labelPt.x, y: result.labelPt.y, text: flatLabelText(result) }];
@@ -82,6 +104,7 @@ export function buildAreaLabels(result)
 }
 
 const PAN_ACTIONS = ['panUp', 'panDown', 'panLeft', 'panRight', 'panUpLeft', 'panUpRight', 'panDownLeft', 'panDownRight'];
+const SIDE_VIEW_HOLD_MS = 250;
 
 function coreBindings(action)
 {
@@ -114,6 +137,17 @@ function makeCellLabel(col, row, elevation)
     label.x = center.x;
     label.y = center.y;
     return label;
+}
+
+function placedBand(result)
+{
+    if (!result.elevAware)
+        return null;
+    if (result.rangeByCell)
+        return { byCell: result.rangeByCell };
+    if (result.elevByCell)
+        return { byCell: oneHighBands(result.elevByCell) };
+    return { bot: result.elevBot, top: result.elevTop };
 }
 
 // Accumulated placed shapes with a breathing alpha; the caller owns the instance + lifetime.
@@ -154,6 +188,8 @@ export function createPlacedShapeStore()
         canvas.app.ticker.add(pulseTick);
     };
 
+    const holdsCell = (shape, cellKey) => shape.cells.includes(cellKey) || shape.origin === cellKey;
+
     const rebuildMirrors = () =>
     {
         cells.length = 0;
@@ -170,15 +206,16 @@ export function createPlacedShapeStore()
     {
         const nodes = [];
         const gfx = new PIXI.Graphics();
-        paintWithHalo(gfx, target => _paintCells(target, result.affected), { color: TG.placed, lineWidth: 2, lineAlpha: 0.7, fillAlpha: 0.22 });
+        const above = new PIXI.Graphics();
+        paintAreaShape(gfx, result, { color: TG.placed, lineWidth: 2, lineAlpha: 0.8, fillAlpha: 0.22 }, gfx, above);
         container.addChild(gfx);
-        nodes.push(gfx);
+        labelContainer.addChild(above);
+        nodes.push(gfx, above);
 
         if (result.elevAware && isTiltedLine(result))
         {
-            for (const [key, elevation] of result.elevByCell)
+            for (const { col, row, elevation } of tiltLabelEntries(result.elevByCell, result.labelPt))
             {
-                const [col, row] = key.split(',').map(Number);
                 const node = makeCellLabel(col, row, elevation);
                 labelContainer.addChild(node);
                 nodes.push(node);
@@ -227,16 +264,36 @@ export function createPlacedShapeStore()
             const shapeLabels = buildAreaLabels(result);
             const originOffset = result.labelPt ? pixelToOffset(result.labelPt.x, result.labelPt.y) : null;
             const origin = originOffset ? `${originOffset.col},${originOffset.row}` : null;
-            shapes.push({ cells: [...result.affected], origin, labels: shapeLabels, nodes });
+            shapes.push({ cells: [...result.affected], origin, labels: shapeLabels, nodes, band: placedBand(result) });
             rebuildMirrors();
             return shapeLabels;
+        },
+        hasAt(cellKey)
+        {
+            return shapes.some(shape => holdsCell(shape, cellKey));
+        },
+        covers(token)
+        {
+            const keys = getOccupiedOffsets(token).map(offset => `${offset.col},${offset.row}`);
+            const bot = Number(token.document?.elevation) || 0;
+            const top = bot + laTokenGameplayHeight(token.document);
+
+            return shapes.some(shape => keys.some(key =>
+            {
+                const byCell = shape.band?.byCell;
+                if (byCell ? !byCell.has(key) : !shape.cells.includes(key))
+                    return false;
+
+                const span = byCell ? byCell.get(key) : shape.band;
+                return !span || verticalOverlap(span.bot, span.top, bot, top);
+            }));
         },
         // Remove the most-recent placed shape whose footprint or origin is cellKey ("col,row").
         removeAt(cellKey)
         {
             for (let index = shapes.length - 1; index >= 0; index--)
             {
-                if (!shapes[index].cells.includes(cellKey) && shapes[index].origin !== cellKey)
+                if (!holdsCell(shapes[index], cellKey))
                     continue;
 
                 const [removed] = shapes.splice(index, 1);
@@ -314,6 +371,10 @@ export function createShapePlacement(options = {})
         onClickCapture = () => false,
         shouldIgnoreKey = () => false,
         onResize = null,
+        baseElevation = null,
+        onConeAim = () =>
+        {},
+        verticalLimits = () => null,
     } = options;
 
     let pattern = options.pattern ?? 'blast';
@@ -327,7 +388,11 @@ export function createShapePlacement(options = {})
     let pendingAngleRad = null;
     let pendingElevOffset = 0;
     let pendingTilt = 0;
+    let pendingConeAim = 'flat';
+    let coneAimStep = 0;
+    let reportedConeAim = 'flat';
     let lastCursor = null;
+    let lastClient = null;
     let lastResult = null;
     let press = null;
     let lastAimKey = null;
@@ -335,6 +400,9 @@ export function createShapePlacement(options = {})
     let disposed = false;
     let prevInteractive = true;
     let restoreLayerClick = null;
+    let paused = false;
+    let toolHook = null;
+    const rulerOut = () => game.activeTool === 'ruler';
 
     const session = createPickerSession('shapePlacement', () =>
     {
@@ -349,6 +417,7 @@ export function createShapePlacement(options = {})
     });
 
     const { graphics: cursorPreview, dispose: disposeCursorPreview } = createCursorPreview();
+    const cursorFaces = addGraphicsBelowTokens(new PIXI.Graphics());
     const plus = multiStack && resolveOnClick ? createMultiPlusIndicator() : null;
     const selectHighlight = new PIXI.Graphics();
     canvas.stage.addChild(selectHighlight).eventMode = 'none';
@@ -362,6 +431,11 @@ export function createShapePlacement(options = {})
     canvas.stage.addChild(elevLabel).eventMode = 'none';
     const cellLabelLayer = new PIXI.Container();
     canvas.stage.addChild(cellLabelLayer).eventMode = 'none';
+    const sideView = createAreaSideView(localize('LA.areaSideView.title'));
+    let sideKeyDown = false;
+    let sideHeld = false;
+    let sideHoldTimer = null;
+    const sideViewShown = () => getModuleSetting('areaSideView', false) !== sideHeld;
 
     const clearCellLabels = () =>
     {
@@ -411,16 +485,23 @@ export function createShapePlacement(options = {})
         if (!includeSelf && casterToken && placeable.id === casterToken.id)
             return false;
 
-        const bounds = placeable.bounds;
-        return tx >= bounds.left && tx <= bounds.right && ty >= bounds.top && ty <= bounds.bottom;
+        return tokenHitTest(placeable, tx, ty);
     }) || null;
+
+    const coneAimNow = () => (pattern === 'cone' && ctx().elevationAware ? pendingConeAim : 'flat');
 
     const computeShape = (centerPt, rotation) =>
     {
         const areaCtx = ctx();
-        const elevation = areaCtx.elevationAware ? (autoElevation() ? groundAt(centerPt) : 0) + pendingElevOffset : 0;
-        const result = computeArea({ pattern, centerPt, areaRange, size, rotation, areaElev: elevation, tilt: pendingTilt }, areaCtx);
-        return { ...result, labelPt: centerPt, elev: elevation, elevAware: areaCtx.elevationAware };
+        const onTerrain = autoElevation();
+        const coneAim = coneAimNow();
+        const coneFirer = isVerticalConeAim(coneAim) ? coneFirerAt(casterToken, centerPt) : null;
+        const ground = onTerrain ? groundAt(centerPt) : 0;
+        const casterBase = baseElevation === null ? ground : (onTerrain ? Math.max(baseElevation, ground) : baseElevation);
+        const base = coneFirer ? coneFirerElevation(coneFirer, onTerrain) : casterBase;
+        const elevation = areaCtx.elevationAware ? base + pendingElevOffset : 0;
+        const result = computeArea({ pattern, centerPt, areaRange, size, rotation, areaElev: elevation, tilt: pendingTilt, coneAim, coneFirer }, areaCtx);
+        return { ...result, pattern, centerPt, areaRange, labelPt: coneFirer ? coneFirer.center : centerPt, elev: elevation, elevAware: areaCtx.elevationAware };
     };
 
     // null when a burst has no token under the cursor.
@@ -434,7 +515,7 @@ export function createShapePlacement(options = {})
                 return null;
 
             const result = computeArea({ pattern: 'burst', hostToken: host, areaRange }, areaCtx);
-            return { ...result, labelPt: host.center, hostToken: host, elev: result.hostElev ?? 0, elevAware: areaCtx.elevationAware };
+            return { ...result, pattern: 'burst', centerPt: host.center, areaRange, labelPt: host.center, hostToken: host, elev: result.hostElev ?? 0, elevAware: areaCtx.elevationAware };
         }
 
         const offset = pixelToOffset(tx, ty);
@@ -505,15 +586,26 @@ export function createShapePlacement(options = {})
 
     const aimedPlacement = (pressed, target) =>
     {
+        const near = Math.hypot(target.x - pressed.originPt.x, target.y - pressed.originPt.y) < canvas.grid.size * 0.45;
+
+        if (isVerticalConeAim(coneAimNow()))
+            return { originPt: pressed.originPt, rotation: near && !pressed.token ? pendingRotation : facingToward(pattern, areaRange, pressed.originPt, target), from: pressed.originPt };
+
         if (pressed.token)
             return besideToken(pressed.token, target);
 
-        const near = Math.hypot(target.x - pressed.originPt.x, target.y - pressed.originPt.y) < canvas.grid.size * 0.45;
         return { originPt: pressed.originPt, rotation: near ? pendingRotation : facingToward(pattern, areaRange, pressed.originPt, target), from: pressed.originPt };
     };
 
     const drawCaught = (graphic, caught) =>
     {
+        if (usesArtOutline())
+        {
+            paintArtOutlines(graphic, caught, TG.target);
+            return;
+        }
+
+        clearArtOutline(graphic);
         paintWithHalo(graphic, target =>
         {
             for (const token of caught)
@@ -541,7 +633,14 @@ export function createShapePlacement(options = {})
 
     const drawAt = (tx, ty) =>
     {
+        if (coneAimNow() !== reportedConeAim)
+        {
+            reportedConeAim = coneAimNow();
+            onConeAim(reportedConeAim);
+        }
+
         cursorPreview.clear();
+        cursorFaces.clear();
         selectHighlight.clear();
         clearCellLabels();
         const aimed = press?.aiming ? aimedPlacement(press, { x: tx, y: ty }) : null;
@@ -550,16 +649,36 @@ export function createShapePlacement(options = {})
 
         if (!result)
         {
+            clearArtOutline(selectHighlight);
             paintWithHalo(cursorPreview, target => target.drawCircle(tx, ty, Math.max(6, canvas.grid.size * 0.12)),
                 { color: TG.noHost, lineWidth: 2, lineAlpha: 0.85, fillAlpha: 0.25 });
             elevLabel.visible = false;
+            sideView.hide();
             onHover(null);
             return;
         }
 
         const shapeColor = colorFor(result);
-        paintWithHalo(cursorPreview, target => _paintCells(target, result.affected),
-            { color: shapeColor, lineWidth: 2, lineAlpha: 0.6, fillAlpha: 0.12 });
+        const shownCaught = caughtFilter ? result.caught.filter(token => caughtFilter(token)) : result.caught;
+        paintAreaShape(cursorPreview, result, { color: shapeColor, lineWidth: 2, lineAlpha: 0.85, fillAlpha: 0.12 }, cursorFaces, cursorPreview);
+
+        if (sideViewShown())
+        {
+            sideView.update(result, {
+                pattern,
+                areaRange,
+                color: shapeColor,
+                caster: casterToken,
+                includeHidden: includeHidden && game.user.isGM,
+                visibleOnly,
+                caught: shownCaught,
+                client: lastClient,
+                limits: verticalLimits(result),
+                keyHint: localizeFormat(sideHeld ? 'LA.areaSideView.release' : 'LA.areaSideView.hide', { key: firstKeyFor('toggleSideView').replace(/^Key/, '') }),
+            });
+        }
+        else
+            sideView.hide();
 
         if (aimed)
         {
@@ -574,17 +693,16 @@ export function createShapePlacement(options = {})
         }
 
         if (highlightCaught)
-            drawCaught(selectHighlight, caughtFilter ? result.caught.filter(token => caughtFilter(token)) : result.caught);
+            drawCaught(selectHighlight, shownCaught);
+        else
+            clearArtOutline(selectHighlight);
         onHover(result);
         if (result.elevAware && isTiltedLine(result))
         {
             elevLabel.visible = false;
 
-            for (const [key, elevation] of result.elevByCell)
-            {
-                const [col, row] = key.split(',').map(Number);
+            for (const { col, row, elevation } of tiltLabelEntries(result.elevByCell, result.labelPt))
                 cellLabelLayer.addChild(makeCellLabel(col, row, elevation));
-            }
         }
         else if (result.elevAware && result.labelPt)
         {
@@ -600,8 +718,38 @@ export function createShapePlacement(options = {})
 
     const refresh = () =>
     {
-        if (lastCursor)
+        if (lastCursor && !paused)
             drawAt(lastCursor.x, lastCursor.y);
+    };
+
+    const setPaused = (next) =>
+    {
+        if (next === paused)
+            return;
+        paused = next;
+
+        if (!paused)
+        {
+            refresh();
+            return;
+        }
+
+        if (press)
+        {
+            pendingRotation = press.rotation;
+            pendingAngleRad = press.angle;
+            press = null;
+            lastAimKey = null;
+        }
+
+        cursorPreview.clear();
+        cursorFaces.clear();
+        selectHighlight.clear();
+        clearArtOutline(selectHighlight);
+        clearCellLabels();
+        elevLabel.visible = false;
+        sideView.hide();
+        onHover(null);
     };
 
     const dispose = () =>
@@ -610,11 +758,16 @@ export function createShapePlacement(options = {})
             return;
         disposed = true;
         disposeCursorPreview();
+        destroyGraphics(cursorFaces);
         plus?.dispose();
         destroyGraphics(selectHighlight);
         destroyGraphics(elevLabel);
         clearCellLabels();
         destroyGraphics(cellLabelLayer);
+        clearTimeout(sideHoldTimer);
+        sideView.destroy();
+        if (toolHook !== null)
+            Hooks.off('activateSceneControls', toolHook);
         session.unbind();
         canvas.tokens.interactiveChildren = prevInteractive;
         if (restoreLayerClick)
@@ -641,6 +794,9 @@ export function createShapePlacement(options = {})
     {
         const { x: tx, y: ty } = pointerToWorld(event);
         lastCursor = { x: tx, y: ty };
+        lastClient = { x: event.clientX, y: event.clientY };
+        if (paused)
+            return;
         if (press && !press.aiming && canAim() && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) >= dragResistancePx())
             press.aiming = true;
         drawAt(tx, ty);
@@ -655,7 +811,7 @@ export function createShapePlacement(options = {})
 
     const pressHandler = (event) =>
     {
-        if (event.button !== 0 || event.target?.id !== 'board')
+        if (event.button !== 0 || event.target?.id !== 'board' || paused || rulerOut())
             return;
         suppressEvent(event);
         const world = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
@@ -694,17 +850,17 @@ export function createShapePlacement(options = {})
             return;
 
         let result;
+        const cursor = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
 
         if (pressed.aiming)
         {
-            const cursor = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
             const aimed = aimedPlacement(pressed, cursor);
             pendingRotation = aimed.rotation;
             pendingAngleRad = Math.atan2(cursor.y - aimed.originPt.y, cursor.x - aimed.originPt.x);
             result = { ...computeShape(aimed.originPt, aimed.rotation), aimed: true };
         }
         else
-            result = computeAt(pressed.world.x, pressed.world.y);
+            result = computeAt(cursor.x, cursor.y);
 
         if (!result)
         {
@@ -718,7 +874,7 @@ export function createShapePlacement(options = {})
 
     const bumpElevation = (step) =>
     {
-        if (!ctx().elevationAware)
+        if (!ctx().elevationAware || isBurst)
             return;
         pendingElevOffset += step;
         refresh();
@@ -727,7 +883,7 @@ export function createShapePlacement(options = {})
 
     const wheelHandler = (event) =>
     {
-        if (event.target?.id !== 'board')
+        if (event.target?.id !== 'board' || paused)
             return;
 
         if (onResize && event.shiftKey)
@@ -747,7 +903,7 @@ export function createShapePlacement(options = {})
 
     const keyHandler = (event) =>
     {
-        if (shouldIgnoreKey(event) || isTypingTarget(event.target))
+        if (paused || shouldIgnoreKey(event) || isTypingTarget(event.target))
             return;
 
         if (event.key === 'Escape')
@@ -765,6 +921,27 @@ export function createShapePlacement(options = {})
             return;
         }
 
+        if (eventMatchesKeybind(event, 'toggleSideView'))
+        {
+            suppressEvent(event);
+
+            if (!event.repeat)
+            {
+                clearTimeout(sideHoldTimer);
+                sideKeyDown = true;
+                sideHeld = false;
+
+                sideHoldTimer = setTimeout(() =>
+                {
+                    sideHoldTimer = null;
+                    sideHeld = true;
+                    refresh();
+                }, SIDE_VIEW_HOLD_MS);
+            }
+
+            return;
+        }
+
         if (eventMatchesKeybind(event, 'resetShape'))
         {
             suppressEvent(event);
@@ -772,6 +949,8 @@ export function createShapePlacement(options = {})
             pendingRotation = 0;
             pendingAngleRad = null;
             pendingTilt = 0;
+            pendingConeAim = 'flat';
+            coneAimStep = 0;
             refresh();
             playSound('targeting');
             return;
@@ -779,13 +958,31 @@ export function createShapePlacement(options = {})
 
         const tiltUp = eventMatchesKeybind(event, 'lineTiltUp');
 
-        if (pattern === 'line' && (tiltUp || eventMatchesKeybind(event, 'lineTiltDown')))
+        if (pattern === 'cone' && (tiltUp || eventMatchesKeybind(event, 'lineTiltDown')))
         {
             suppressEvent(event);
 
             if (ctx().elevationAware)
             {
-                pendingTilt += tiltUp ? 1 : -1;
+                coneAimStep += tiltUp ? 1 : -1;
+                pendingConeAim = CONE_AIM_CYCLE[((coneAimStep % CONE_AIM_CYCLE.length) + CONE_AIM_CYCLE.length) % CONE_AIM_CYCLE.length];
+                refresh();
+                playSound('targeting');
+            }
+
+            return;
+        }
+
+        if (pattern === 'line' && (tiltUp || eventMatchesKeybind(event, 'lineTiltDown')))
+        {
+            suppressEvent(event);
+
+            const maxTilt = 2 * Math.max(0, Math.round(areaRange) - 1);
+            const nextTilt = Math.max(-maxTilt, Math.min(maxTilt, pendingTilt + (tiltUp ? 1 : -1)));
+
+            if (ctx().elevationAware && nextTilt !== pendingTilt)
+            {
+                pendingTilt = nextTilt;
                 refresh();
                 playSound('targeting');
             }
@@ -810,8 +1007,32 @@ export function createShapePlacement(options = {})
         bumpElevation(step);
     };
 
+    const keyUpHandler = (event) =>
+    {
+        if (!sideKeyDown || !keyCodesFor('toggleSideView').has(event.code))
+            return;
+
+        suppressEvent(event);
+        sideKeyDown = false;
+
+        if (sideHoldTimer)
+        {
+            clearTimeout(sideHoldTimer);
+            sideHoldTimer = null;
+            game.settings.set(MODULE_ID, 'areaSideView', !getModuleSetting('areaSideView', false)).then(refresh);
+            playSound('targeting');
+            return;
+        }
+
+        sideHeld = false;
+        refresh();
+    };
+
     const rightClickHandler = () =>
     {
+        if (paused)
+            return;
+
         if (press)
         {
             dropAim();
@@ -828,9 +1049,16 @@ export function createShapePlacement(options = {})
         canvas.tokens.interactiveChildren = false;
         restoreLayerClick = suppressTokenLayerClick();
         session.bind({
-            move: moveHandler, key: keyHandler, wheel: wheelHandler, rightClick: cancelOnRightClick ? rightClickHandler : null,
-            press: pressHandler, release: releaseHandler,
+            move: moveHandler,
+            key: keyHandler,
+            keyUp: keyUpHandler,
+            wheel: wheelHandler,
+            rightClick: cancelOnRightClick ? rightClickHandler : null,
+            press: pressHandler,
+            release: releaseHandler,
         });
+        toolHook = Hooks.on('activateSceneControls', () => setPaused(rulerOut()));
+        setPaused(rulerOut());
     };
 
     const setPattern = (nextPattern) =>
@@ -841,6 +1069,8 @@ export function createShapePlacement(options = {})
         pendingRotation = 0;
         pendingAngleRad = null;
         pendingTilt = 0;
+        pendingConeAim = 'flat';
+        coneAimStep = 0;
         refresh();
     };
 
@@ -873,6 +1103,6 @@ export function createShapePlacement(options = {})
         setAreaRange,
         setSize,
         getResult: () => lastResult,
-        getState: () => ({ pattern, areaRange, size, rotation: pendingRotation, elevOffset: pendingElevOffset, tilt: pendingTilt }),
+        getState: () => ({ pattern, areaRange, size, rotation: pendingRotation, elevOffset: pendingElevOffset, tilt: pendingTilt, coneAim: coneAimNow() }),
     };
 }

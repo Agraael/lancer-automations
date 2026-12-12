@@ -1,4 +1,4 @@
-/* global game, ui, canvas, FormApplication, foundry, jQuery, Dialog, $ */
+/* global game, ui, canvas, foundry, jQuery, $ */
 
 import { TAB_DEFS, NAV_GROUPS } from './settings-fields.js';
 import { _requiredKeys, _allKeyedFields, _fieldName, _fieldByKey, _parseRequirement, _isRequirementMet, _requirementHint, _syncRequirementLines, _fieldsWithRequirements } from './settings-requirements.js';
@@ -11,6 +11,8 @@ import { isExecutorGM } from '../tools/misc-tools.js';
 import { getFCCData, getFCCModeKey, toggleFCCForce } from './fcc.js';
 import { isFreshWorld, runSettingsOnboarding } from './settings-onboarding.js';
 import { afterFirstRun } from './first-run-queue.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { addResizeIcon } from '../tools/dom-utils.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/lancer-automations-config.html`;
@@ -112,8 +114,6 @@ function _injectFCSLocks(html, fields, _app)
         lockIcon.title = localize(`FORCECLIENTSETTINGS.ui.${modeKey}-hint`);
         lockIcon.dataset.settingsKey = key;
         lockIcon.className = `fas ${icon} la-fcs-lock`;
-        lockIcon.style.cursor = 'pointer';
-        lockIcon.style.marginRight = '4px';
         $label.prepend(lockIcon);
         $label.find('.la-row-tag-you').remove();
         if (['hard-client', 'soft-client'].includes(modeKey))
@@ -154,8 +154,6 @@ function _renderFCCRowLock($row, modeKey)
         lockIcon.innerHTML = '&nbsp;';
         lockIcon.title = localize(`FORCECLIENTCONTROLS.ui.${modeKey}-hint`);
         lockIcon.className = `fas ${icon} la-fcc-lock`;
-        lockIcon.style.cursor = 'pointer';
-        lockIcon.style.marginRight = '4px';
         $row.find('> div').first().children().first().prepend(lockIcon);
     }
 
@@ -344,9 +342,47 @@ function _toggleSection($header, collapsed, animate = false)
         $body.slideDown(150);
 }
 
+function _bindTablePresets($html, field)
+{
+    const $preset = $html.find(`[name="${field.presetKey}"]`);
+    const $cells = $html.find(field.tableKeys.map(key => `[name="${key}"]`).join(', '));
+
+    if (!$preset.length || !$cells.length)
+        return;
+
+    const cellValue = (key) => $html.find(`[name="${key}"]`).val();
+
+    $preset.on('change', () =>
+    {
+        const values = field.presets[$preset.val()];
+        if (!values)
+            return;
+
+        for (const [key, value] of Object.entries(values))
+        {
+            const input = $html.find(`[name="${key}"]`)[0];
+            if (!input || input.value === value)
+                continue;
+            input.value = value;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+
+    $cells.on('change', () =>
+    {
+        const match = Object.entries(field.presets).find(([, values]) => Object.entries(values).every(([key, value]) => cellValue(key) === value));
+        const next = match?.[0] ?? 'custom';
+
+        if ($preset.val() === next)
+            return;
+        $preset.val(next);
+        $preset[0].dispatchEvent(new Event('change', { bubbles: true }));
+    });
+}
+
 function _openNewSettings()
 {
-    const open = Object.values(ui.windows).find(app => app instanceof LancerAutomationsConfig);
+    const open = [...foundry.applications.instances.values()].find(app => app instanceof LancerAutomationsConfig);
     const app = open ?? new LancerAutomationsConfig();
     app._openNewFilter = true;
     app.render(true);
@@ -418,38 +454,71 @@ async function _noticeNewSettings()
 
 let _laConfigState = null;
 
-export class LancerAutomationsConfig extends FormApplication
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class LancerAutomationsConfig extends HandlebarsApplicationMixin(ApplicationV2)
 {
-    constructor(...args)
+    static DEFAULT_OPTIONS = {
+        id: 'lancer-automations-config',
+        tag: 'form',
+        classes: ['form', 'lancer-dialog-base', 'lancer-no-title', 'themed', 'theme-light'],
+        window: { title: 'LA.config.windowTitle', resizable: true },
+        position: { width: 860, height: 820 },
+        form: { handler: LancerAutomationsConfig.#onSubmitForm, closeOnSubmit: false },
+    };
+
+    static PARTS = { form: { template: TEMPLATE_PATH } };
+
+    constructor(options = {})
     {
-        super(...args);
+        const saved = _laConfigState;
+        super(foundry.utils.mergeObject({ position: { width: saved?.width ?? 860, height: saved?.height ?? 820, top: saved?.top ?? undefined, left: saved?.left ?? undefined } }, options));
+        this._tabs = [new foundry.applications.ux.Tabs({ navSelector: '.tabs', contentSelector: '.content', initial: saved?.tab ?? 'activations' })];
         this._needsReload = false;
         this._openNewFilter = false;
+        this._submitting = false;
         /** @type {Map<string, boolean>} label → collapsed; survives app.render() so toggles like FCS lock don't reset open sections. */
         this._sectionStates = new Map(_laConfigState?.sections ?? []);
         /** @type {IntersectionObserver|null} */
         this._stripObserver = null;
     }
 
-    static get defaultOptions()
+    async _renderFrame(options)
     {
-        const saved = _laConfigState;
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            id: 'lancer-automations-config',
-            title: localize('LA.config.windowTitle'),
-            template: TEMPLATE_PATH,
-            width: saved?.width ?? 860,
-            height: saved?.height ?? 820,
-            top: saved?.top ?? undefined,
-            left: saved?.left ?? undefined,
-            resizable: true,
-            closeOnSubmit: false,
-            classes: [...super.defaultOptions.classes, 'lancer-dialog-base', 'lancer-no-title'],
-            tabs: [{ navSelector: '.tabs', contentSelector: '.content', initial: saved?.tab ?? 'activations' }],
-        });
+        const frame = await super._renderFrame(options);
+        addResizeIcon(frame);
+        return frame;
     }
 
-    getData()
+    async _onRender()
+    {
+        const html = $(this.element).find('.la-config-form');
+        this._tabs[0].bind(html[0]);
+        this.activateListeners(html);
+    }
+
+    /** @this {LancerAutomationsConfig} */
+    static async #onSubmitForm(event, form, formData)
+    {
+        if (this._submitting)
+            return;
+        this._submitting = true;
+
+        try
+        {
+            await this._updateObject(event, formData.object);
+        }
+        catch (error)
+        {
+            console.error(error);
+        }
+        finally
+        {
+            this._submitting = false;
+        }
+    }
+
+    async _prepareContext()
     {
         const newKeys = new Set(getModuleSetting(SETTING_NEW_KEYS) ?? []);
 
@@ -506,12 +575,11 @@ export class LancerAutomationsConfig extends FormApplication
             })
             : '';
 
-        return { tabs, groups, fcsLegend, isGM: game.user.isGM };
+        return /** @type {any} */ ({ tabs, groups, fcsLegend, isGM: game.user.isGM });
     }
 
     activateListeners(html)
     {
-        super.activateListeners(html);
         const $html = /** @type {any} */ (html instanceof jQuery ? html : $(html));
         this._formSnapshot = _readFormSettings(this.form ?? $html[0]);
 
@@ -634,6 +702,12 @@ export class LancerAutomationsConfig extends FormApplication
             $html.find([...allWatched].map(key => `[name="${key}"]`).join(', ')).on('change', () => _syncRequirementLines($html, gated));
         _syncRequirementLines($html, gated);
 
+        for (const tab of TAB_DEFS)
+        {
+            for (const field of /** @type {any[]} */ (tab.fields).filter(entry => entry.type === 'table' && entry.presetKey))
+                _bindTablePresets($html, field);
+        }
+
         for (const field of _allKeyedFields().filter(candidate => typeof candidate.notice === 'function'))
         {
             const notice = field.notice();
@@ -673,7 +747,7 @@ export class LancerAutomationsConfig extends FormApplication
             for (const row of rows)
                 row.classList.toggle('la-changed', !isDefault(row));
 
-            const searching = this.element.find('form.la-config-form').hasClass('la-searching');
+            const searching = $(this.element).find('.la-config-form').hasClass('la-searching');
             $html.find('.la-config-rail .item').each((/** @type {number} */ _i, /** @type {any} */ item) =>
             {
                 const count = $html.find(`.tab[data-tab="${item.dataset.tab}"] .la-changed`).length;
@@ -728,12 +802,7 @@ export class LancerAutomationsConfig extends FormApplication
             // Close the config window before starting the tour (matches Foundry's native Tour Manager UX).
             try
             {
-                const appEl = ev.currentTarget.closest('.window-app');
-                const appId = appEl?.dataset.appid;
-                const app = appId ? ui.windows?.[appId] : null;
-
-                if (app)
-                    await app.close();
+                await this.close();
             }
             catch
             { /* ignore */ }
@@ -981,8 +1050,8 @@ export class LancerAutomationsConfig extends FormApplication
     /** @param {'idle'|'saving'|'saved'} state */
     _setSaveState(state)
     {
-        const button = this.element?.find?.('.la-config-save');
-        if (!button?.length)
+        const button = $(this.element).find('.la-config-save');
+        if (!button.length)
             return;
         clearTimeout(this._saveStateTimer);
         button.removeClass('is-saving is-saved').prop('disabled', state === 'saving');
@@ -1177,7 +1246,7 @@ export class LancerAutomationsConfig extends FormApplication
             return;
         this._needsReload = false;
 
-        const reload = await Dialog.confirm({
+        const reload = await LADialog.confirm({
             title: localize('LA.dialogTitle.reloadRequired'),
             content: localize('LA.settingsMenus.content.oneOrMoreChangesRequireA'),
             yes: () => true,
@@ -1196,7 +1265,7 @@ export class LancerAutomationsConfig extends FormApplication
 
         try
         {
-            const root = this.element?.[0];
+            const root = this.element;
             const activeNav = /** @type {any} */ (root?.querySelector('.tabs .item.active'));
             const scroller = root?.querySelector('.la-config-content');
             this._stripObserver?.disconnect();

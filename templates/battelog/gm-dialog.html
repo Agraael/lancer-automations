@@ -1,0 +1,55 @@
+<div class="lancer-dialog-header">
+    <div class="lancer-dialog-title">COMBAT CONCLUDED</div>
+    <div class="lancer-dialog-subtitle">{{squadStatus}} · {{rounds}} rounds</div>
+</div>
+
+<div class="lancer-section-title">Record Outcome</div>
+<div class="lancer-scaling-cards battelog-outcome">
+    {{#each outcomes}}
+    <div class="lancer-scaling-card battelog-{{tone}}{{#if selected}} selected{{/if}}" data-outcome="{{value}}">
+        <i class="fas {{icon}} lancer-scaling-card-icon"></i>
+        <div class="lancer-scaling-card-name">{{label}}</div>
+    </div>
+    {{/each}}
+</div>
+
+<div class="lancer-section-title battelog-section-gap">
+    <i class="fas fa-star battelog-title-icon is-mvp"></i> Award MVP
+    <span class="battelog-section-hint">{{#if awardsDisabled}}Awards disabled · manual MVP only{{else}}manual pick, auto-selected if left blank{{/if}}</span>
+</div>
+<div class="lancer-list battelog-mvp">
+    {{#each players}}
+    <div class="lancer-list-item{{#if selected}} selected{{/if}}" data-mvp="{{id}}">
+        <div class="battelog-mvp-name">
+            <i class="fas fa-star battelog-mvp-star"></i>{{callsign}}
+            {{#unless ../awardsDisabled}}<span class="battelog-mvp-pts">{{points}} PTS</span>{{/unless}}
+        </div>
+    </div>
+    {{/each}}
+</div>
+
+<div class="lancer-section-title battelog-section-gap">
+    <i class="fas fa-clipboard-list battelog-title-icon is-analysis"></i> Custom Analysis
+</div>
+<div class="battelog-extra-list"></div>
+<button type="button" class="battelog-extra-add">
+    <i class="fas fa-plus"></i> Add analysis line
+</button>
+
+<div class="lancer-section-title battelog-section-gap">
+    <i class="fas fa-box-archive battelog-title-icon is-archive"></i> Battle Archive
+    <span class="battelog-section-hint">saved on broadcast</span>
+</div>
+<div class="la-bl-save">
+    <label class="la-bl-save-toggle"><input type="checkbox" name="laSaveBattle"{{#if save}} checked{{/if}}> Save this battle</label>
+    <label class="la-bl-save-name">Name <input type="text" name="laBattleName" value="{{battleName}}"></label>
+</div>
+
+<div class="battelog-actions">
+    <button type="button" class="battelog-btn-secondary" data-action="dismiss">Dismiss</button>
+    <button type="button" class="battelog-btn-primary" data-action="broadcast">
+        <i class="fas fa-satellite-dish"></i> Broadcast Recap
+    </button>
+</div>
+
+<p class="battelog-footer-note">Visible to all connected pilots.</p>

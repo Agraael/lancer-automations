@@ -1,0 +1,11 @@
+<div class="la-dp-section">{{{label}}}{{#each deployables}}<div class="la-dp-dep">
+    <div class="la-dp-dep-name">{{{name}}}{{#if type}}<span class="la-dp-dep-type">{{{type}}}</span>{{/if}}{{{chip}}}</div>
+    {{#if meta}}<div class="la-dp-dep-meta">Range {{{meta.range}}} · Count {{{meta.count}}}</div>{{/if}}
+    {{#if stats}}<div class="la-dp-dep-stats{{#unless hasBody}} is-last{{/unless}}">{{#each stats}}<span>{{{this}}}</span>{{/each}}</div>{{/if}}
+    {{{tags}}}
+    {{#if detail}}<div class="la-dp-dep-text">{{{detail}}}</div>{{/if}}
+    {{#each actions}}<div class="la-dp-dep-action">
+        <div class="la-dp-dep-action-name">{{{name}}}{{{chip}}}{{#if frequency}}<span class="la-dp-dep-freq">{{{frequency}}}</span>{{/if}}</div>
+        {{#if trigger}}<div class="la-dp-dep-trigger"><span class="la-dp-dep-trigger-label">TRIGGER</span> {{{trigger}}}</div>{{/if}}{{#if detail}}<div class="la-dp-dep-action-text">{{{detail}}}</div>{{/if}}
+    </div>{{/each}}
+</div>{{/each}}</div>

@@ -1,0 +1,20 @@
+{{#each placements}}<div class="la-placed-area{{#if outOfRange}} is-out{{/if}}" data-area-id="{{{id}}}">
+    <div class="la-card-area-head">
+        <img src="{{{../iconSrc}}}" alt="{{{../pattern}}}" class="la-card-area-icon">
+        <span class="la-card-area-label">{{{label}}}</span>
+        {{#if ../elevationAware}}<span class="la-card-area-elev" title="Q/E to adjust">Elev {{{elevation}}}{{#if offset}} ({{{offset}}}){{/if}}</span>{{/if}}
+        <span class="la-card-area-count">({{{count}}} target{{#unless single}}s{{/unless}})</span>
+        <span class="la-area-remove" title="Remove area"><i class="fas fa-times"></i></span>
+    </div>
+    {{#if outOfRange}}<div class="la-card-area-warn"><i class="fas fa-exclamation-triangle"></i>Area center out of range</div>{{/if}}
+    <div class="la-area-tokens">{{#each candidates}}
+        <label class="la-area-token-row{{#if dimmed}} is-dimmed{{/if}}" data-token-id="{{{id}}}">
+            <input type="checkbox" data-role="area-token-toggle" {{#if included}}checked{{/if}} {{#if dimmed}}disabled{{/if}} class="la-card-check">
+            <img src="{{{img}}}" alt="{{{name}}}" class="la-card-area-token-img">
+            <span{{#if filtered}} class="is-filtered"{{/if}}>{{{name}}}</span>
+        </label>{{else}}<div class="la-card-area-empty">No tokens caught</div>{{/each}}</div>
+    {{#if hasFiltered}}<label class="la-card-area-filter">
+        <input type="checkbox" data-role="area-filter-toggle" {{#if ignoreFilter}}checked{{/if}} class="la-card-check">
+        <span>Ignore filter</span>
+    </label>{{/if}}
+</div>{{/each}}

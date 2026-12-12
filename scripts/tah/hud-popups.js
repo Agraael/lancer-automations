@@ -6,10 +6,13 @@ import { AutomationManager } from '../activations/automation-manager.js';
 import { playUiSound } from './sound.js';
 import { bindConsumeStatusToggles } from '../interactive/extra-config.js';
 import { appendItemPips } from './item-helpers.js';
+import { appendCostOptionsBlock } from './cost-options-ui.js';
 import { canMarkCascading, isItemCascading, setItemCascading } from '../setup/lancer-modif.js';
 import { localize } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { getV3ChipRows } from '../tools/v3-data.js';
+import { _subPath } from '../utils/lancer-token.js';
 
 const LA_DIRECT_AUTOMATED = new Set([
     'skirmish', 'barrage', 'fight', 'stabilize', 'boot up', 'shut down',
@@ -27,6 +30,14 @@ function _entryIsAutomated(entry)
         return true;
     return !!(entry.activationType || entry.activationCode || entry.evaluate
         || (Array.isArray(entry.triggers) && entry.triggers.length));
+}
+
+export function hasPathAutomation(item, path)
+{
+    const lid = item?.system?.lid;
+    const entry = lid ? AutomationManager.getAutomations(lid) : null;
+    const wanted = _subPath(path);
+    return !!entry?.reactions?.some(automation => automation.enabled !== false && automation.reactionPath && _subPath(automation.reactionPath) === wanted);
 }
 
 export function hasAutomation(itemOrName)
@@ -135,8 +146,8 @@ export function invadePopupOptions(opt)
     {
         const detail = laFormatDetailHtml(opt.detail);
         bodyHtml = detail
-            ? `<div style="margin:0;font-size:0.82em;line-height:1.5;">${detail}</div>`
-            : '<div style="font-size:0.82em;color:#888;margin:0;">No description.</div>';
+            ? `<div class="la-dp-invade-text">${detail}</div>`
+            : '<div class="la-dp-empty">No description.</div>';
     }
 
     const isWeapon = opt.item?.type?.includes('weapon');
@@ -161,24 +172,22 @@ export function openRowActionsPopup(title, subtitle, actions, anchorRow, show = 
 {
     document.querySelectorAll('.la-hud-popup').forEach(node => node.remove());
     const sectioned = actions.some(action => action.section);
-    const baseStyle = `padding:3px 8px;cursor:pointer;font-size:0.78em;display:flex;align-items:center;gap:5px;font-family:inherit;${sectioned ? 'width:auto;flex:1 1 auto;justify-content:center;' : ''}`;
 
     const styleOf = (action) =>
     {
         if (action.danger)
-            return `${baseStyle}background:#3a1818;border:1px solid #803333;color:#ffaaaa;`;
-        return `${baseStyle}${action.isActive?.() ? 'background:#2a2a2a;border:1px solid #8fe0b8;color:#fff;' : 'background:#2a2a2a;border:1px solid #444;color:#ddd;'}`;
+            return 'background:#3a1818;border:1px solid #803333;color:#ffaaaa;';
+        return action.isActive?.() ? 'background:#2a2a2a;border:1px solid #8fe0b8;color:#fff;' : 'background:#2a2a2a;border:1px solid #444;color:#ddd;';
     };
 
-    const buttonRowStyle = sectioned ? 'display:flex;flex-wrap:wrap;gap:4px;' : 'display:flex;flex-direction:column;gap:4px;';
-    const bodyParts = [];
-    let buttonRow = [];
+    const parts = [];
+    let buttons = [];
 
     const closeButtonRow = () =>
     {
-        if (buttonRow.length)
-            bodyParts.push(`<div style="${buttonRowStyle}">${buttonRow.join('')}</div>`);
-        buttonRow = [];
+        if (buttons.length)
+            parts.push({ buttons });
+        buttons = [];
     };
 
     actions.forEach((action, idx) =>
@@ -186,15 +195,14 @@ export function openRowActionsPopup(title, subtitle, actions, anchorRow, show = 
         if (action.section)
         {
             closeButtonRow();
-            bodyParts.push(`<div style="margin-top:3px;font-size:0.66em;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#8a8a8a;">${action.section}</div>`);
+            parts.push({ section: action.section });
             return;
         }
 
-        const iconColor = action.iconColor ? ` style="color:${action.iconColor};"` : '';
-        buttonRow.push(`<button data-action-idx="${idx}" style="${styleOf(action)}"><i class="${action.icon}"${iconColor}></i>${action.label}</button>`);
+        buttons.push({ idx, style: styleOf(action), icon: action.icon, iconColor: action.iconColor, label: action.label });
     });
     closeButtonRow();
-    const bodyHtml = `<div style="display:flex;flex-direction:column;gap:4px;">${bodyParts.join('')}</div>`;
+    const bodyHtml = renderLATemplateSync('tah/row-actions.html', { parts, sectioned });
     const popup = laDetailPopup('la-hud-popup la-tah-row-popup', title, subtitle, bodyHtml, 'default');
     popup.css({ minWidth: 0, width: sectioned ? 300 : 'auto', maxWidth: sectioned ? 300 : 200 });
     popup.children().eq(0).css({ padding: '4px 8px' });
@@ -337,11 +345,11 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
     const stateBannerHtml = () =>
     {
         if (item?.system?.destroyed)
-            return `<p class="la-popup-state-banner" style="margin:0 0 6px 0;padding:4px 6px;background:rgba(90,34,34,0.35);border-left:3px solid #a04444;font-size:0.85em;color:#e0b0b0;"><strong>Destroyed</strong></p>`;
+            return `<p class="la-popup-state-banner is-destroyed"><strong>Destroyed</strong></p>`;
         if (isItemCascading(item))
-            return `<p class="la-popup-state-banner" style="margin:0 0 6px 0;padding:4px 6px;background:rgba(88,40,120,0.35);border-left:3px solid #a855f7;font-size:0.85em;color:#dcc4f5;"><strong class="horus--subtle">${localize('LA.lancerModif.cascadingTitle')}</strong></p>`;
+            return `<p class="la-popup-state-banner is-cascading"><strong class="horus--subtle">${localize('LA.lancerModif.cascadingTitle')}</strong></p>`;
         if (item?.system?.disabled)
-            return `<p class="la-popup-state-banner" style="margin:0 0 6px 0;padding:4px 6px;background:rgba(90,68,34,0.3);border-left:3px solid #a07744;font-size:0.85em;color:#e0c8a0;"><strong>Disabled</strong></p>`;
+            return `<p class="la-popup-state-banner is-disabled"><strong>Disabled</strong></p>`;
         return '';
     };
 
@@ -363,7 +371,7 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
     const headerBtns = [];
 
     if (item && hasAutomation(item))
-        headerBtns.push($(htmlToElement(`<span style="color:#e8a020;font-size:0.9em;cursor:default;" title="Has automation">⚡</span>`)));
+        headerBtns.push($(htmlToElement(`<span class="la-popup-auto" title="Has automation">⚡</span>`)));
 
     // Disable/Destroy toggles for items that support them
     if (item?.system && item.update)
@@ -371,13 +379,13 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
         if ('disabled' in item.system)
         {
             const isDisabled = !!item.system.disabled;
-            const disableBtn = $(htmlToElement(`<span class="la-popup-disable" style="cursor:pointer;font-size:0.85em;color:${isDisabled ? '#e8a020' : '#666'};padding:1px 4px;border-radius:2px;background:rgba(255,255,255,0.06);" title="${isDisabled ? 'Enable' : 'Disable'}"><i class="fas fa-ban"></i></span>`));
+            const disableBtn = $(htmlToElement(`<span class="la-popup-disable la-popup-toggle${isDisabled ? ' la-popup-toggle--on' : ''}" title="${isDisabled ? 'Enable' : 'Disable'}"><i class="fas fa-ban"></i></span>`));
             disableBtn.on('click', async () =>
             {
                 playUiSound('toggle');
                 const nextDisabled = !item.system.disabled;
                 await item.update({ 'system.disabled': nextDisabled });
-                disableBtn.css('color', nextDisabled ? '#e8a020' : '#666');
+                disableBtn.toggleClass('la-popup-toggle--on', nextDisabled);
                 disableBtn.attr('title', nextDisabled ? 'Enable' : 'Disable');
                 refreshStateBanner();
             });
@@ -388,13 +396,13 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
         {
             const cascadeTitle = (/** @type {boolean} */ cascading) => localize(cascading ? 'LA.lancerModif.markNotCascading' : 'LA.lancerModif.markCascading');
             const isCascading = isItemCascading(item);
-            const cascadeBtn = $(htmlToElement(`<span class="la-popup-cascade" style="cursor:pointer;font-size:0.85em;color:${isCascading ? '#a855f7' : '#666'};padding:1px 4px;border-radius:2px;background:rgba(255,255,255,0.06);" title="${cascadeTitle(isCascading)}"><i class="la-cascading-icon"></i></span>`));
+            const cascadeBtn = $(htmlToElement(`<span class="la-popup-cascade la-popup-toggle${isCascading ? ' la-popup-toggle--on' : ''}" title="${cascadeTitle(isCascading)}"><i class="la-cascading-icon"></i></span>`));
             cascadeBtn.on('click', async () =>
             {
                 playUiSound('toggle');
                 const nextCascading = !isItemCascading(item);
                 await setItemCascading(item, nextCascading);
-                cascadeBtn.css('color', nextCascading ? '#a855f7' : '#666');
+                cascadeBtn.toggleClass('la-popup-toggle--on', nextCascading);
                 cascadeBtn.attr('title', cascadeTitle(nextCascading));
                 refreshStateBanner();
             });
@@ -404,13 +412,13 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
         if ('destroyed' in item.system)
         {
             const isDestroyed = !!item.system.destroyed;
-            const destroyBtn = $(htmlToElement(`<span class="la-popup-destroy" style="cursor:pointer;font-size:0.85em;color:${isDestroyed ? '#c33' : '#666'};padding:1px 4px;border-radius:2px;background:rgba(255,255,255,0.06);" title="${isDestroyed ? 'Repair' : 'Destroy'}"><i class="fas fa-skull-crossbones"></i></span>`));
+            const destroyBtn = $(htmlToElement(`<span class="la-popup-destroy la-popup-toggle${isDestroyed ? ' la-popup-toggle--on' : ''}" title="${isDestroyed ? 'Repair' : 'Destroy'}"><i class="fas fa-skull-crossbones"></i></span>`));
             destroyBtn.on('click', async () =>
             {
                 playUiSound('toggle');
                 const nextDestroyed = !item.system.destroyed;
                 await item.update({ 'system.destroyed': nextDestroyed });
-                destroyBtn.css('color', nextDestroyed ? '#c33' : '#666');
+                destroyBtn.toggleClass('la-popup-toggle--on', nextDestroyed);
                 destroyBtn.attr('title', nextDestroyed ? 'Repair' : 'Destroy');
                 refreshStateBanner();
             });
@@ -432,9 +440,23 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
         headerBtns.push(freeBtn);
     }
 
+    const altAction = row?.data?.('laAltAction');
+
+    if (runAction && altAction)
+    {
+        const altBtn = $(htmlToElement(`<span class="la-detail-attack la-detail-free" title="${altAction.title}"><i class="${altAction.icon}"></i></span>`));
+        altBtn.on('click', (ev) =>
+        {
+            ev.stopPropagation();
+            closeBtn.trigger('click');
+            runAction(null, { free: true });
+        });
+        headerBtns.push(altBtn);
+    }
+
     if (headerBtns.length)
     {
-        closeBtn.wrap('<div style="display:flex;align-items:center;gap:4px;"></div>');
+        closeBtn.wrap('<div class="la-detail-tools"></div>');
         for (const btn of headerBtns)
             closeBtn.before(btn);
     }
@@ -464,6 +486,8 @@ export async function toggleDetailPopup({ cssClass, dataKey, dataValue, title, s
             console.warn('lancer-automations | append item pips failed:', err);
         }
     }
+
+    appendCostOptionsBlock(popup, row, () => closeBtn.trigger('click'));
 
     if (postRender)
         postRender(popup);

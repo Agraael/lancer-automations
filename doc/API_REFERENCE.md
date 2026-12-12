@@ -413,12 +413,20 @@ Fires after the Invade roll, once per chosen invade, with the hit targets that g
         boosted: boolean,
         granted: boolean,
         spentBefore: number,
-        spentAfter: number
+        spentAfter: number,
+        boostId: string | null,
+        endsBoost: boolean
     } | null
 }
 ```
 
-`moveLeg` names the movement band the leg started and ended in (`standard`, `boost`, `over-boost`), with the movement spent either side. It is `null` out of combat and on free movement.
+`moveLeg` names the movement band the leg started and ended in (`standard`, `boost`, `boost-extra`, `over-boost`), with the movement spent either side. It is `null` out of combat and on free movement. `boosted` is true when the move ends inside a Boost. `boostId` is the same for every move made with that Boost, so a once-per-Boost effect can skip repeats. `endsBoost` is true when the move used that Boost's last space.
+
+</details>
+
+<details id="onPostMove"><summary><b><code>onPostMove</code></b> - movement animation finished</summary>
+
+Same payload as `onMove`, fired once the token has arrived. `onPostInvoluntaryMove` is the same for involuntary moves. For "after you Boost", use `onPostMove` with `moveLeg.boosted`.
 
 </details>
 
@@ -829,6 +837,19 @@ Fires before the token leaves `canvas.tokens`, and not at all if it is already g
 
 </details>
 
+<details id="onSearch"><summary><b><code>onSearch</code></b> - Search resolved</summary>
+
+```js
+{
+    triggeringToken: Token,
+    target: Token,
+    hitTokens: Token[],
+    found: boolean
+}
+```
+
+</details>
+
 <details id="onInitActivation"><summary><b><code>onInitActivation</code></b> - before item/action activates, before resource use</summary>
 
 ```js
@@ -1115,14 +1136,13 @@ Immunity bonuses (`type: "immunity"`) carry exactly one `subtype`. The engine on
 | `crit` | `hasCritImmunity` | - |
 | `hit` | `hasHitImmunity` | - |
 | `miss` | `hasMissImmunity` | - |
-| `elevation` | `isClimbingImmune` (movement) | - |
-| `terrain` | `isTerrainImmune` (terrain / zones) | - |
-| `obstacle` | `isPhasing` (move through other characters) | - |
 | `provoke` | engagement + reaction gate | - |
+
+The old movement subtypes `elevation`, `terrain` and `obstacle` are now the [`movement`](API_EFFECTS.md#addGlobalBonus) bonus type (`climber`, `terrain_immunity`, `phasing`). The old names still work, with a deprecation warning.
 
 Resistance and vulnerability are bonus types of their own, `{ type: "resistance", damageTypes }` and `{ type: "vulnerability", damageTypes }`, checked by `checkDamageResistances` (halves) and `checkDamageVulnerabilities` (doubles, after armor).
 
-`"AoE"` in `damageTypes` (damage immunity, resistance, vulnerability) covers every type of area damage. Damage is area damage when the damage roll's targeting shape is Blast, Burst, Cone or Line. Without that shape, `executeDamageRoll`'s `targeting.pattern` or the attack's shape decides, then the weapon's area ranges (weapon mods and range bonuses included).
+`"AoE"` in `damageTypes` (damage immunity, resistance, vulnerability) covers every type of area damage. Damage is area damage when the damage roll's targeting shape is Blast, Burst, Cone or Line. Without that shape, `executeDamageRoll`'s `targeting.pattern` or `area`, or the attack's shape decides, then the weapon's area ranges (weapon mods and range bonuses included).
 
 ### Duration labels
 
@@ -1218,6 +1238,7 @@ Spread a preset first, then override what differs. Each call returns a new objec
 | Preset | Sets |
 |:-------|:-----|
 | <kbd>ownActivation()</kbd> | `onActivation` trigger, `onlyOnSourceMatch`, self only, `autoActivate`, `outOfCombat`, code instead |
+| <kbd>ownDeploy()</kbd> | `selfTrigger(["onDeploy"])` plus `onlyOnSourceMatch` |
 | <kbd>selfTrigger(triggers)</kbd> | `triggers`, `actionType: "Automation"`, self only, `autoActivate`, `outOfCombat`, code instead |
 | <kbd>reaction(triggers)</kbd> | `triggers`, `actionType: "Reaction"`, `frequency: "1/Round"`, others only, combat only, `autoActivate`, `awaitActivationCompletion`, `checkReaction`, code instead |
 | <kbd>setup(onInit)</kbd> | No triggers, `activationType: "none"`, `onInit` when passed |

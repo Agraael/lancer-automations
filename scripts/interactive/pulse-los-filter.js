@@ -1,4 +1,4 @@
-import { isHexGrid, getHexCenter, pixelToOffset, getHexVertices, getOccupiedOffsets, getInRangeOffsets, neighborKeys } from "../combat/grid-helpers.js";
+import { getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets, neighborKeys, _cellCorners, _cellColRow } from "../combat/grid-helpers.js";
 import { getHexGroundElevation } from "../combat/terrain-utils.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { MODULE_ID } from "../tools/constants.js";
@@ -9,31 +9,7 @@ import { getShapeSamplePoints, getTokenVisionLOS } from "../vision/visionFromEdg
 import { getSettingEnabled } from "../setup/settings-register.js";
 import { blindedVisionEnabled } from "../vision/blindedVision.js";
 
-export function _cellCorners(col, row)
-{
-    if (isHexGrid())
-        return getHexVertices(col, row);
-
-    const center = getHexCenter(col, row);
-    const half = canvas.grid.size / 2;
-    return [
-        { x: center.x - half, y: center.y - half },
-        { x: center.x + half, y: center.y - half },
-        { x: center.x + half, y: center.y + half },
-        { x: center.x - half, y: center.y + half },
-    ];
-}
-
-export function _cellColRow(cell)
-{
-    if (typeof cell === 'string')
-    {
-        const parts = cell.split(',');
-        return { col: Number(parts[0]), row: Number(parts[1]) };
-    }
-
-    return { col: cell.col, row: cell.row };
-}
+export { _cellCorners, _cellColRow };
 
 function _pulseLosEnabled()
 {
@@ -954,7 +930,7 @@ export function makePulseCellFilter(originToken, { los = false, freeRange = 0 } 
 export function _effectiveOrigin(origin)
 {
     const id = origin?.document?.id;
-    if (!id)
+    if (!id || origin.isPreview)
         return origin;
 
     for (const previewToken of canvas.tokens?.preview?.children ?? [])

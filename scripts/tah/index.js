@@ -400,7 +400,7 @@ Hooks.on('init', () =>
         'prepare', 'interact', 'handle', 'fullTech', 'quickTech', 'invade', 'invadeHit',
         'grapple', 'ram', 'jockey', 'barrage', 'boost', 'overchargeNpc', 'hide',
         'shutDown', 'fall', 'fallImpact', 'search', 'scan', 'targetSuccess',
-        'defaultThrow', 'targetFail', 'reload', 'fight', 'mineDetonation',
+        'defaultThrow', 'targetFail', 'reload', 'fight', 'mineDetonation', 'itemFx',
         'profile', 'mod', 'attack', 'damage', 'hase', 'skill'])
     {
         game.settings.register(MODULE_ID, `tah.actionFxSound.${actionKey}`, {
@@ -999,8 +999,9 @@ Hooks.once('ready', () =>
         const redraw = async () =>
         {
             const range = await _computeAttackHudRange(state);
+            state.__laPulseGlow = _computeAttackHudGlow(state);
             if (range != null && range > 0)
-                rangePulse.setRange('tah-attack-card', { token, range, includeSelf: true, priority: RANGE_PULSE_PRIORITY.ATTACK_CARD, glowColor: _computeAttackHudGlow(state), los: state.__laLosPulse !== false && usesLineOfSight(null, state.item ?? null, null) });
+                rangePulse.setRange('tah-attack-card', { token, range, includeSelf: true, priority: RANGE_PULSE_PRIORITY.ATTACK_CARD, glowColor: state.__laPulseGlow, los: state.__laLosPulse !== false && usesLineOfSight(null, state.item ?? null, null) });
             else
                 rangePulse.clear('tah-attack-card');
         };

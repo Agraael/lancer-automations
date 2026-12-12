@@ -2,6 +2,7 @@ import { MODULE_ID, COMBAT_VIEW_KEYS } from '../tools/constants.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, touchesFlagsBesidesMoveTracking } from '../tools/flag-utils.js';
 import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { isAltHeld } from '../tah/statbar/state.js';
 import { FLASH_HOLD_MS, FLASH_SHRINK_MS } from '../tah/statbar/config.js';
 import { isTokenVisible } from '../utils/lancer-token.js';
@@ -425,10 +426,7 @@ function onWheel(event)
 
 function rootHtml()
 {
-    return '<div class="lac-buttons left"></div><div class="lac-main"><div class="lac-strip"></div>'
-        + '<div class="lac-edge left" data-dir="-1"><i class="fa-solid fa-chevrons-left"></i></div>'
-        + '<div class="lac-edge right" data-dir="1"><i class="fa-solid fa-chevrons-right"></i></div>'
-        + `<div class="lac-empty"><i class="fa-solid fa-swords"></i><span>${escapeHtml(localize('LA.carousel.empty'))}</span></div></div><div class="lac-buttons right"></div>`;
+    return renderLATemplateSync('carousel/root.html', { empty: localize('LA.carousel.empty') });
 }
 
 function mount()

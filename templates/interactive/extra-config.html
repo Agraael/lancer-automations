@@ -1,0 +1,51 @@
+
+            <div class="lancer-dialog-header">
+                <div class="lancer-dialog-title">EXTRA CONFIG</div>
+                <div class="lancer-dialog-subtitle">{{{itemName}}}</div>
+            </div>
+            {{#if autoConsume}}
+            <div class="la-ec-section">Auto-Consume</div>
+            <div class="la-ec-master">
+                <input type="checkbox" class="la-ec-toggle-all" {{#if autoConsume.allDisabled}}checked{{/if}}>
+                <span class="la-ec-text la-ec-label">Disable ALL auto-consume</span>
+            </div>
+            {{#if autoConsume.rows.length}}<div class="la-ec-box">{{#each autoConsume.rows}}
+                <div class="la-ec-row">
+                    <input type="checkbox" class="la-ec-toggle" data-type="{{type}}" {{#unless off}}checked{{/unless}}>
+                    <div class="la-ec-text">
+                        <div class="la-ec-label">Auto-consume {{{label}}}</div>
+                        <div class="la-ec-desc">{{{desc}}}</div>
+                    </div>
+                    {{#if consumeOn}}<select class="la-ec-consume-on" data-type="{{type}}" title="When the attack spends this counter">{{#each consumeOn}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{{label}}}</option>{{/each}}</select>{{/if}}
+                </div>{{/each}}</div>{{/if}}
+            {{#each autoConsume.subs}}
+                <div class="la-ec-section is-sub">Action: {{{title}}}</div>
+                <div class="la-ec-box">{{#each rows}}
+                <div class="la-ec-row">
+                    <input type="checkbox" class="la-ec-sub-toggle" data-sub-key="{{{../key}}}" data-type="{{type}}" {{#unless off}}checked{{/unless}}>
+                    <div class="la-ec-text">
+                        <div class="la-ec-label">Auto-consume {{{label}}}</div>
+                        <div class="la-ec-desc">{{{desc}}}</div>
+                    </div>
+                </div>{{/each}}</div>{{/each}}
+            {{/if}}
+            {{#if deps.length}}<div class="la-ec-section is-gap">Deployable Range / Count</div>
+               <div class="la-ec-box">{{#each deps}}
+                <div class="la-ec-dep" title="{{lid}}">
+                    <div class="la-ec-dep-main">
+                        <img class="la-ec-dep-img" src="{{img}}" onerror="this.onerror=null;this.src='icons/svg/hazard.svg';">
+                        <span class="la-ec-dep-name">{{name}}</span>
+                        <label class="la-ec-dep-field" title="Range override">R<input type="number" class="la-ec-dep-range" data-lid="{{lid}}" value="{{{range}}}" min="0" max="99"></label>
+                        <label class="la-ec-dep-field" title="Count override">C<input type="number" class="la-ec-dep-count" data-lid="{{lid}}" value="{{{count}}}" min="1" max="20"></label>
+                        {{{tierGate}}}
+                    </div>
+                    {{{ownEconomy}}}
+                </div>{{/each}}</div>{{/if}}
+            <div class="la-ec-section is-gap">HUD</div>
+            <div class="la-ec-master">
+                <input type="checkbox" class="la-ec-hide-primary" {{#if hidePrimary}}checked{{/if}}>
+                <div class="la-ec-text">
+                    <div class="la-ec-label">Hide primary action</div>
+                    <div class="la-ec-desc">Show only this item's deployables / extras in the HUD.</div>
+                </div>
+            </div>

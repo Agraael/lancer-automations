@@ -1,0 +1,7 @@
+<div class="la-dp-section">{{{label}}}{{#each profiles}}<div class="la-mod-block la-dp-profile{{#if active}} is-active{{/if}}">
+    <div class="la-dp-profile-head">
+        <span>{{#if ../switchable}}<span class="la-profile-set" data-profile-idx="{{@index}}" title="{{#if active}}Active profile{{else}}Switch to this profile{{/if}}">{{#if active}}●{{else}}○{{/if}}</span>{{/if}}{{{name}}}</span>
+        <span class="la-mod-toggle">{{#if active}}▼{{else}}▶{{/if}}</span>
+    </div>
+    <div class="la-mod-body" style="display:{{#if active}}block{{else}}none{{/if}}">{{{body}}}</div>
+</div>{{/each}}</div>

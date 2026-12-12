@@ -1,7 +1,6 @@
-import { appendEvent } from './telemetry-store.js';
+import { logBattleEvent } from './telemetry-store.js';
 import { findActiveCombatForToken, findTelemetryCombatForToken, resolveEntryTokenId, resolveCreditTokenId, pilotTokenOf, numOr } from './battelog-utils.js';
 import { SAVE_KINDS } from './combat-telemetry.js';
-import { isExecutorGM } from '../tools/misc-tools.js';
 import { getLAFlags } from '../tools/flag-utils.js';
 import { flowActionTitle } from '../tools/flow-title.js';
 
@@ -9,14 +8,6 @@ let _registered = false;
 
 const REAL_ACTIVATIONS = new Set(['Quick', 'Full', 'Free', 'Protocol', 'Reaction', 'Quick Tech', 'Full Tech', 'Invade']);
 const DEBUFF_STATUSES = new Set(['lockon', 'slow', 'immobilized', 'jammed', 'shredded', 'impaired', 'stunned', 'dazed']);
-
-function _emit(combat, byId, event)
-{
-    if (isExecutorGM())
-        appendEvent(combat, byId, event);
-    else
-        game.socket.emit('module.lancer-automations', { action: 'battleLogEvent', payload: { combatId: combat.id, entryId: byId, event } });
-}
 
 // HASE saves and skill checks. A save forced by another token records forcedBy
 // (that token attacked the roller, for kill attribution).
@@ -57,7 +48,7 @@ function _onCheck(data)
     const event = { type: 'action', round: combat.round ?? 0, byId, category, name, success: !!data?.success };
     if (category === 'save')
         event.forcedBy = forcedBy;
-    _emit(combat, entryId, event);
+    logBattleEvent(combat, entryId, event);
 }
 
 function _flowIds(flow)
@@ -152,7 +143,7 @@ function _onFlow(flow, success, opts)
     const tapeId = flow?.state?.la_extraData?.tapeId;
     if (tapeId)
         event.tapeId = tapeId;
-    _emit(combat, tokenId, event);
+    logBattleEvent(combat, tokenId, event);
 }
 
 // Named verbs that don't run a self-identifying flow (Skirmish/Barrage/Fight/Stand Up/Teleport).
@@ -181,7 +172,7 @@ function _onNamedAction(data)
         event.pilotTokenId = pilotTokenId;
     if (data?.tapeId)
         event.tapeId = data.tapeId;
-    _emit(combat, byId, event);
+    logBattleEvent(combat, byId, event);
 }
 
 function _onActionUndo(data)
@@ -193,7 +184,7 @@ function _onActionUndo(data)
     const combat = findActiveCombatForToken(byId) ?? findTelemetryCombatForToken(byId);
     if (!combat)
         return;
-    _emit(combat, byId, { type: 'action-undo', round: combat.round ?? 0, byId, tapeId: data.tapeId });
+    logBattleEvent(combat, byId, { type: 'action-undo', round: combat.round ?? 0, byId, tapeId: data.tapeId });
 }
 
 function _onStatusApplied(data)
@@ -217,7 +208,7 @@ function _onStatusApplied(data)
 
     if (tapeId)
         event.tapeId = tapeId;
-    _emit(combat, byId, event);
+    logBattleEvent(combat, byId, event);
 }
 
 function _onDeploy(data)
@@ -234,7 +225,7 @@ function _onDeploy(data)
     const combat = findActiveCombatForToken(byId) ?? findTelemetryCombatForToken(byId);
     if (!combat)
         return;
-    _emit(combat, byId, { type: 'deploy', round: combat.round ?? 0, byId, count, name: String(data?.item?.name ?? '').toUpperCase() });
+    logBattleEvent(combat, byId, { type: 'deploy', round: combat.round ?? 0, byId, count, name: String(data?.item?.name ?? '').toUpperCase() });
 }
 
 function _onFlowHook(flow, success, opts)

@@ -95,6 +95,8 @@ await api.addActorFlags(mineActor, {
 });
 ```
 
+Detonating a mine (the prompt's **Detonate**, or the mine's own **Activation** row) runs an activation from the mine, resolved to the system that deployed it. Catch it in that system's automation with `onlyOnSourceMatch: false` and `triggerOther: true`, checking `triggerData.deployable` and `triggerData.item`. The prompt adds `triggerData.extraData.mineTriggeredBy`, the token that walked in.
+
 </details>
 
 <details id="getLAFlag">

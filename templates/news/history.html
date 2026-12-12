@@ -1,0 +1,6 @@
+<nav class="sheet-tabs tabs la-news-tabs" data-group="lancer-news-tabs">
+    <a class="item active" data-tab="news"><i class="fas fa-newspaper"></i> News</a>
+    <a class="item" data-tab="releases"><i class="fas fa-tag"></i> Releases</a>
+</nav>
+<section class="tab active lancer-automations-news-pane" data-tab="news">{{#if news}}{{{news}}}{{else}}<p class="la-news-empty">No news yet.</p>{{/if}}</section>
+<section class="tab lancer-automations-news-pane" data-tab="releases" style="display: none;">{{#if releases}}{{{releases}}}{{else}}<p class="la-news-empty">Could not load releases (offline or rate-limited).</p>{{/if}}</section>

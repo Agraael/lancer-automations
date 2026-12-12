@@ -1,26 +1,76 @@
 import { localize } from "../tools/string-utils.js";
+import { addResizeIcon } from "../tools/dom-utils.js";
 import { installLancerHints } from "../setup/codemirror-hints.js";
 import { AutomationManager } from "./automation-manager.js";
 
-export class StartupScriptEditor extends FormApplication
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class StartupScriptEditor extends HandlebarsApplicationMixin(ApplicationV2)
 {
-    constructor(object, options)
+    static DEFAULT_OPTIONS = {
+        id: "startup-script-editor",
+        tag: "form",
+        classes: ["lancer-reaction-editor", "lancer-dialog-base", "lancer-no-title", "themed", "theme-light"],
+        window: {
+            title: 'LA.dialogTitle.startupScript',
+            resizable: true
+        },
+        position: {
+            width: 700,
+            height: 580
+        },
+        form: {
+            handler: StartupScriptEditor.#onSubmitForm,
+            closeOnSubmit: false
+        }
+    };
+
+    static PARTS = {
+        form: { template: `modules/lancer-automations/templates/startup-script-editor.html` }
+    };
+
+    constructor(object = {}, options = {})
     {
-        super(object, options);
+        super(options);
+        this.object = object;
         this._codeEditor = null;
+        this._submitting = false;
     }
 
-    static get defaultOptions()
+    /** @this {StartupScriptEditor} */
+    static async #onSubmitForm(event, form, formData)
     {
-        return mergeObject(super.defaultOptions, {
-            title: localize('LA.dialogTitle.startupScript'),
-            id: "startup-script-editor",
-            template: `modules/lancer-automations/templates/startup-script-editor.html`,
-            width: 700,
-            height: 580,
-            resizable: true,
-            classes: ["lancer-reaction-editor", "lancer-dialog-base", "lancer-no-title"]
-        });
+        if (this._submitting)
+            return;
+        this._submitting = true;
+
+        try
+        {
+            await this._updateObject(event, formData.object);
+        }
+        catch (error)
+        {
+            console.error(error);
+            return;
+        }
+        finally
+        {
+            this._submitting = false;
+        }
+
+        await this.close();
+    }
+
+    async _renderFrame(options)
+    {
+        const frame = await super._renderFrame(options);
+        addResizeIcon(frame);
+        return frame;
+    }
+
+    async _onRender()
+    {
+        this.activateListeners($(this.element).find('.sse-form'));
     }
 
     get title()
@@ -31,10 +81,10 @@ export class StartupScriptEditor extends FormApplication
         return script.builtin ? `View: ${script.name}` : `Edit: ${script.name}`;
     }
 
-    async getData()
+    async _prepareContext()
     {
         const script = this.object?.script;
-        return {
+        return /** @type {any} */ ({
             id: script?.id ?? foundry.utils.randomID(),
             name: script?.name ?? "",
             description: script?.description ?? "",
@@ -43,13 +93,11 @@ export class StartupScriptEditor extends FormApplication
             builtin: !!script?.builtin,
             workshopId: script?.workshopId ?? "",
             workshopPreview: this.object?.workshopPreview === true
-        };
+        });
     }
 
     activateListeners(html)
     {
-        super.activateListeners(html);
-
         const isBuiltin = !!this.object?.script?.builtin;
         const host = html.find('.sse-codemirror-host')[0];
         const textarea = html.find('textarea[name="code"]')[0];

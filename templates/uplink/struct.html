@@ -1,0 +1,5 @@
+<div class="lancer-hud-body svelte-1gz7luo">
+        <h4 class="svelte-1gz7luo">{{actorName}} has taken {{stat}} damage!</h4>
+        <div class="damage-preview svelte-1gz7luo">{{#each pips}}<i class="cci cci-{{../stat}} i--4 damage-pip svelte-1gz7luo"></i>{{/each}} {{#each lost}}<i class="mdi mdi-hexagon-outline i--4 damage-pip damaged svelte-1gz7luo"></i>{{/each}}</div>
+        <p class="message">Roll {{damage}}d6 to determine what happens.</p>
+    </div>

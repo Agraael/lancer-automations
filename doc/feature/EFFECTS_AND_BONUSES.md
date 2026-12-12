@@ -97,11 +97,12 @@ Full API (every type, immunity queries, flow injection) is in [Effects API](../A
 | **Stat** | Change an actor stat: HP, Heat, Armor, Speed, Evasion, etc. Modes: Add (delta) or Replace (set to `val`). |
 | **Tag** | Add, increment, override, or remove a weapon tag (Accurate, Overkill, ...). |
 | **Range** | Change a weapon's ranges (Range, Threat, Blast, Burst, Cone, Line). |
-| **Immunity** | Immunity to a damage type (AoE included), effect, crit, terrain, or engagement. Prompts a choice card on incoming damage (below). |
+| **Immunity** | Immunity to a damage type (AoE included), effect, crit, or engagement. Prompts a choice card on incoming damage (below). Also Skips Hide rules and Keeps HIDDEN. |
 | **Resistance** | Halves a damage type (AoE included). |
 | **Vulnerability** | Doubles a damage type after armor (AoE included). |
-| **Target Modifier** | Tactical changes to the target: cover, invisibility, armor-piercing, half-damage, paracausal, or force a hit / crit / miss. |
+| **Target Modifier** | Tactical changes to the target: cover, invisibility, armor-piercing, half-damage, paracausal, force a hit / crit / miss, or Ignores HIDDEN. |
 | **Reroll** | Reroll a roll type (attack, tech attack, damage, skill, structure, stress). Modes: retry, highest, lowest, or choose. |
+| **Movement** | Climber, Terrain Immunity, Surefoot, Phasing or Straight Line, without the status icon. |
 | **Movement Extra** | Extra spaces added to each move. Applies to Boost or Standard Move. |
 | **Action Extra** | Extra actions: reaction, quick or full. The TAH, the stat hint and the stat bar show how many are left. |
 

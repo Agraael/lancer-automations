@@ -96,6 +96,35 @@ export async function packMacros()
     }
 }
 
+export async function ensureWorldPack(name, { type, label, ownership = null })
+{
+    const existing = game.packs.get(`world.${name}`);
+    if (existing)
+        return existing;
+
+    const Compendium = foundry.documents?.collections?.CompendiumCollection ?? globalThis.CompendiumCollection;
+    const pack = await Compendium.createCompendium({ type, name, label });
+    await pack.configure(ownership ? { locked: true, ownership } : { locked: true });
+    return pack;
+}
+
+export async function withUnlockedPack(pack, write)
+{
+    const wasLocked = pack.locked;
+    if (wasLocked)
+        await pack.configure({ locked: false });
+
+    try
+    {
+        return await write();
+    }
+    finally
+    {
+        if (wasLocked)
+            await pack.configure({ locked: true });
+    }
+}
+
 export const CompendiumToolsAPI = {
     packMacros,
     executePackMacro

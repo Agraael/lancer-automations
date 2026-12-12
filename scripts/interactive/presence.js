@@ -1,7 +1,7 @@
 /* global game, canvas, PIXI, Hooks, setInterval, clearInterval */
 
 import { isHexGrid, getHexCenter, drawHexAt, getOccupiedOffsets } from "../combat/grid-helpers.js";
-import { addGraphicsBelowTokens, destroyGraphics, gridLineWidth, makeText } from "./canvas-helpers.js";
+import { addGraphicsBelowTokens, destroyGraphics, gridLineWidth, makeText, paintAreaOutline } from "./canvas-helpers.js";
 import { getSettingEnabled } from "../setup/settings-register.js";
 
 // Live overlay of other clients' interactive tools, same colours but dimmer (remote ghost).
@@ -159,28 +159,13 @@ export function onRemotePresence(payload)
     g.endFill();
     // Placed/confirmed shapes: mirror the local placed colour (yellow by default), more transparent.
     const placedColor = payload.placedColor ?? 0xffd84a;
-    g.lineStyle(gridLineWidth(2), placedColor, 0.5);
-    g.beginFill(placedColor, 0.1);
+    if (payload.placedCells?.length)
+        paintAreaOutline(g, payload.placedCells, { color: placedColor, lineWidth: 2, lineAlpha: 0.5, fillAlpha: 0.1, innerAlpha: 0.1 });
 
-    for (const ckey of payload.placedCells ?? [])
-    {
-        const [col, row] = ckey.split(',').map(Number);
-        drawCell(g, col, row);
-    }
-
-    g.endFill();
     // Live cursor preview: mirror the local cursor colour (blue by default), more transparent.
     const cellColor = payload.cellColor ?? 0x0088ff;
-    g.lineStyle(gridLineWidth(2), cellColor, 0.4);
-    g.beginFill(cellColor, 0.06);
-
-    for (const ckey of payload.cells ?? [])
-    {
-        const [col, row] = ckey.split(',').map(Number);
-        drawCell(g, col, row);
-    }
-
-    g.endFill();
+    if (payload.cells?.length)
+        paintAreaOutline(g, payload.cells, { color: cellColor, lineWidth: 2, lineAlpha: 0.4, fillAlpha: 0.06, innerAlpha: 0.08 });
     // Highlighted tokens: same cyan as the local highlight, more transparent.
     g.lineStyle(gridLineWidth(3), 0x00ffff, 0.45);
     g.beginFill(0x00ffff, 0.07);

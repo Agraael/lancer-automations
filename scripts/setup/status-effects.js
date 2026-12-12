@@ -56,6 +56,20 @@ Hooks.on('lancer.statusesReady', () =>
         });
     }
 
+    if (getModuleSetting('enableInfectionDamageIntegration')
+        && !CONFIG.statusEffects.find(status => status.id === 'resistance_infection'))
+    {
+        CONFIG.statusEffects.push(/** @type {any} */ ({
+            id: "resistance_infection",
+            name: "Resist Infection",
+            img: "modules/lancer-automations/icons/resist_infection.svg",
+            description: localize('LA.status.resistance_infection.description'),
+            changes: [
+                { key: "system.resistances.infection", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" }
+            ]
+        }));
+    }
+
     if (getModuleSetting('additionalStatuses'))
     {
         if (!CONFIG.statusEffects.find(status => status.id === 'guardian'))
@@ -166,17 +180,15 @@ Hooks.on('lancer.statusesReady', () =>
 
     const additional = [{
         id: "resistance_all",
-        name: "Resist All",
+        name: "Resist All Damage",
         img: "modules/lancer-automations/icons/resist_all.svg",
         description: localize('LA.status.resistance_all.description'),
         changes: /** @type {any[]} */ ([
             { key: "system.resistances.burn", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
             { key: "system.resistances.energy", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
             { key: "system.resistances.explosive", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
-            { key: "system.resistances.heat", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
             { key: "system.resistances.kinetic", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
-            { key: "system.resistances.variable", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" },
-            { key: "system.resistances.infection", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" }
+            { key: "system.resistances.variable", mode: CONST.ACTIVE_EFFECT_MODES.OVERRIDE, value: "true" }
         ])
     }, {
         id: "immovable",

@@ -4,23 +4,28 @@ import { getLAFlag, getLAFlags } from "../tools/flag-utils.js";
 import { MODULE_ID, BOOST_DETAIL } from "../tools/constants.js";
 import { isForceFreeMovement, straightFlipFor } from "./keybindings.js";
 import { parseAction } from "./movement-actions.js";
-import { consumeAction, executeSimpleActivation } from "../tools/misc-tools.js";
+import { consumeAction, executeSimpleActivation, executeItemActivation, isItemUsable } from "../tools/misc-tools.js";
 import { recordAction, moverTurnChips, settleMoveChips } from "../tah/action-tape.js";
 import { movesOnItsOwn, ownMoveCapOf } from "../interactive/deployable-owner.js";
 import * as actionFX from "../fx/actionFX.js";
 import { handleTrigger } from "../activations/automation-engine.js";
-import { cancelRulerDrag, startChoiceCard, getTokenOwnerUserId, drawMovementTrace } from "../interactive/index.js";
+import { cancelRulerDrag, startChoiceCard, askCard, getTokenOwnerUserId, drawMovementTrace } from "../interactive/index.js";
 import { splitPathAtCosts, legUsable, measurePathCost, trimPathToPosition } from "./path-replay.js";
 import { straightLineBlock } from "./straight-line.js";
 import { findEffectOnToken } from "../bonuses/flagged-effects.js";
 import { getBoostOfferMode } from "../setup/settings-register.js";
 
-import { localize, localizeFormat } from '../tools/string-utils.js';
-import { getV3DataBonuses, flattenBonuses } from '../bonuses/genericBonuses.js';
+import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
+import { getActionCostOptions } from '../combat/action-costs.js';
+import { armCostOption } from '../tah/tape-changes.js';
+import { planCapCard, planSteps } from './boost-card-plan.js';
+import { getV3DataBonuses, flattenBonuses, addGlobalBonus, removeGlobalBonus, consumeBonusUse, refundBonusUse, bonusFrequencyFree, bonusUsageState, burnBonusFrequency } from '../bonuses/genericBonuses.js';
 import { resolvePilot } from '../utils/lancer-token.js';
 // Bridges multi-segment moves where preUpdateToken fires per-segment.
 export const _moveHistoryCache = new Map();
 const _pendingMoveChips = new Map();
+const _pendingPostMoves = new Map();
+const _POST_MOVE_TTL_MS = 60000;
 /** @type {Record<string, string>} */
 const MOVE_CHIP_NAMES = { move: 'Move', free: 'Free Movement', forced: 'Forced Movement', manual: 'Manual Move' };
 
@@ -233,24 +238,78 @@ export async function clearMoveTracking(tokenOrId)
 }
 
 // Tag a Boost so reverting the move it enabled drops the leg it granted.
-export function recordBoostCast(tokenOrId, speed, tapeId = null)
+export async function recordBoostCast(tokenOrId, speed, tapeId = null, free = false)
 {
     const doc = _getMoveHistoryDoc(tokenOrId);
     if (!doc)
         return;
 
     const data = getLAFlag(doc,'moveHistory') ?? { moves: [] };
-    const pending = Number(data.pendingExtra) || 0;
-    const cast = { atMoveIndex: (data.moves ?? []).length, speed, extra: pending };
+    const once = [];
+    const actor = doc.actor;
+    _standingExtras(actor, null, once);
+    const cast = { atMoveIndex: (data.moves ?? []).length, speed, extra: once.reduce((sum, bonus) => sum + _extraValue(bonus, doc), 0) };
 
     if (tapeId)
         cast.tapeId = tapeId;
+    if (free)
+        cast.free = true;
+    if (once.length)
+        cast.sources = once.map(bonus => ({ label: bonus.name ?? '', value: _extraValue(bonus, doc), ...(bonus.id ? { bonusId: bonus.id } : {}), ...(bonus.tapeId ? { tapeId: bonus.tapeId } : {}) }));
 
     const boostCasts = [...(data.boostCasts ?? []), cast];
-    _writeMoveHistory(doc, { ...data, boostCasts, pendingExtra: 0 }, getMovementCap);
+    _writeMoveHistory(doc, { ...data, boostCasts }, getMovementCap);
+    for (const bonus of once)
+        await consumeBonusUse(actor, bonus).catch(err => console.warn('lancer-automations | boost extra consume failed', err));
 }
 
-export function removeBoostCast(tokenOrId, tapeId)
+function _parkBoostExtra(doc, value, label, tapeId = null)
+{
+    if (!doc.actor || !value)
+        return Promise.resolve();
+    const bonus = { type: 'movement_extra', subtype: 'boost', val: value, name: label || localize('LA.tokenHud.col.extra'), uses: 1, ...(tapeId ? { id: `boost_extra_${tapeId}`, tapeId } : {}) };
+    return addGlobalBonus(doc.actor, bonus, { duration: 'end', durationTurns: 0 })
+        .catch(err => console.warn('lancer-automations | boost extra bonus failed', err));
+}
+
+export function boostExtraUsed(tokenOrId, tapeId)
+{
+    const casts = _getMoveHistoryData(tokenOrId).boostCasts ?? [];
+    const castIndex = casts.findIndex(cast => (cast.sources ?? []).some(source => source.tapeId === tapeId));
+    if (!tapeId || castIndex < 0)
+        return false;
+
+    const band = getMovementBands(tokenOrId).filter(entry => entry.granted)[1 + castIndex];
+    const value = casts[castIndex].sources.filter(source => source.tapeId === tapeId).reduce((sum, source) => sum + (Number(source.value) || 0), 0);
+    return !!band && getIntentionalMoveData(tokenOrId).cost > band.max - value + 1e-9;
+}
+
+export async function removeBoostExtraByTape(tokenOrId, tapeId)
+{
+    const doc = _getMoveHistoryDoc(tokenOrId);
+    if (!doc || !tapeId)
+        return;
+
+    const data = getLAFlag(doc,'moveHistory') ?? { moves: [] };
+    let changed = false;
+    const boostCasts = (data.boostCasts ?? []).map(cast =>
+    {
+        const hits = (cast.sources ?? []).filter(source => source.tapeId === tapeId);
+        if (!hits.length)
+            return cast;
+        changed = true;
+        return { ...cast, extra: (Number(cast.extra) || 0) - hits.reduce((sum, source) => sum + (Number(source.value) || 0), 0), sources: cast.sources.filter(source => source.tapeId !== tapeId) };
+    });
+
+    if (changed)
+        _writeMoveHistory(doc, { ...data, boostCasts }, getMovementCap);
+
+    const bonusId = `boost_extra_${tapeId}`;
+    if (doc.actor && (getLAFlag(doc.actor, 'global_bonuses') ?? []).some(bonus => bonus.id === bonusId))
+        await removeGlobalBonus(doc.actor, bonusId).catch(err => console.warn('lancer-automations | boost extra removal failed', err));
+}
+
+export async function removeBoostCast(tokenOrId, tapeId)
 {
     const doc = _getMoveHistoryDoc(tokenOrId);
     if (!doc || !tapeId)
@@ -261,11 +320,17 @@ export function removeBoostCast(tokenOrId, tapeId)
 
     if (!cast)
         return null;
-    _writeMoveHistory(doc, {
-        ...data,
-        boostCasts: data.boostCasts.filter(candidate => candidate !== cast),
-        pendingExtra: (Number(data.pendingExtra) || 0) + (Number(cast.extra) || 0),
-    }, getMovementCap);
+    _writeMoveHistory(doc, { ...data, boostCasts: data.boostCasts.filter(candidate => candidate !== cast) }, getMovementCap);
+
+    const named = cast.sources ?? [];
+
+    for (const source of named)
+    {
+        if (!(source.bonusId && await refundBonusUse(doc.actor, source.bonusId)))
+            await _parkBoostExtra(doc, Number(source.value) || 0, source.label, source.tapeId ?? null);
+    }
+
+    await _parkBoostExtra(doc, (Number(cast.extra) || 0) - named.reduce((sum, source) => sum + (Number(source.value) || 0), 0), '');
     return cast;
 }
 
@@ -285,6 +350,9 @@ export function boostBandUsed(tokenOrId, tapeId)
     return getIntentionalMoveData(tokenOrId).cost > total - band.size + 1e-9;
 }
 
+const _cardBoosts = new Set();
+const _boostAsks = new Map();
+
 /**
  * Engine-side leg grant on every Boost, so the cap never depends on the toggleable Boost activation.
  * @param {Token} token
@@ -292,19 +360,188 @@ export function boostBandUsed(tokenOrId, tapeId)
  * @param {boolean} isEnd
  * @param {string|null} [tapeId]
  */
-export function noteActivation(token, actionName, isEnd, tapeId = null)
+export async function noteActivation(token, actionName, isEnd, tapeId = null, item = null, cost = null)
 {
-    if (!isEnd && actionName === 'Boost')
-        recordBoostCast(token, tokenSpeed(token), tapeId);
+    if (isEnd)
+        return;
+    if (actionName === 'Boost')
+    {
+        await recordBoostCast(token, tokenSpeed(token), tapeId, cost === 'Free');
+        if (!_cardBoosts.has(token.id))
+        {
+            const ask = _askBoostExtras(token).catch(err => console.warn('lancer-automations | boost extra prompt failed', err));
+            _boostAsks.set(token.id, ask);
+            ask.finally(() => _boostAsks.get(token.id) === ask && _boostAsks.delete(token.id));
+        }
+    }
+    else if (item)
+        _applyItemBoostExtra(token, item, tapeId);
+}
+
+export function boostAsksSettled(token)
+{
+    return _boostAsks.get(token?.id) ?? Promise.resolve();
+}
+
+export function getFreeBoostOptions(actor)
+{
+    return _freeBoostOptions(actor);
+}
+
+function _freeBoostOptions(actor)
+{
+    if (!actor)
+        return [];
+
+    return getActionCostOptions(actor, 'Boost', 'Quick')
+        .filter(option => option.cost === 'Free' && option.mode === 'add' && option.available)
+        .sort((first, second) => Number(!!first.bonus?.actionKind) - Number(!!second.bonus?.actionKind));
+}
+
+function _optInBoostBonuses(actor)
+{
+    const api = game.modules.get(MODULE_ID)?.api;
+    if (!actor || !api)
+        return [];
+    return flattenBonuses([...(api.getGlobalBonuses?.(actor) ?? []), ...(api.getConstantBonuses?.(actor) ?? [])])
+        .filter(bonus => bonus.type === 'movement_extra' && (bonus.subtype ?? 'boost') === 'boost' && (bonus.defaultOff || bonus.optional));
+}
+
+function _extraValue(bonus, holder)
+{
+    return bonus.val === 'speed' ? tokenSpeed(holder) : Number(bonus.val) || 0;
+}
+
+function _boostItemOf(actor, bonus)
+{
+    const ref = bonus.boostItem ?? bonus.optional?.itemId;
+    if (!ref)
+        return null;
+    return actor.items.get(ref) ?? actor.items.find(item => item.system?.lid === ref) ?? undefined;
+}
+
+function _bonusUsable(bonus, actor)
+{
+    const state = { actor, data: {} };
+    return bonusFrequencyFree(bonus, state) && bonusUsageState(bonus, state).usesLeft !== 0;
+}
+
+function _recordBoostExtra(token, bonus, label, tapeId = null)
+{
+    const value = _extraValue(bonus, token);
+    const where = recordMovementExtra(token, value, { leg: 'boost', nextIfSpent: true, label, unique: true, tapeId });
+    if (!where)
+        return;
+    ChatMessage.create({
+        content: `<div class="lancer-chat-message"><b>${escapeHtml(token.name)} - ${escapeHtml(label)}</b><br>${localizeFormat(`LA.movement.boostExtra.${where}`, { value })}</div>`,
+        speaker: ChatMessage.getSpeaker({ token: token.document })
+    });
+}
+
+async function _useBoostExtra(token, extra)
+{
+    const actor = token.actor;
+    if (extra.itemId)
+    {
+        const item = actor?.items.get(extra.itemId);
+        return !!item && !!(await executeItemActivation(item))?.completed;
+    }
+
+    const bonus = _optInBoostBonuses(actor).find(entry => entry.id === extra.bonusId);
+    if (!bonus || !_bonusUsable(bonus, actor))
+        return false;
+    if (bonus.frequency)
+        await burnBonusFrequency(bonus, { actor });
+    if (typeof bonus.uses === 'number')
+        await consumeBonusUse(actor, bonus);
+    _recordBoostExtra(token, bonus, extra.label);
+    return true;
+}
+
+const PRICE_TAGS = new Set(['tg_recharge', 'tg_limited', 'tg_heat_self', 'tg_loading']);
+const WHITE_ITEM_ICONS = new Set(['npc_feature', 'mech_system', 'mech_weapon', 'talent', 'core_bonus', 'frame', 'npc_class', 'npc_template', 'bond', 'license', 'skill', 'deployable']);
+
+export function getOptionalBoostExtras(tokenOrId, cast = undefined)
+{
+    const token = typeof tokenOrId === 'string' ? canvas.tokens?.get(tokenOrId) : tokenOrId;
+    const actor = token?.actor;
+    const bonuses = _optInBoostBonuses(actor);
+    if (!bonuses.length)
+        return [];
+
+    const target = cast === undefined ? (getLAFlag(token.document,'moveHistory')?.boostCasts ?? []).at(-1) ?? null : cast;
+    const extras = [];
+
+    for (const bonus of bonuses)
+    {
+        const item = _boostItemOf(actor, bonus);
+        if (item === undefined || (item ? !isItemUsable(item) : !_bonusUsable(bonus, actor)))
+            continue;
+
+        const label = bonus.name || item?.name || localize('LA.tokenHud.col.extra');
+        const value = _extraValue(bonus, token);
+        if (value <= 0 || _boostHasSource(actor, target, label))
+            continue;
+
+        const priced = item ? (item.system?.tags ?? []).some(tag => PRICE_TAGS.has(tag?.lid)) : !!bonus.frequency || typeof bonus.uses === 'number';
+        const icon = `systems/lancer/assets/icons/white/${WHITE_ITEM_ICONS.has(item?.type) ? item.type : 'generic_item'}.svg`;
+        extras.push({ bonusId: bonus.id, item, itemId: item?.id ?? null, label, value, priced, icon });
+    }
+
+    return extras;
+}
+
+function _applyItemBoostExtra(token, item, tapeId)
+{
+    const actor = token.actor;
+    const bonus = _optInBoostBonuses(actor).find(entry => _boostItemOf(actor, entry)?.id === item.id);
+    if (bonus)
+        _recordBoostExtra(token, bonus, bonus.name || item.name, tapeId);
+}
+
+async function _askBoostExtras(token)
+{
+    for (const extra of getOptionalBoostExtras(token))
+    {
+        const ask = await askCard(/** @type {any} */ ({
+            title: String(extra.label).toUpperCase(),
+            description: localizeFormat('LA.movement.boostExtraAsk', { name: escapeHtml(extra.label), value: extra.value }),
+            item: extra.item,
+            originToken: token,
+            owner: token
+        }));
+        if (ask?.confirmed)
+            await _useBoostExtra(token, extra);
+    }
+}
+
+export function hasBoostExtra(tokenOrId, label)
+{
+    const doc = _getMoveHistoryDoc(tokenOrId);
+    const lastCast = (getLAFlag(doc,'moveHistory')?.boostCasts ?? []).at(-1);
+    return _boostHasSource(doc?.actor, lastCast, label) || _boostHasSource(doc?.actor, null, label);
+}
+
+function _boostHasSource(actor, cast, label)
+{
+    if (cast)
+        return (cast.sources ?? []).some(source => source.label === label);
+
+    const once = [];
+    _standingExtras(actor, null, once);
+    return once.some(bonus => bonus.name === label);
 }
 
 /**
  * Add movement to one leg. `leg` picks which:
- * 'standard' the normal move, 'boost' the latest granted boost (parked for the next one if none yet),
+ * 'standard' the normal move, 'boost' the latest granted boost (a one-use Boost bonus for the next one if none yet, or with `nextIfSpent` once its movement is used up),
  * 'current' whichever granted leg the spent distance sits in.
+ * `label` names the source, and the bonus. `unique` skips it when that Boost already has `label`.
+ * `tapeId` ties it to that tape entry, so undoing the entry removes it.
  * @param {Token|TokenDocument|string} tokenOrId
  * @param {number} value - Spaces to add, may be negative.
- * @param {{ leg?: 'standard'|'boost'|'current' }} [options]
+ * @param {{ leg?: 'standard'|'boost'|'current', nextIfSpent?: boolean, label?: string, unique?: boolean, tapeId?: string }} [options]
+ * @returns {'standard'|'boost'|'pending'|'duplicate'|undefined}
  */
 export function recordMovementExtra(tokenOrId, value, options = {})
 {
@@ -317,21 +554,32 @@ export function recordMovementExtra(tokenOrId, value, options = {})
     const leg = options.leg ?? 'current';
     const data = getLAFlag(doc,'moveHistory') ?? { moves: [] };
     const boostCasts = [...(data.boostCasts ?? [])];
+    const withSource = sources => (options.label ? [...(sources ?? []), { label: options.label, value: amount, ...(options.tapeId ? { tapeId: options.tapeId } : {}) }] : sources);
 
     let target = leg;
     if (leg === 'current')
         target = _grantedLegAt(tokenOrId, getIntentionalMoveData(tokenOrId).cost);
 
-    if (target === 'boost' && boostCasts.length)
+    const usage = options.nextIfSpent && boostCasts.length ? getMovementUsage(tokenOrId) : null;
+    const spent = !!usage && usage.used >= usage.cap;
+    const live = target === 'boost' && boostCasts.length && !spent;
+
+    if (options.unique && options.label && target === 'boost' && _boostHasSource(doc.actor, live ? boostCasts.at(-1) : null, options.label))
+        return 'duplicate';
+    if (live)
     {
         const last = boostCasts.length - 1;
-        boostCasts[last] = { ...boostCasts[last], extra: (Number(boostCasts[last].extra) || 0) + amount };
+        boostCasts[last] = { ...boostCasts[last], extra: (Number(boostCasts[last].extra) || 0) + amount, sources: withSource(boostCasts[last].sources) };
         _writeMoveHistory(doc, { ...data, boostCasts }, getMovementCap);
+        return 'boost';
     }
-    else if (target === 'boost')
-        _writeMoveHistory(doc, { ...data, pendingExtra: (Number(data.pendingExtra) || 0) + amount }, getMovementCap);
-    else
-        _writeMoveHistory(doc, { ...data, standardExtra: (Number(data.standardExtra) || 0) + amount }, getMovementCap);
+    if (target === 'boost')
+    {
+        _parkBoostExtra(doc, amount, options.label, options.tapeId ?? null);
+        return 'pending';
+    }
+    _writeMoveHistory(doc, { ...data, standardExtra: (Number(data.standardExtra) || 0) + amount }, getMovementCap);
+    return 'standard';
 }
 
 // Which granted leg kind a distance falls in. Past the last granted leg counts as that leg.
@@ -346,44 +594,59 @@ function _grantedLegAt(tokenOrId, distance)
 }
 
 // Both scopes in one pass: this runs per ruler waypoint, so the bonus lists are read once.
-function _standingExtras(actor)
+function _standingExtras(actor, boostParts = null, onceBonuses = null)
 {
-    const totals = { standard: 0, boost: 0 };
+    const totals = { standard: 0, boost: 0, once: 0 };
     if (!actor)
         return totals;
 
     const dataRows = getV3DataBonuses(actor, ['movement_extra']);
-    totals.boost = _nerveweaveBoost(actor, dataRows);
+    const nerveweave = _nerveweaveItem(actor, dataRows);
+    totals.boost = nerveweave ? 2 : 0;
+    if (nerveweave)
+        boostParts?.push({ label: nerveweave.name, value: 2 });
     const api = game.modules.get(MODULE_ID)?.api;
 
     const all = flattenBonuses([
         ...(api?.getGlobalBonuses?.(actor) ?? []),
         ...(api?.getConstantBonuses?.(actor) ?? []),
-        ...dataRows.map(row => row.bonus)
+        ...dataRows.map(row => (row.bonus.name || !boostParts ? row.bonus : { ...row.bonus, name: row.item?.name }))
     ]);
 
     for (const bonus of all)
     {
         const isLegacyBoost = bonus.type === 'speed_boost_extra';
-        if (!isLegacyBoost && bonus.type !== 'movement_extra')
+        if ((!isLegacyBoost && bonus.type !== 'movement_extra') || bonus.defaultOff || bonus.optional)
             continue;
 
         const scope = isLegacyBoost ? 'boost' : (bonus.subtype ?? 'boost');
-        if (scope === 'standard' || scope === 'boost')
-            totals[scope] += Number(bonus.val) || 0;
+        const value = _extraValue(bonus, actor);
+        const once = scope === 'boost' && bonus.uses != null;
+        if (once && Number(bonus.uses) <= 0)
+            continue;
+
+        if (once)
+        {
+            totals.once += value;
+            onceBonuses?.push(bonus);
+        }
+        else if (scope === 'standard' || scope === 'boost')
+            totals[scope] += value;
+        if (scope === 'boost')
+            boostParts?.push({ label: bonus.name ?? '', value, waiting: once });
     }
 
     return totals;
 }
 
-function _nerveweaveBoost(actor, dataRows = [])
+function _nerveweaveItem(actor, dataRows = [])
 {
     if (!actor?.is_mech?.())
-        return 0;
+        return null;
 
     const pilot = resolvePilot(actor);
     const nerveweave = pilot?.items?.find(item => item.system?.lid === 'cb_integrated_nerveweave');
-    return nerveweave && !dataRows.some(row => row.item?.id === nerveweave.id) ? 2 : 0;
+    return nerveweave && !dataRows.some(row => row.item?.id === nerveweave.id) ? nerveweave : null;
 }
 
 const LIMITLESS_LIDS = new Set([
@@ -443,14 +706,34 @@ export function getNextBoostSize(tokenOrId)
     if (NO_BOOST_SET.some(statusId => _hasLiveStatus(actor, statusId)))
         return 0;
 
-    const data = _getMoveHistoryData(tokenOrId);
-    return tokenSpeed(token) + _standingExtras(actor).boost + (Number(data.pendingExtra) || 0);
+    const standing = _standingExtras(actor);
+    return tokenSpeed(token) + standing.boost + standing.once;
+}
+
+export function getWaitingBoostExtra(tokenOrId)
+{
+    const token = typeof tokenOrId === 'string' ? canvas.tokens?.get(tokenOrId) : tokenOrId;
+    return _standingExtras(token?.actor).once;
+}
+
+export function getNextBoostParts(tokenOrId)
+{
+    const total = getNextBoostSize(tokenOrId);
+    if (!total)
+        return null;
+
+    const token = typeof tokenOrId === 'string' ? canvas.tokens?.get(tokenOrId) : tokenOrId;
+    const extras = [];
+    _standingExtras(token.actor, extras);
+    return { total, speed: tokenSpeed(token), extras: extras.filter(part => part.value) };
 }
 
 /**
  * Every movement leg for this turn, in order, as cumulative bands.
  * Granted legs are what the token has actually paid for; pending ones are previews.
- * @returns {Array<{ name: string, size: number, max: number, granted: boolean }>}
+ * A Boost paid with a free Boost option stays 'boost', and each free Boost still open adds its own 'boost' preview.
+ * A 'boost-extra' band is an opt-in extra that could add to the Boost before it, with its `label`, `bonusId`, paying `itemId`, `priced` and pin `icon`.
+ * @returns {Array<{ name: string, size: number, max: number, granted: boolean, label?: string, bonusId?: string, itemId?: string|null, priced?: boolean, icon?: string }>}
  */
 export function getMovementBands(tokenOrId)
 {
@@ -469,10 +752,15 @@ export function getMovementBands(tokenOrId)
     const bands = [];
     let acc = 0;
 
-    const push = (name, size, granted) =>
+    const push = (name, size, granted, extra = null) =>
     {
         acc += Math.max(0, size);
-        bands.push({ name, size: Math.max(0, size), max: acc, granted });
+        bands.push({ name, size: Math.max(0, size), max: acc, granted, ...extra });
+    };
+    const pushExtras = cast =>
+    {
+        for (const extra of getOptionalBoostExtras(token, cast))
+            push('boost-extra', extra.value, false, { label: extra.label, bonusId: extra.bonusId, itemId: extra.itemId, priced: extra.priced, icon: extra.icon });
     };
 
     const standing = _standingExtras(actor);
@@ -480,15 +768,37 @@ export function getMovementBands(tokenOrId)
 
     const boostBase = speed + standing.boost;
     const casts = data.boostCasts ?? [];
-    casts.forEach((cast, castIndex) =>
-        push(castIndex === 0 ? 'boost' : 'over-boost', boostBase + (Number(cast.extra) || 0), true));
+    let actionBoosts = 0;
 
-    if (!slowed && !casts.length)
-        push('boost', boostBase + (Number(data.pendingExtra) || 0), false);
-    if (!slowed && canOvercharge(actor) && casts.length <= 1)
-        push('over-boost', boostBase, false);
+    for (const cast of casts)
+    {
+        push(cast.free || !actionBoosts ? 'boost' : 'over-boost', boostBase + (Number(cast.extra) || 0), true);
+        if (!cast.free)
+            actionBoosts++;
+    }
+
+    const previews = slowed ? 0 : (actionBoosts ? 0 : 1) + _freeBoostOptions(actor).length;
+    for (let index = 0; index < previews; index++)
+        push('boost', boostBase + (index ? 0 : standing.once), false);
+
+    const lastSpent = !previews && casts.length && _intentionalTotals(data.moves).cost >= acc - 1e-9;
+    if (previews)
+        pushExtras(null);
+    else if (!slowed && casts.length && !lastSpent)
+        pushExtras(casts.at(-1));
+    if (!slowed && canOvercharge(actor) && actionBoosts <= 1)
+    {
+        push('over-boost', boostBase + (previews ? 0 : standing.once), false);
+        if (lastSpent)
+            pushExtras(null);
+    }
 
     return bands;
+}
+
+export function legMaxima(bands)
+{
+    return bands.filter((band, index) => bands[index + 1]?.name !== 'boost-extra').map(band => band.max);
 }
 
 export function undoMoveData(tokenOrId, _distance, movementId = null)
@@ -506,6 +816,10 @@ export function undoMoveData(tokenOrId, _distance, movementId = null)
 
     if (!removed.length)
         return;
+
+    const logIds = removed.map(index => moves[index]?.logId).filter(Boolean);
+    if (logIds.length)
+        Hooks.callAll('lancer-automations.battelog.moveUndo', { tokenId: doc.id, logIds });
 
     let boostCasts = data.boostCasts ?? [];
     for (const index of [...removed].reverse())
@@ -772,16 +1086,8 @@ export function _handleMovementCapExceeded(token, ctx)
 
     const intentCost = tierSplit ? null : measurePathCost(token, intentPath ?? [], startPos);
     const need = spent + (intentCost ?? moveToMovementCost);
-    const bands = getMovementBands(token);
-    const goldPreview = bands.find(band => !band.granted && band.name === 'boost');
-    const overBoostBand = bands.find(band => !band.granted && band.name === 'over-boost');
-    const boostSize = goldPreview?.size ?? 0;
-    const overBoostSize = overBoostBand?.size ?? 0;
-    const boostReach = cap + boostSize;
-    const canBoost = boostSize > 0 && need <= boostReach;
-
-    const canOvercharge = overBoostSize > 0
-        && need > boostReach && need <= boostReach + overBoostSize;
+    const previews = getMovementBands(token).filter(band => !band.granted && band.size > 0);
+    const cardPlan = planCapCard({ cap, spent, need, previews, freeLeft: _freeBoostOptions(token.actor).length });
 
     const overchargeActionName = isMech ? 'Overcharge' : 'Overcharge (NPC)';
 
@@ -799,11 +1105,25 @@ export function _handleMovementCapExceeded(token, ctx)
     const origWaypoints = intentPath ?? [];
     const finalPath = origWaypoints.length ? origWaypoints : [finalDest];
 
-    const fireBoost = () => executeSimpleActivation(token.actor, {
-        title: 'Boost',
-        action: { name: 'Boost', activation: 'Quick' },
-        detail: BOOST_DETAIL,
-    });
+    const fireBoost = async (free = false) =>
+    {
+        const option = free ? _freeBoostOptions(token.actor)[0] : null;
+        if (option)
+            armCostOption(token.actor, { ...option, names: ['Boost'] });
+        _cardBoosts.add(token.id);
+        try
+        {
+            return await executeSimpleActivation(token.actor, {
+                title: 'Boost',
+                action: { name: 'Boost', activation: 'Quick' },
+                detail: BOOST_DETAIL,
+            });
+        }
+        finally
+        {
+            _cardBoosts.delete(token.id);
+        }
+    };
 
     const fireOvercharge = async () =>
     {
@@ -829,9 +1149,9 @@ export function _handleMovementCapExceeded(token, ctx)
     };
 
     // Auto picks the first choice, but only after yielding: the legs must not fire inside preUpdateToken.
-    const offerChoice = async (cardOptions) =>
+    const offerChoice = async (cardOptions, askAnyway = false) =>
     {
-        if (!autoBoost)
+        if (!autoBoost || askAnyway)
             return startChoiceCard(cardOptions);
         await new Promise(resolve => setTimeout(resolve, _AUTO_ACCEPT_DELAY_MS));
         return { choiceIdx: 0 };
@@ -851,16 +1171,76 @@ export function _handleMovementCapExceeded(token, ctx)
         return snapped;
     };
 
-    if (canBoost && boostOffer && !options._skipBoostOffer)
+    const legsFor = (cuts) =>
     {
-        const remaining = cap - spent;
-        const sameHex = Math.round(endPos.x) === Math.round(startPos.x) && Math.round(endPos.y) === Math.round(startPos.y);
-        const snapMid = remaining > 0 && !sameHex ? computeMid(remaining) : null;
-        const capLegs = remaining > 0 ? splitPathAtCosts(token, origWaypoints, startPos, [remaining], capOriginalAction) : null;
-        const splitTail = !!(capLegs && capLegs[1]?.length);
-        const usePathSplit = splitTail && legUsable(capLegs[0], startPos);
-        const midLeg = usePathSplit ? capLegs[0] : (splitTail ? null : snapMid);
-        const finalLeg = splitTail ? capLegs[1] : (snapMid ? finalDest : finalPath);
+        if (cuts.length === 1)
+        {
+            const sameHex = Math.round(endPos.x) === Math.round(startPos.x) && Math.round(endPos.y) === Math.round(startPos.y);
+            const snapMid = cuts[0] > 0 && !sameHex ? computeMid(cuts[0]) : null;
+            const capLegs = cuts[0] > 0 ? splitPathAtCosts(token, origWaypoints, startPos, [cuts[0]], capOriginalAction) : null;
+            const splitTail = !!(capLegs && capLegs[1]?.length);
+            const usePathSplit = splitTail && legUsable(capLegs[0], startPos);
+            return [usePathSplit ? capLegs[0] : (splitTail ? null : snapMid), splitTail ? capLegs[1] : (snapMid ? finalDest : finalPath)];
+        }
+
+        const lead = cuts[0] > 0;
+        const raw = splitPathAtCosts(token, origWaypoints, startPos, lead ? cuts : cuts.slice(1), capOriginalAction);
+        const tail = raw?.slice(lead ? 1 : 0) ?? [];
+        const prevEnd = lead ? (raw?.[0]?.at(-1) ?? startPos) : startPos;
+
+        if (tail.length === cuts.length && tail.every(leg => leg?.length) && legUsable(tail[0], prevEnd))
+            return [lead && legUsable(raw[0], startPos) ? raw[0] : null, ...tail];
+        return [lead ? computeMid(cuts[0]) : null, ...cuts.slice(1).map(cost => computeMid(cost)), finalDest];
+    };
+
+    const fireItems = async (extras) =>
+    {
+        const stack = _activeMoveStacks.get(token.id);
+        if (stack?._timer)
+            clearTimeout(stack._timer);
+
+        try
+        {
+            for (const extra of extras)
+            {
+                if (!await _useBoostExtra(token, extra))
+                    return false;
+            }
+            return true;
+        }
+        finally
+        {
+            if (stack && _activeMoveStacks.get(token.id) === stack)
+                stack._timer = setTimeout(() => _wipeMoveStack(token.id), _MOVE_STACK_TIMEOUT_MS);
+        }
+    };
+
+    const capOpts = { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true };
+
+    const runPlan = async (plan) =>
+    {
+        const { frames, start } = planSteps(plan, legsFor, {
+            move: (leg, final) => _rulerMove(token, leg, final ? lastLegOpts : capOpts),
+            boost: free => fireBoost(free),
+            overcharge: fireOvercharge,
+            overchargeName: overchargeActionName,
+            items: fireItems,
+            abort: () => _clearCapRuler(token),
+        });
+
+        if (!start)
+        {
+            _clearCapRuler(token);
+            return;
+        }
+
+        _pushMoveStack(token.id, frames);
+        await start();
+    };
+
+    if (cardPlan && boostOffer && !options._skipBoostOffer)
+    {
+        const overchargeCard = cardPlan.kind === 'overcharge';
 
         (async () =>
         {
@@ -870,17 +1250,17 @@ export function _handleMovementCapExceeded(token, ctx)
             try
             {
                 result = await offerChoice({
-                    title: localize('LA.dialogTitle.boostAndMove'),
-                    icon: 'modules/lancer-automations/icons/speedometer.svg',
-                    description: localizeFormat('LA.movement.exceedsCapBoost', { need, cap, boost: boostSize }),
+                    title: localize(overchargeCard ? 'LA.dialogTitle.overchargeBoostMove' : 'LA.dialogTitle.boostAndMove'),
+                    icon: overchargeCard ? 'systems/lancer/assets/icons/macro-icons/overcharge.svg' : 'modules/lancer-automations/icons/speedometer.svg',
+                    description: localizeFormat(cardPlan.desc.key, cardPlan.desc.data),
                     originToken: token,
                     userIdControl: getTokenOwnerUserId(token),
                     traceData: { tokenId: token.id, endPos: finalDest, newEndPos: null, path: origWaypoints },
                     choices: [
-                        { text: 'Boost & Move', icon: 'modules/lancer-automations/icons/speedometer.svg' },
+                        ...cardPlan.choices.map(choice => ({ text: choice.text, icon: choice.icon })),
                         { text: 'Ignore', icon: 'fas fa-forward' },
                     ]
-                });
+                }, cardPlan.askAnyway);
             }
             finally
             {
@@ -891,172 +1271,19 @@ export function _handleMovementCapExceeded(token, ctx)
 
             const choiceIdx = /** @type {any} */ (result)?.choiceIdx;
 
-            if (choiceIdx === 1)
+            if (choiceIdx === cardPlan.choices.length)
             {
                 // Ignore: do the move anyway, bypassing the cap (and any further offer).
-                await _rulerMove(token, finalPath, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
+                await _rulerMove(token, finalPath, capOpts);
                 return;
             }
 
-            if (choiceIdx !== 0)
-            {
-                _clearCapRuler(token);
-                return;
-            }
-
-            const fireFinalLeg = () => _rulerMove(token, finalLeg, lastLegOpts);
-
-            if (midLeg)
-            {
-                // Cap not yet exhausted: leg1 -> Boost -> leg2.
-                _pushMoveStack(token.id, [
-                    { kind: 'awaitMove', onSatisfy: fireBoost },
-                    { kind: 'awaitActivation', matchActionName: 'Boost', onSatisfy: fireFinalLeg },
-                    { kind: 'awaitMove' }
-                ]);
-                await _rulerMove(token, midLeg, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
-            }
+            const picked = cardPlan.choices[choiceIdx];
+            if (picked)
+                await runPlan(picked.plan);
             else
-            {
-                // Cap already exhausted: skip leg1, fire Boost immediately.
-                _pushMoveStack(token.id, [
-                    { kind: 'awaitActivation', matchActionName: 'Boost', onSatisfy: fireFinalLeg },
-                    { kind: 'awaitMove' }
-                ]);
-                await fireBoost();
-            }
-        })();
-    }
-    else if (canOvercharge && boostOffer && !options._skipBoostOffer)
-    {
-        const remaining = cap - spent;
-
-        const askOverchargeChoice = async () =>
-        {
-            const moveTrace = drawMovementTrace(token, finalDest, null, { path: origWaypoints });
-            let result;
-
-            try
-            {
-                result = await offerChoice({
-                    title: localize('LA.dialogTitle.overchargeBoostMove'),
-                    icon: 'systems/lancer/assets/icons/macro-icons/overcharge.svg',
-                    description: localizeFormat('LA.movement.exceedsCapOvercharge', { need, reach: boostReach, boost: overBoostSize }),
-                    originToken: token,
-                    userIdControl: getTokenOwnerUserId(token),
-                    traceData: { tokenId: token.id, endPos: finalDest, newEndPos: null, path: origWaypoints },
-                    choices: [
-                        { text: 'Overcharge & Boost & Move', icon: 'systems/lancer/assets/icons/macro-icons/overcharge.svg' },
-                        { text: 'Ignore', icon: 'fas fa-forward' },
-                    ]
-                });
-            }
-            finally
-            {
-                if (moveTrace?.parent)
-                    moveTrace.parent.removeChild(moveTrace);
-                moveTrace?.destroy();
-            }
-
-            const choiceIdx = /** @type {any} */ (result)?.choiceIdx;
-
-            if (choiceIdx === 1)
-            {
-                await _rulerMove(token, finalPath, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
-                return false;
-            }
-
-            if (choiceIdx !== 0)
-            {
                 _clearCapRuler(token);
-                return false;
-            }
-
-            return true;
-        };
-
-        if (boostSize > 0)
-        {
-            // 3-leg: leg1 -> Boost -> leg2 -> Overcharge -> Boost -> leg3; skip leg1 if cap exhausted.
-            const mid1 = remaining > 0 ? computeMid(remaining) : null;
-            const mid2 = computeMid(remaining + boostSize);
-            const ocLegs = splitPathAtCosts(token, origWaypoints, startPos, remaining > 0 ? [remaining, remaining + boostSize] : [remaining + boostSize], capOriginalAction);
-            const ocSecondRaw = ocLegs ? (remaining > 0 ? ocLegs[1] : ocLegs[0]) : null;
-            const ocThirdRaw = ocLegs ? (remaining > 0 ? ocLegs[2] : ocLegs[1]) : null;
-            const ocPrevEnd = remaining > 0 ? (ocLegs?.[0]?.at(-1) ?? startPos) : startPos;
-            const useOcLegs = !!(ocSecondRaw?.length && ocThirdRaw?.length && legUsable(ocSecondRaw, ocPrevEnd));
-            const ocFirstLeg = useOcLegs ? (remaining > 0 && legUsable(ocLegs[0], startPos) ? ocLegs[0] : null) : mid1;
-            const ocSecondLeg = useOcLegs ? ocSecondRaw : mid2;
-            const ocFinalLeg = useOcLegs ? ocThirdRaw : finalDest;
-
-            (async () =>
-            {
-                if (!await askOverchargeChoice())
-                    return;
-
-                const mid2Move = () => _rulerMove(token, ocSecondLeg, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
-                const finalMove = () => _rulerMove(token, ocFinalLeg, lastLegOpts);
-
-                const tailFrames = [
-                    { kind: 'awaitActivation', matchActionName: 'Boost', onSatisfy: mid2Move },
-                    { kind: 'awaitMove', onSatisfy: fireOvercharge },
-                    { kind: 'awaitActivation', matchActionName: overchargeActionName, onSatisfy: fireBoost },
-                    { kind: 'awaitActivation', matchActionName: 'Boost', onSatisfy: finalMove },
-                    { kind: 'awaitMove' }
-                ];
-
-                if (ocFirstLeg)
-                {
-                    _pushMoveStack(token.id, [
-                        { kind: 'awaitMove', onSatisfy: fireBoost },
-                        ...tailFrames
-                    ]);
-                    await _rulerMove(token, ocFirstLeg, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
-                }
-                else
-                {
-                    _pushMoveStack(token.id, tailFrames);
-                    await fireBoost();
-                }
-            })();
-        }
-        else
-        {
-            (async () =>
-            {
-                if (!await askOverchargeChoice())
-                    return;
-
-                // gold spent: legToCap -> Overcharge -> Boost -> rest
-                const twoLegSplit = remaining > 0 ? splitPathAtCosts(token, origWaypoints, startPos, [remaining], capOriginalAction) : null;
-                const twoLegTail = !!(twoLegSplit && twoLegSplit[1]?.length);
-                const sameHex = Math.round(endPos.x) === Math.round(startPos.x) && Math.round(endPos.y) === Math.round(startPos.y);
-                const twoLegMid = remaining > 0 && !sameHex ? computeMid(remaining) : null;
-                const twoLegFirst = (twoLegTail && legUsable(twoLegSplit[0], startPos)) ? twoLegSplit[0] : (twoLegTail ? null : twoLegMid);
-                const twoLegRest = twoLegTail ? twoLegSplit[1] : (twoLegMid ? finalDest : finalPath);
-                const restMove = () => _rulerMove(token, twoLegRest, lastLegOpts);
-
-                const twoLegFrames = [
-                    { kind: 'awaitActivation', matchActionName: overchargeActionName, onSatisfy: fireBoost },
-                    { kind: 'awaitActivation', matchActionName: 'Boost', onSatisfy: restMove },
-                    { kind: 'awaitMove' }
-                ];
-
-                if (twoLegFirst)
-                {
-                    _pushMoveStack(token.id, [
-                        { kind: 'awaitMove', onSatisfy: fireOvercharge },
-                        ...twoLegFrames
-                    ]);
-                    await _rulerMove(token, twoLegFirst, { _skipBoostOffer: true, ignoreMovementCap: true, isDrag: true, useRuler: true });
-                }
-                else
-                {
-                    _pushMoveStack(token.id, twoLegFrames);
-                    await fireOvercharge();
-                }
-            })();
-        }
+        })();
     }
     else
     {
@@ -1067,7 +1294,7 @@ export function _handleMovementCapExceeded(token, ctx)
         catch
         { /* idle */ }
 
-        triggerData.cancelTriggeredMove(localizeFormat(canBoost || canOvercharge ? 'LA.movement.exceedsCapNoOffer' : 'LA.movement.exceedsCapNoCover', { need, cap, key: freeKey }));
+        triggerData.cancelTriggeredMove(localizeFormat(cardPlan ? 'LA.movement.exceedsCapNoOffer' : 'LA.movement.exceedsCapNoCover', { need, cap, key: freeKey }));
     }
 }
 
@@ -1276,6 +1503,79 @@ export function isPositionChange(change)
     return change?.x !== undefined || change?.y !== undefined || change?.elevation !== undefined;
 }
 
+export function takePostMove(options)
+{
+    const postMove = _pendingPostMoves.get(options?._laPostMove) ?? null;
+    _pendingPostMoves.delete(options?._laPostMove);
+    return postMove;
+}
+
+function _battleLogMove(tokenId, options, move, endPos, kind, moveLeg)
+{
+    try
+    {
+        Hooks.callAll('lancer-automations.battelog.move', { tokenId, event: _battleLogMoveEvent(tokenId, options, move, endPos, kind, moveLeg) });
+    }
+    catch (err)
+    {
+        console.error('lancer-automations | battle-log move capture failed:', err);
+    }
+}
+
+function _battleLogMoveEvent(tokenId, options, move, endPos, kind, moveLeg)
+{
+    const sceneDist = canvas.scene?.grid?.distance ?? 1;
+    const passed = options._movement?.[tokenId]?.passed?.waypoints ?? [];
+    const points = [move.startPos, ...(passed.length ? passed : [endPos])];
+    const elevations = points.map(point => Number(point?.elevation ?? 0));
+    const actions = [...new Set(passed.map(waypoint => parseAction(waypoint?.action).base).filter(Boolean))];
+    let climb = 0;
+    let drop = 0;
+
+    for (let index = 1; index < elevations.length; index++)
+    {
+        const step = elevations[index] - elevations[index - 1];
+        if (step > 0)
+            climb += step;
+        else
+            drop -= step;
+    }
+
+    const flat = canvas.grid.measurePath(points.map(point => ({ x: point.x, y: point.y })), {});
+
+    const event = {
+        logId: move.logId,
+        movementId: move.movementId,
+        kind,
+        actions,
+        teleport: move.isTeleport,
+        distance: move.distanceMoved,
+        cost: move.movementCost,
+        horizontal: Math.round((Number(flat?.distance) || 0) / sceneDist),
+        fromElevation: elevations[0],
+        toElevation: elevations.at(-1),
+        climb,
+        drop,
+        path: points.map(point => [Math.round(point.x), Math.round(point.y), Number(point?.elevation ?? 0)]),
+    };
+
+    if (moveLeg)
+    {
+        event.legStart = moveLeg.start;
+        event.legEnd = moveLeg.end;
+        event.boosted = moveLeg.boosted;
+    }
+
+    if (options.lancerDisengage)
+        event.disengaged = true;
+    if (options.lancerInvoluntarySourceId)
+        event.sourceId = options.lancerInvoluntarySourceId;
+    if (options.lancerInvoluntaryActionName)
+        event.cause = options.lancerInvoluntaryActionName;
+
+    return event;
+}
+
 export async function handleTokenMove(document, change, options, userId)
 {
     const threshold = canvas.grid.size / 2;
@@ -1316,6 +1616,7 @@ export async function handleTokenMove(document, change, options, userId)
     const moveInfo = {
         isInvoluntary: !isDrag,
         isTeleport,
+        isDisengaged: !!options.lancerDisengage,
         pathHexes: options.lancerPathHexes || [],
         isModified: options.isModified || false,
         extraData: Object.keys(options).reduce((acc, key) =>
@@ -1376,6 +1677,7 @@ export async function handleTokenMove(document, change, options, userId)
         ...existingData,
         moves: [...existingMoves, {
             movementId: options._movement?.[tokenId]?.id ?? null,
+            logId: foundry.utils.randomID(),
             chipId,
             distanceMoved,
             movementCost,
@@ -1412,8 +1714,15 @@ export async function handleTokenMove(document, change, options, userId)
             Hooks.callAll('lancer-automations.battelog.involuntaryMove', { token, distance: distanceMoved });
     }
 
+    const loggedMove = newData.moves.at(-1);
+    const logKind = isForceMovement ? 'forced' : (isDrag ? (isFreeMovement ? 'free' : 'move') : 'manual');
+
     if (!(isDrag || isForceMovement) || options.IgnoreOnMove)
+    {
+        if (inCombat)
+            _battleLogMove(tokenId, options, loggedMove, endPos, logKind, null);
         return;
+    }
 
     moveInfo.isFreeMovement = isFreeMovement;
     moveInfo.movementCost = movementCost;
@@ -1423,20 +1732,35 @@ export async function handleTokenMove(document, change, options, userId)
     {
         const spentBefore = prevIntentional;
         const spentAfter = prevIntentional + (movementCost ?? distanceMoved);
-        const legBands = getMovementBands(token).filter(band => band.size > 0);
+        const bands = getMovementBands(token);
+        const legBands = bands.filter(band => band.size > 0);
         const startBand = legBands.find(band => spentBefore < band.max - 1e-9) ?? null;
         const endBand = legBands.find(band => spentAfter <= band.max + 1e-9) ?? null;
+        const castIndex = endBand?.granted && endBand.name !== 'standard' ? bands.filter(band => band.granted).indexOf(endBand) - 1 : -1;
+        const boostCast = castIndex >= 0 ? (_getMoveHistoryData(token).boostCasts ?? [])[castIndex] ?? null : null;
         moveLeg = {
             start: startBand?.name ?? null,
             end: endBand?.name ?? null,
-            boosted: endBand?.name === 'boost' || endBand?.name === 'over-boost',
+            boosted: endBand?.name === 'boost' || endBand?.name === 'over-boost' || endBand?.name === 'boost-extra',
             granted: endBand?.granted === true,
             spentBefore,
-            spentAfter
+            spentAfter,
+            boostId: boostCast ? boostCast.tapeId ?? `boost-${castIndex}` : null,
+            endsBoost: !!boostCast && spentAfter >= endBand.max - 1e-9
         };
     }
 
-    await handleTrigger(isDrag ? 'onMove' : 'onInvoluntaryMove', { triggeringToken: token, distanceMoved, elevationMoved: newElevation, startPos, endPos, isDrag, moveInfo, moveLeg, ...(isDrag ? {} : _involuntaryMoveData(options)) });
+    if (inCombat)
+        _battleLogMove(tokenId, options, loggedMove, endPos, logKind, moveLeg);
+
+    const moveData = { triggeringToken: token, distanceMoved, elevationMoved: newElevation, startPos, endPos, isDrag, moveInfo, moveLeg, ...(isDrag ? {} : _involuntaryMoveData(options)) };
+    const postMoveKey = foundry.utils.randomID();
+
+    options._laPostMove = postMoveKey;
+    _pendingPostMoves.set(postMoveKey, { trigger: isDrag ? 'onPostMove' : 'onPostInvoluntaryMove', data: { ...moveData } });
+    setTimeout(() => _pendingPostMoves.delete(postMoveKey), _POST_MOVE_TTL_MS);
+
+    await handleTrigger(isDrag ? 'onMove' : 'onInvoluntaryMove', moveData);
 
     const pendingWaypointCount = options._movement?.[token.id]?.pending?.waypoints?.length ?? 0;
     if (isDrag && pendingWaypointCount === 0)

@@ -1,0 +1,32 @@
+
+        <div class="lancer-dialog-base">
+            <div class="lancer-dialog-header">
+                <div class="lancer-dialog-title">NARRATIVE HUD ROSTER</div>
+                <div class="lancer-dialog-subtitle">{{{subtitle}}}</div>
+            </div>
+            <div class="lancer-info-box">
+                <i class="fas fa-info-circle"></i>
+                <span>Pick who the narrative HUD can drive. Swap between them from the link icon in the HUD name band.</span>
+            </div>
+            <div class="la-narrative-body">
+                <label class="la-narrative-roster-head">
+                    <span>Linked</span>
+                    <span class="la-narrative-roster-count">{{{count}}}</span>
+                </label>
+                <div class="la-narrative-roster">
+                    {{{roster}}}
+                </div>
+                <div class="la-narrative-tabs">
+                    <button type="button" class="la-narrative-tab la-narrative-tab--on" data-tab="pilot">{{{pilotsLabel}}} <span data-count>{{{pilotCount}}}</span></button>
+                    <button type="button" class="la-narrative-tab" data-tab="npc">{{{npcsLabel}}} <span data-count>{{{npcCount}}}</span></button>
+                </div>
+                <input type="text" class="la-narrative-search" placeholder="{{{searchPlaceholder}}}">
+                <div class="la-narrative-pilot-list" data-list="pilot" style="display:flex;">
+                    {{{pilotList}}}
+                </div>
+                <div class="la-narrative-pilot-list" data-list="npc" style="display:none;">
+                    {{{npcList}}}
+                </div>
+                <input type="hidden" name="pilot-uuid" value="{{{rosterValue}}}">
+            </div>
+        </div>

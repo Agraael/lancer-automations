@@ -16,6 +16,12 @@
     },
     "activationManager": {
       "confirmDeleteFolder": "Are you sure you want to delete folder \"<strong>{name}</strong>\"?",
+      "confirmDeleteFolderTree": "Are you sure you want to delete folder \"<strong>{name}</strong>\" and its subfolders ({count})?",
+      "keepOrDeleteHintTree": "Choose whether to keep the automations inside them (unfiled) or delete them entirely.",
+      "folderPathHint": "Use / for a subfolder: Bosses/Hive Mind",
+      "folderOff": "OFF",
+      "folderOffCount": "{count} OFF",
+      "folderOffWith": "OFF WITH {name}",
       "confirmDeleteScript": "Delete script \"<strong>{name}</strong>\"?",
       "content": {
         "changesMadeToActivationsOrStartup": "<p>Changes made to automations or startup scripts require a reload to apply. Reload now?</p>",
@@ -133,7 +139,15 @@
         "reachReactor": "Reach the reactor",
         "tokensCanvas": "Tokens & canvas"
       },
+      "moreMatches": "{count} more, keep typing to narrow it down.",
+      "noMatch": "No function matches \"{query}\".",
+      "openDoc": "Open the doc",
       "searchPlaceholder": "Search all functions..."
+    },
+    "areaSideView": {
+      "hide": "{key}: hide",
+      "release": "release {key}",
+      "title": "Side view"
     },
     "award": {
       "ANCHOR": {
@@ -299,6 +313,27 @@
         "label": "VERSATILE"
       }
     },
+    "battleArchive": {
+      "chatAlias": "Battle Log",
+      "debriefPage": "Debrief",
+      "defaultName": "Encounter",
+      "deleteConfirm": "Delete {name} from the Battle Archive? This can't be undone.",
+      "deleteTitle": "Delete battle",
+      "importInvalid": "This file isn't a Battle Log export.",
+      "imported": "Imported {name} into the Battle Archive.",
+      "menu": {
+        "delete": "Delete",
+        "export": "Export",
+        "rename": "Rename",
+        "replay": "Replay debrief"
+      },
+      "missing": "This battle is no longer in the Battle Archive.",
+      "needGm": "A GM must be online to open the Battle Archive.",
+      "packLabel": "Battle Archive",
+      "renameTitle": "Rename battle",
+      "saveFailed": "The battle could not be saved to the Battle Archive. See the console.",
+      "windowTitle": "Battle Archive"
+    },
     "battleLog": {
       "gmCard": {
         "awardMvp": "Award MVP",
@@ -327,6 +362,1049 @@
       "saveToFile": "Save to File",
       "watermark": "Lancer Automations · Battle Log"
     },
+    "blocks": {
+      "ui": {
+        "title": "Blocks",
+        "toggleHint": "Open or close the blocks drawer",
+        "help": "Tour",
+        "close": "Close",
+        "search": "Search blocks",
+        "onlyFits": "Only what fits my triggers",
+        "fitsLine": "Fits your triggers:",
+        "noneTicked": "none ticked",
+        "needs": "Goes with",
+        "dismiss": "Dismiss",
+        "insert": "Insert",
+        "setUp": "Set up",
+        "nothing": "Nothing matches.",
+        "anyTrigger": "any trigger",
+        "setup": "setup, no trigger",
+        "custom": "Custom",
+        "customName": "Name",
+        "customIcon": "Icon path",
+        "customText": "Description",
+        "customNames": "Custom status names, comma separated",
+        "customDefault": "My Status",
+        "galleryTitle": "New automation",
+        "galleryHint": "Pick a starting point.",
+        "blank": "Blank",
+        "blankText": "An empty editor."
+      },
+      "field": {
+        "evaluate": "Evaluate",
+        "activationCode": "Activation code",
+        "onInit": "onInit",
+        "onMessage": "onMessage"
+      },
+      "intent": {
+        "who": "Who and where",
+        "state": "State checks",
+        "event": "About the event",
+        "limit": "Limits",
+        "status": "Statuses",
+        "bonus": "Bonuses",
+        "vitals": "Damage, HP, heat",
+        "move": "Movement",
+        "block": "Block or change",
+        "ask": "Ask the player",
+        "art": "Token art",
+        "chat": "Chat and sound",
+        "deploy": "Deployables and zones",
+        "flow": "Flow and timing",
+        "setup": "Item setup"
+      },
+      "block": {
+        "who": {
+          "title": "Who triggered it",
+          "note": "Someone targeting me needs a trigger with targets: attacks, tech, damage, rolls, checks.",
+          "param": {
+            "who": "Triggered by"
+          },
+          "option": {
+            "who": {
+              "me": "me",
+              "other": "someone else",
+              "ally": "an ally",
+              "hostile": "a hostile token",
+              "targeting": "someone targeting me"
+            }
+          }
+        },
+        "distance": {
+          "title": "How close",
+          "param": {
+            "mode": "They are",
+            "range": "Spaces"
+          },
+          "option": {
+            "mode": {
+              "range": "within N spaces",
+              "sensors": "within my sensors",
+              "adjacent": "adjacent"
+            }
+          }
+        },
+        "los": {
+          "title": "Line of sight",
+          "param": {
+            "see": "I"
+          },
+          "option": {
+            "see": {
+              "yes": "can see them",
+              "no": "cannot see them"
+            }
+          }
+        },
+        "statusCheck": {
+          "title": "Status on a token",
+          "param": {
+            "token": "Token",
+            "mode": "Has",
+            "statuses": "Statuses"
+          },
+          "option": {
+            "token": {
+              "me": "me",
+              "them": "the triggering token"
+            },
+            "mode": {
+              "any": "any of",
+              "all": "all of",
+              "none": "none of"
+            }
+          }
+        },
+        "vitals": {
+          "title": "HP, heat, structure or stress",
+          "param": {
+            "token": "Token",
+            "stat": "Stat",
+            "compare": "Is",
+            "amount": "Value",
+            "unit": "In"
+          },
+          "option": {
+            "token": {
+              "me": "me",
+              "them": "the triggering token"
+            },
+            "stat": {
+              "hp": "HP",
+              "heat": "heat",
+              "structure": "structure",
+              "stress": "stress"
+            },
+            "compare": {
+              "atLeast": "at least",
+              "atMost": "at most",
+              "below": "below",
+              "above": "above"
+            },
+            "unit": {
+              "percent": "% of max",
+              "points": "points"
+            }
+          }
+        },
+        "turn": {
+          "title": "Turn and actions",
+          "param": {
+            "check": "Only if"
+          },
+          "option": {
+            "check": {
+              "myTurn": "it is my turn",
+              "notMyTurn": "it is not my turn",
+              "reaction": "my reaction is available",
+              "danger": "I am in the Danger Zone"
+            }
+          }
+        },
+        "itemState": {
+          "title": "This item",
+          "param": {
+            "state": "Only if it is"
+          },
+          "option": {
+            "state": {
+              "usable": "usable",
+              "on": "activated",
+              "off": "not activated"
+            }
+          }
+        },
+        "gateCheck": {
+          "title": "Limit not used yet",
+          "param": {
+            "key": "Limit name"
+          }
+        },
+        "eventStatus": {
+          "title": "The status is",
+          "param": {
+            "mode": "Status",
+            "statuses": "Statuses"
+          },
+          "option": {
+            "mode": {
+              "oneOf": "is one of",
+              "notOneOf": "is not one of"
+            }
+          }
+        },
+        "attack": {
+          "title": "The attack",
+          "param": {
+            "kind": "Only",
+            "lid": "Weapon LID"
+          },
+          "option": {
+            "kind": {
+              "ranged": "ranged attacks",
+              "melee": "melee attacks",
+              "weapon": "with a weapon LID",
+              "crit": "with a crit (on hit)"
+            }
+          }
+        },
+        "damage": {
+          "title": "The damage",
+          "param": {
+            "mode": "Only if",
+            "amount": "Total",
+            "type": "Type"
+          },
+          "option": {
+            "mode": {
+              "total": "the total is at least",
+              "type": "it includes the type"
+            },
+            "type": {
+              "Kinetic": "Kinetic",
+              "Energy": "Energy",
+              "Explosive": "Explosive",
+              "Burn": "Burn",
+              "Heat": "Heat"
+            }
+          }
+        },
+        "action": {
+          "title": "The action",
+          "param": {
+            "name": "Action",
+            "other": "Action name"
+          },
+          "option": {
+            "name": {
+              "Boost": "Boost",
+              "Overcharge": "Overcharge",
+              "Brace": "Brace",
+              "Stabilize": "Stabilize",
+              "Skirmish": "Skirmish",
+              "Barrage": "Barrage",
+              "Grapple": "Grapple",
+              "Ram": "Ram",
+              "Hide": "Hide",
+              "Search": "Search",
+              "Invade": "Invade",
+              "Fight": "Fight",
+              "other": "other"
+            }
+          }
+        },
+        "change": {
+          "title": "The HP or heat change",
+          "param": {
+            "mode": "Only if",
+            "amount": "N"
+          },
+          "option": {
+            "mode": {
+              "zero": "HP would drop to 0 (onPreHpChange)",
+              "lost": "lost N HP or more (onHpLoss)",
+              "overcap": "heat goes over the cap (onHeatGain)",
+              "gained": "gained N heat or more (onHeatGain)"
+            }
+          }
+        },
+        "move": {
+          "title": "The move",
+          "param": {
+            "mode": "Only if",
+            "spaces": "Spaces"
+          },
+          "option": {
+            "mode": {
+              "voluntary": "voluntary and not rerouted",
+              "spaces": "N spaces or more (onMove)",
+              "noTeleport": "not a teleport"
+            }
+          }
+        },
+        "roll": {
+          "title": "The roll",
+          "param": {
+            "rollType": "Roll",
+            "outcome": "Result",
+            "first": "Rerolls"
+          },
+          "option": {
+            "rollType": {
+              "any": "any roll",
+              "attackRoll": "attack",
+              "techAttackRoll": "tech attack",
+              "damageRoll": "damage",
+              "skillRoll": "skill check",
+              "structureRoll": "structure",
+              "stressRoll": "stress"
+            },
+            "outcome": {
+              "any": "any result",
+              "failed": "failed",
+              "passed": "succeeded"
+            },
+            "first": {
+              "first": "first roll only",
+              "all": "rerolls too"
+            }
+          }
+        },
+        "search": {
+          "title": "The Search",
+          "param": {
+            "outcome": "Only if",
+            "side": "I am"
+          },
+          "option": {
+            "outcome": {
+              "found": "the unit was found",
+              "missed": "the unit stayed hidden",
+              "any": "either way"
+            },
+            "side": {
+              "any": "either side",
+              "searcher": "the searcher",
+              "searched": "the one searched"
+            }
+          }
+        },
+        "tableRoll": {
+          "title": "The structure or stress result",
+          "param": {
+            "compare": "Result is",
+            "value": "Value"
+          },
+          "option": {
+            "compare": {
+              "atLeast": "at least",
+              "atMost": "at most",
+              "below": "below",
+              "above": "above"
+            }
+          }
+        },
+        "round": {
+          "title": "The round",
+          "param": {
+            "compare": "Round is",
+            "round": "Round"
+          },
+          "option": {
+            "compare": {
+              "exactly": "exactly",
+              "atLeast": "at least",
+              "atMost": "at most",
+              "below": "below",
+              "above": "above"
+            }
+          }
+        },
+        "applyStatus": {
+          "title": "Apply a status",
+          "note": "The picked tokens come from the Pick tokens block.",
+          "param": {
+            "mode": "Do",
+            "target": "To",
+            "status": "Status",
+            "duration": "Lasts"
+          },
+          "option": {
+            "mode": {
+              "apply": "apply it",
+              "toggle": "toggle it (remove it when it is on)"
+            },
+            "target": {
+              "me": "me",
+              "them": "the triggering token",
+              "hit": "the hit targets",
+              "picked": "the picked tokens"
+            },
+            "duration": {
+              "end": "until end of its next turn",
+              "start": "until start of its next turn",
+              "round": "until end of round",
+              "encounter": "until end of encounter",
+              "indefinite": "until removed",
+              "permanent": "permanent"
+            }
+          }
+        },
+        "removeStatus": {
+          "title": "Remove statuses",
+          "note": "Names match loosely: \"slow\" also removes \"Slowed\".",
+          "param": {
+            "target": "From",
+            "statuses": "Statuses"
+          },
+          "option": {
+            "target": {
+              "me": "me",
+              "them": "the triggering token",
+              "hit": "the hit targets",
+              "picked": "the picked tokens"
+            }
+          }
+        },
+        "saveStatus": {
+          "title": "Save or take a status",
+          "param": {
+            "target": "Who saves",
+            "stat": "Save with",
+            "status": "On a fail",
+            "duration": "Lasts"
+          },
+          "option": {
+            "target": {
+              "them": "the triggering token",
+              "hit": "the hit targets",
+              "picked": "the picked tokens"
+            },
+            "stat": {
+              "HULL": "HULL",
+              "AGI": "AGI",
+              "SYS": "SYS",
+              "ENG": "ENG"
+            },
+            "duration": {
+              "end": "until end of its next turn",
+              "start": "until start of its next turn",
+              "round": "until end of round",
+              "encounter": "until end of encounter",
+              "indefinite": "until removed",
+              "permanent": "permanent"
+            }
+          }
+        },
+        "rollBonus": {
+          "title": "Bonus on this roll",
+          "param": {
+            "type": "Give",
+            "val": "Amount"
+          },
+          "option": {
+            "type": {
+              "accuracy": "Accuracy",
+              "difficulty": "Difficulty"
+            }
+          }
+        },
+        "attackDamage": {
+          "title": "Extra damage on this attack",
+          "param": {
+            "dice": "Damage",
+            "type": "Type"
+          },
+          "option": {
+            "type": {
+              "Kinetic": "Kinetic",
+              "Energy": "Energy",
+              "Explosive": "Explosive",
+              "Burn": "Burn",
+              "Heat": "Heat"
+            }
+          }
+        },
+        "laterBonus": {
+          "title": "Bonus for later",
+          "param": {
+            "who": "For",
+            "type": "Give",
+            "val": "Amount",
+            "rolls": "On",
+            "until": "Until",
+            "ignore": "Skips",
+            "causes": "After",
+            "often": "How often",
+            "hiddenRolls": "On",
+            "whom": "Targets",
+            "status": "Status",
+            "untilHidden": "Until"
+          },
+          "option": {
+            "who": {
+              "me": "me",
+              "them": "the triggering token"
+            },
+            "type": {
+              "accuracy": "Accuracy",
+              "difficulty": "Difficulty",
+              "hideRules": "skips Hide rules",
+              "keepsHidden": "keeps HIDDEN",
+              "ignoresHidden": "can target HIDDEN units"
+            },
+            "rolls": {
+              "attack": "attacks",
+              "check": "checks"
+            },
+            "until": {
+              "next": "the next roll",
+              "end": "end of turn",
+              "round": "end of round"
+            },
+            "ignore": {
+              "sight": "in sight of hostiles",
+              "engaged": "while engaged"
+            },
+            "causes": {
+              "attack": "attacking",
+              "tech": "a tech attack",
+              "activation": "any activation",
+              "seen": "being seen"
+            },
+            "often": {
+              "always": "always",
+              "round": "once per round"
+            },
+            "hiddenRolls": {
+              "attack": "attacks",
+              "tech": "tech attacks",
+              "both": "both"
+            },
+            "whom": {
+              "any": "any target",
+              "status": "only targets with a status"
+            },
+            "untilHidden": {
+              "end": "end of turn",
+              "round": "end of round"
+            }
+          }
+        },
+        "statusBonus": {
+          "title": "Bonus while a status is on",
+          "param": {
+            "type": "Give",
+            "val": "Amount",
+            "targeter": "Applies to"
+          },
+          "option": {
+            "type": {
+              "accuracy": "Accuracy",
+              "difficulty": "Difficulty"
+            },
+            "targeter": {
+              "mine": "my rolls",
+              "theirs": "attacks against me",
+              "both": "both ways"
+            }
+          }
+        },
+        "dealDamage": {
+          "title": "Deal damage",
+          "param": {
+            "target": "To",
+            "scale": "Amount",
+            "amount": "Damage",
+            "tiers": "Tier 1, 2, 3",
+            "type": "Type",
+            "ap": "Armor piercing"
+          },
+          "option": {
+            "target": {
+              "me": "me",
+              "them": "the triggering token",
+              "hit": "the hit targets",
+              "picked": "the picked tokens"
+            },
+            "scale": {
+              "fixed": "a fixed value",
+              "tier": "by tier"
+            },
+            "type": {
+              "Kinetic": "Kinetic",
+              "Energy": "Energy",
+              "Explosive": "Explosive",
+              "Burn": "Burn",
+              "Heat": "Heat"
+            },
+            "ap": {
+              "no": "no",
+              "yes": "yes"
+            }
+          }
+        },
+        "changeStat": {
+          "title": "Change HP, heat, burn or overshield",
+          "note": "For another player’s token the GM writes it a moment later.",
+          "param": {
+            "token": "Token",
+            "stat": "Stat",
+            "op": "Do",
+            "amount": "Amount"
+          },
+          "option": {
+            "token": {
+              "me": "me",
+              "them": "the triggering token"
+            },
+            "stat": {
+              "hp": "HP",
+              "heat": "heat",
+              "burn": "burn",
+              "overshield": "overshield"
+            },
+            "op": {
+              "add": "add",
+              "remove": "remove",
+              "set": "set to"
+            }
+          }
+        },
+        "spendReaction": {
+          "title": "Spend my reaction"
+        },
+        "moveToken": {
+          "title": "Move a token",
+          "param": {
+            "kind": "Move",
+            "target": "Who",
+            "spaces": "Spaces"
+          },
+          "option": {
+            "kind": {
+              "knockback": "knock back",
+              "boost": "let me Boost",
+              "free": "free move (ruler)",
+              "teleport": "teleport me"
+            },
+            "target": {
+              "them": "the triggering token",
+              "hit": "the hit targets",
+              "picked": "the picked tokens"
+            }
+          }
+        },
+        "block": {
+          "title": "Block it",
+          "note": "One block for every trigger that can be stopped. Keep it before any await.",
+          "param": {
+            "reason": "Reason shown"
+          }
+        },
+        "setResult": {
+          "title": "Set the result",
+          "note": "New HP, new heat, the structure or stress result, or the roll total.",
+          "param": {
+            "value": "New value"
+          }
+        },
+        "reroll": {
+          "title": "Reroll",
+          "param": {
+            "keep": "Keep"
+          },
+          "option": {
+            "keep": {
+              "retry": "the new roll",
+              "highest": "the highest",
+              "lowest": "the lowest",
+              "choose": "the player’s choice"
+            }
+          }
+        },
+        "limitSpend": {
+          "title": "Use the limit",
+          "note": "Per roll or attack counts once for the whole roll or attack, even when several tokens react to it.",
+          "param": {
+            "period": "Once",
+            "key": "Limit name"
+          },
+          "option": {
+            "period": {
+              "nextTurn": "until my next turn",
+              "turn": "per turn",
+              "roll": "per roll or attack",
+              "token": "per token, ever"
+            }
+          }
+        },
+        "ask": {
+          "title": "Ask first",
+          "param": {
+            "who": "Ask",
+            "question": "Question"
+          },
+          "option": {
+            "who": {
+              "owner": "my owner (yes or no)",
+              "reactor": "my owner, then run my own flow"
+            }
+          }
+        },
+        "choice": {
+          "title": "Choice card",
+          "note": "Branches on the answer: the card resolves before choice callbacks finish.",
+          "param": {
+            "options": "Choices, comma separated"
+          }
+        },
+        "pick": {
+          "title": "Pick tokens",
+          "param": {
+            "range": "Range",
+            "count": "How many",
+            "side": "Among"
+          },
+          "option": {
+            "side": {
+              "any": "anyone",
+              "ally": "allies",
+              "hostile": "hostile tokens"
+            }
+          }
+        },
+        "art": {
+          "title": "Token art",
+          "note": "Any player: also insert the onMessage block that applies it.",
+          "param": {
+            "mode": "Do",
+            "first": "Image",
+            "second": "Other image",
+            "route": "Who can trigger it"
+          },
+          "option": {
+            "mode": {
+              "toggle": "toggle between two images",
+              "set": "set an image",
+              "status": "swap while a status is on"
+            },
+            "route": {
+              "owner": "the GM or the owner",
+              "gm": "any player (the GM applies it)"
+            }
+          }
+        },
+        "artMessage": {
+          "title": "Apply token art (GM side)"
+        },
+        "message": {
+          "title": "Message",
+          "param": {
+            "kind": "Send",
+            "text": "Text"
+          },
+          "option": {
+            "kind": {
+              "chat": "a chat message",
+              "gm": "a whisper to the GM",
+              "toast": "a notification"
+            }
+          }
+        },
+        "dice": {
+          "title": "Roll dice to chat",
+          "param": {
+            "formula": "Formula"
+          }
+        },
+        "sound": {
+          "title": "Play a sound",
+          "param": {
+            "src": "Sound path",
+            "volume": "Volume"
+          }
+        },
+        "deployed": {
+          "title": "Each deployed token"
+        },
+        "myDeployed": {
+          "title": "My deployed tokens",
+          "param": {
+            "which": "Find",
+            "lid": "LID"
+          },
+          "option": {
+            "which": {
+              "all": "all of them",
+              "lid": "only one LID"
+            }
+          }
+        },
+        "deployNow": {
+          "title": "Deploy now",
+          "param": {
+            "lid": "LID",
+            "range": "Range",
+            "count": "How many"
+          }
+        },
+        "itemDeploys": {
+          "title": "Item deploys these",
+          "note": "One per NPC tier reads the LIDs as T1, T2, T3.",
+          "param": {
+            "lids": "LIDs, comma separated",
+            "tiers": "For",
+            "hide": "Item action"
+          },
+          "option": {
+            "tiers": {
+              "all": "every tier",
+              "tiers": "one per NPC tier, in order"
+            },
+            "hide": {
+              "keep": "keep it",
+              "hide": "hide it, only the deployables show"
+            }
+          }
+        },
+        "deployRange": {
+          "title": "Deploy range and count",
+          "param": {
+            "range": "Range",
+            "count": "How many"
+          }
+        },
+        "deployableSpec": {
+          "title": "Make a deployable",
+          "note": "HP takes a number or a formula with grit or ll, like 5 + grit. Add actions and tags in the code after Insert. The first deploy creates its actor in the Deployable Folder.",
+          "param": {
+            "name": "Name",
+            "type": "Kind",
+            "size": "Size",
+            "tiers": "Tiers",
+            "hp": "HP",
+            "hp2": "HP at T2",
+            "hp3": "HP at T3",
+            "evasion": "Evasion",
+            "edef": "E-Defense",
+            "armor": "Armor",
+            "activation": "Deploy as",
+            "detail": "What it does",
+            "range": "Deploy range",
+            "count": "How many",
+            "hide": "Item action"
+          },
+          "option": {
+            "type": {
+              "Deployable": "Deployable",
+              "Drone": "Drone",
+              "Mine": "Mine"
+            },
+            "size": {
+              "half": "½",
+              "one": "1",
+              "two": "2",
+              "three": "3"
+            },
+            "tiers": {
+              "all": "one for every tier",
+              "tiers": "one per NPC tier"
+            },
+            "activation": {
+              "Quick": "Quick Action",
+              "Full": "Full Action",
+              "Free": "Free Action",
+              "Protocol": "Protocol"
+            },
+            "hide": {
+              "keep": "keep it",
+              "hide": "hide it, only the deployable shows"
+            }
+          }
+        },
+        "removeSelf": {
+          "title": "Remove this token"
+        },
+        "zone": {
+          "title": "Place a zone",
+          "param": {
+            "type": "Shape",
+            "size": "Size",
+            "range": "Range",
+            "status": "Status inside"
+          },
+          "option": {
+            "type": {
+              "Blast": "Blast",
+              "Burst": "Burst"
+            }
+          }
+        },
+        "after": {
+          "title": "Run after",
+          "param": {
+            "when": "After",
+            "ms": "Milliseconds"
+          },
+          "option": {
+            "when": {
+              "flow": "the current flow ends",
+              "fx": "the weapon FX plays",
+              "wait": "a short wait"
+            }
+          }
+        },
+        "customTrigger": {
+          "title": "Fire a custom trigger",
+          "param": {
+            "name": "Trigger"
+          }
+        },
+        "clock": {
+          "title": "Tick a world clock",
+          "param": {
+            "clock": "Clock name",
+            "amount": "Segments"
+          }
+        },
+        "itemStatus": {
+          "title": "Item gives a status",
+          "param": {
+            "status": "Status"
+          }
+        },
+        "itemBonus": {
+          "title": "Item gives a bonus",
+          "param": {
+            "kind": "Gives",
+            "statuses": "Statuses",
+            "type": "Damage type",
+            "val": "Amount",
+            "rolls": "On",
+            "ignore": "Skips",
+            "causes": "After",
+            "often": "How often",
+            "hiddenRolls": "On",
+            "whom": "Targets",
+            "status": "Status"
+          },
+          "option": {
+            "kind": {
+              "statusImmunity": "immunity to statuses",
+              "damageImmunity": "immunity to a damage type",
+              "resistance": "resistance to a damage type",
+              "accuracy": "accuracy on my rolls",
+              "difficulty": "difficulty on attacks against me",
+              "softCover": "soft cover against attackers",
+              "hideRules": "skips Hide rules",
+              "keepsHidden": "keeps HIDDEN",
+              "ignoresHidden": "can target HIDDEN units"
+            },
+            "ignore": {
+              "sight": "in sight of hostiles",
+              "engaged": "while engaged"
+            },
+            "causes": {
+              "attack": "attacking",
+              "tech": "a tech attack",
+              "activation": "any activation",
+              "seen": "being seen"
+            },
+            "often": {
+              "always": "always",
+              "round": "once per round"
+            },
+            "hiddenRolls": {
+              "attack": "attacks",
+              "tech": "tech attacks",
+              "both": "both"
+            },
+            "whom": {
+              "any": "any target",
+              "status": "only targets with a status"
+            },
+            "type": {
+              "Kinetic": "Kinetic",
+              "Energy": "Energy",
+              "Explosive": "Explosive",
+              "Burn": "Burn",
+              "Heat": "Heat"
+            },
+            "rolls": {
+              "attack": "attacks",
+              "tech_attack": "tech attacks",
+              "check": "checks and saves"
+            }
+          }
+        },
+        "hudRange": {
+          "title": "Range preview on TAH hover",
+          "note": "For items with no range of their own. Hovering the item in TAH shows this range on the map.",
+          "param": {
+            "mode": "Range",
+            "range": "Spaces"
+          },
+          "option": {
+            "mode": {
+              "spaces": "N spaces",
+              "sensors": "my sensors"
+            }
+          }
+        },
+        "lockAction": {
+          "title": "Lock an action",
+          "note": "A standard action (Boost, Grapple, Ram...) or a weapon name. The lock goes away with the item.",
+          "param": {
+            "action": "Action",
+            "reason": "Reason"
+          }
+        },
+        "extraAction": {
+          "title": "Add an extra action",
+          "param": {
+            "name": "Action",
+            "activation": "Costs"
+          },
+          "option": {
+            "activation": {
+              "Free": "Free",
+              "Quick": "Quick",
+              "Full": "Full",
+              "Protocol": "Protocol",
+              "Reaction": "Reaction"
+            }
+          }
+        }
+      },
+      "frame": {
+        "tpl-own-action": {
+          "title": "When I use this item",
+          "summary": "Runs code each time this item is used, in place of its usual card.",
+          "scope": "Item"
+        },
+        "tpl-passive": {
+          "title": "Passive setup",
+          "summary": "No trigger. onInit runs when the token appears: statuses, bonuses, deployables, locked or extra actions.",
+          "scope": "Item"
+        },
+        "tpl-self": {
+          "title": "My own events",
+          "summary": "Runs by itself when something happens to this token. Tick the triggers.",
+          "scope": "Item or general"
+        },
+        "tpl-reaction": {
+          "title": "Reaction to others",
+          "summary": "A Lancer Reaction on other tokens’ events, 1/Round, only while the reaction is available. Tick the triggers.",
+          "scope": "Item or general"
+        },
+        "tpl-reminder": {
+          "title": "Reminder",
+          "summary": "Not automatic: posts a reminder the player clicks to use. Tick the triggers.",
+          "scope": "Item or general"
+        }
+      }
+    },
     "bonus": {
       "grantedBy": "Granted by bonus: {name}",
       "knockback": "Knockback",
@@ -340,6 +1418,7 @@
       "variableSetText": "{name} deals Variable damage, and its type is set once. Pick it now. The damage roll keeps it, and you can change it there."
     },
     "card": {
+      "checkAsk": "ROLL",
       "choice": "CHOICE",
       "deploy": "DEPLOY",
       "forceCheck": "FORCE CHECK",
@@ -534,12 +1613,6 @@
       "tht-los-vs-la-ruler": {
         "label": "<b>Terrain Height Tools</b> draws its own line of sight measurement on token drags, which doubles up with the Lancer Automations ruler. Auto-fix turns the THT measurement off."
       },
-      "waypointlabel-vs-grapejuice": {
-        "label": "<b>Ruler Waypoint Labels</b> is on while <i>Grape Juice Isometrics</i> places those labels itself, so they get projected twice. Auto-fix turns it off."
-      },
-      "waypointlabel-vs-isoperspective": {
-        "label": "<b>Ruler Waypoint Labels</b> is off while <i>Isometric Perspective</i> is on. Ruler labels will sit on the orthogonal cell. Auto-fix turns it on."
-      },
       "wipondeath-vs-qol": {
         "label": "<b>Remove Statuses on Death</b> conflicts with csm-lancer-qol <i>\"Remove Statuses on Death\"</i>"
       },
@@ -590,7 +1663,47 @@
       "wizard": "Wizard"
     },
     "contest": {
-      "tieToChallenger": "Tie at {total}, the challenger wins"
+      "tieToChallenger": "Tie at {total}, the challenger wins",
+      "rollTitle": "{stat} Contest vs {name}",
+      "bannerWins": "{name} wins",
+      "bannerTie": "{name} wins the tie",
+      "bannerScore": "{winner} vs {loser}",
+      "bannerTieNote": "the challenger wins ties",
+      "winsTies": "{name} wins ties"
+    },
+    "checkAsk": {
+      "inLine": "In line",
+      "hudOpen": "HUD open",
+      "pass": "PASS",
+      "fail": "FAIL",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "hudClosed": "HUD closed",
+      "stopWaiting": "Stop waiting",
+      "rolledCount": "{done} / {total} rolled",
+      "rollingBy": "{name} is rolling",
+      "disconnected": "Disconnected",
+      "notFound": "Not found",
+      "stunned": "STUNNED",
+      "offline": "{name} is offline"
+    },
+    "checkResult": {
+      "passed": "{count} passed",
+      "failed": "{count} failed",
+      "noRoll": "{count} no roll",
+      "rerolled": "rerolled (was {total})",
+      "stunned": "Stunned",
+      "autoFail": "AUTO FAIL",
+      "contestWins": "{name} wins {winner} vs {loser}",
+      "contestWinsTie": "{name} wins"
+    },
+    "forceCheckCard": {
+      "save": "{stat} save",
+      "check": "{stat} check",
+      "vs": "vs {name}",
+      "self": "Self",
+      "saveToken": "Save token",
+      "you": "You"
     },
     "deployableArt": {
       "applied": "Default art applied to {count} deployable actor(s).",
@@ -667,7 +1780,6 @@
       "effectManager": "Effect Manager",
       "ejectPlacePilot": "Eject: Place Pilot",
       "emergencyRecovery": "Emergency Recovery",
-      "exportConfiguration": "Export Configuration",
       "exportPack": "Export Pack",
       "extraConfig": "Extra Config",
       "extractCode": "Extract Code",
@@ -724,7 +1836,7 @@
       "renameFolder": "Rename Folder",
       "reservesFor": "Reserves: {name}",
       "resetModuleDefaults": "Reset Module Defaults",
-      "resetReactionChecker": "Reset Lancer Reaction Checker",
+      "resetSetup": "Reset Setup",
       "rest": "Rest",
       "reviewImport": "Review Import",
       "savePreset": "Save Preset",
@@ -835,7 +1947,7 @@
         "applyItemLids": "Only apply this bonus when using these specific items (by LID). Leave empty to apply to all weapons.",
         "applyToConditionImmunity": "Gates the immunity per incoming attack. target is the attacker, reactorToken is you.",
         "applyToConditionRoll": "Runs once per target. target is who you are rolling against, reactorToken is you.",
-        "applyToTargetter": "If checked, this bonus is applied by the target to the attacker.",
+        "applyToTargetter": "Which rolls it changes: your own, attacks made against you, or both.",
         "applyTokens": "Apply this bonus to specific token IDs. Use the selector to pick tokens from the map.",
         "conditionImmunity": "Gates the immunity. actor is the attacker, reactorToken is you. Also hides it from the roll HUD list.",
         "conditionRoll": "Gates the bonus for the whole roll. actor is you.",
@@ -870,12 +1982,14 @@
         "onMove": "On Move",
         "onPostActivation": "On Post Activation",
         "onPostEndActivation": "On Post End Activation",
+        "onPostMove": "On Post Move",
         "onPreDamage": "On Pre Damage",
         "onPreMove": "On Pre Move",
         "onPreStatusApplied": "On Pre Status Applied",
         "onPreStatusRemoved": "On Pre Status Removed",
         "onRoundEnd": "On Round End",
         "onRoundStart": "On Round Start",
+        "onSearch": "On Search",
         "onStatusApplied": "On Status Applied",
         "onStatusRemoved": "On Status Removed",
         "onTechAttack": "On Tech Attack",
@@ -963,6 +2077,46 @@
       "hull": "Hull",
       "sys": "Sys"
     },
+    "hide": {
+      "adjacentTo": "Adjacent to {names}",
+      "anyOf": "Any of",
+      "anyway": "Hide anyway",
+      "blocked": "LA can't confirm you can Hide here.",
+      "cardWarning": "Hidden: can't be targeted directly",
+      "cause": {
+        "activation": "used · {detail}",
+        "attack": "attacked · {detail}",
+        "seen": "seen by {detail}",
+        "tech": "tech attack · {detail}"
+      },
+      "chip": "Hidden",
+      "description": "LA can't confirm you can Hide here.",
+      "descriptionOk": "Nothing LA checks stops you from hiding here.",
+      "engaged": "Engaged",
+      "foot": "Inside soft cover on the map, or a talent or system lets you? Hide anyway.",
+      "hide": "Hide",
+      "inZone": "Inside a soft cover zone",
+      "invisible": "Invisible",
+      "mapLabel": "HIDDEN",
+      "more": "{count} more",
+      "must": "Must",
+      "no": "No",
+      "notEngaged": "Not engaged",
+      "outOfSight": "Out of sight",
+      "reveal": "Reveal",
+      "scanWarning": "{names}: HIDDEN, can't be targeted directly.",
+      "seen": "Seen",
+      "seenByMany": "{names} see you",
+      "seenByOne": "{names} sees you",
+      "seenByUnknown": "A hostile sees you",
+      "softCover": "In soft cover on the map",
+      "targetReason": "HIDDEN: can't be targeted directly by attacks or hostile actions. Areas still hit it.",
+      "title": "HIDE",
+      "unchecked": "Can't be checked here",
+      "unseen": "No hostile sees you",
+      "yes": "Yes",
+      "yourCall": "Your call"
+    },
     "infection": {
       "cardBody": "{name} takes <b>{amount} Heat</b> from Infection and marks <b>{amount} Infection</b>.",
       "cardTitle": "INFECTION",
@@ -1005,6 +2159,14 @@
         "hint": "Closes the measure toolbar when no drag, menu, tour or window needs Escape.",
         "name": "Advanced Measure: Close"
       },
+      "advancedMeasureGhostHold": {
+        "hint": "While the measure toolbar is open, hold to place ghosts with the left button: drag a token to leave its ghost, click a ghost to remove it. Middle-drag does the same without the key.",
+        "name": "Advanced Measure: Ghost (hold)"
+      },
+      "advancedMeasureNextShape": {
+        "hint": "While the measure toolbar is open, step to the next shape: Blast, Burst, Cone, Line, then back to free.",
+        "name": "Advanced Measure: Next Shape"
+      },
       "advancedMeasureNextSource": {
         "hint": "While the measure toolbar is open, step to the next range source.",
         "name": "Advanced Measure: Next Range Source"
@@ -1018,8 +2180,8 @@
         "name": "Debug Movement (toggle)"
       },
       "freeMovement": {
-        "hint": "Press during a drag to make that move free: it does not consume the movement cap and ignores terrain penalty. Every drag starts with it off. Outside a drag, while on, an action clicked in the TAH spends no action and a weapon clicked in the TAH rolls a plain attack.",
-        "name": "Free Move / Action (toggle)"
+        "hint": "Press during a drag to make that move free: it does not consume the movement cap and ignores terrain penalty. Every drag starts with it off. Outside a drag, hold it: an action clicked in the TAH spends no action and a weapon clicked in the TAH rolls a plain attack.",
+        "name": "Free Move (toggle) / Action (hold)"
       },
       "movementWheel": {
         "hint": "Open a radial picker for the movement action. During a drag, Tab cycles it instead.",
@@ -1092,6 +2254,7 @@
       "cascadingTitle": "Cascading",
       "content": {
         "forEveryWorldActorSetActor": "<p>For every world actor, set <b>actor.img</b> and <b>actor.name</b> to the prototype token image and name.</p><p>Continue?</p>",
+        "lcpFixesReminder": "<p>This world hasn't applied the latest LCP data fixes yet. They fix known data issues on compendium and actor-owned items.</p><p>Apply them now? You can also run them later with <b>Apply Fixes (LCP Data)</b> in the module settings.</p>",
         "setWallHeightTokenheightOnEvery": "<p>Rewrite every automatic token height, on prototypes and placed tokens. Heights set by hand stay.</p><p>Continue?</p>",
         "thisWillFixKnownDataIssues": "<p>This will fix known data issues on all compendium and actor-owned items.</p><p>Continue?</p>"
       },
@@ -1123,7 +2286,6 @@
     },
     "main": {
       "immunityPrompt": "<b>{name}</b> affected by <b>{status}</b>.<hr>Immunity from: <i>{sources}</i>. Activate?",
-      "lasossisSItemActivations": "LaSossis's item automations",
       "noAllowEffect": "No (Allow Effect)",
       "personalTweaks": "Personal tweaks",
       "yesResistEffect": "Yes (Resist Effect)"
@@ -1143,7 +2305,7 @@
         "dropShape": "drop a shape, click inside one to remove it",
         "esc": "stop placing, then close",
         "eye": "Eye",
-        "eyeText": "sight lines to every mark, else to your targets",
+        "eyeText": "sight lines to every white mark and your targets",
         "group": {
           "bar": "Bar",
           "mark": "Mark",
@@ -1174,12 +2336,14 @@
         "reset": "reset height, turn and tilt",
         "ruler": "ruler",
         "shapeButton": "Shape button",
+        "sideView": "tap: side view on or off, hold: only while held",
         "size": "size",
-        "tilt": "tilt a line",
+        "tilt": "tilt a line, aim a cone down or up",
         "title": "Help and shortcuts",
         "tour": "Start the tour",
         "turn": "aim a cone or line from where you press"
       },
+      "ghost": "Ghost: drag any token to plan its position",
       "increase": "Increase",
       "labels": "Tactical distance labels",
       "mark": "Mark",
@@ -1233,6 +2397,15 @@
     "moduleTitle": "Lancer Automations",
     "movement": {
       "exceedsCapBoost": "Movement exceeds cap ({need}/{cap}). Boost adds +{boost}.",
+      "exceedsCapBoostExtra": "Movement exceeds cap ({need}/{cap}). Boost adds +{boost}, {names} adds +{extra}.",
+      "exceedsCapExtra": "Movement exceeds cap ({need}/{cap}). {names} adds +{extra} to this Boost.",
+      "boostExtraAsk": "Use <b>{name}</b> on this Boost? +{value} spaces.",
+      "boostPayWith": "Pay this Boost with your Boost action or a free Boost?",
+      "boostExtra": {
+        "boost": "+{value} spaces added to this Boost.",
+        "pending": "+{value} spaces wait for the next Boost.",
+        "duplicate": "Already on this Boost, nothing added."
+      },
       "exceedsCapNoCover": "This move costs {need} and you have {cap}. Boost and Overcharge cannot cover the rest. Press <b>{key}</b> while dragging to move for free.",
       "exceedsCapNoOffer": "This move costs {need} and you have {cap}. Take Boost first, or press <b>{key}</b> while dragging to move for free.",
       "exceedsCapOvercharge": "Movement exceeds cap+boost ({need}/{reach}). Overcharge grants an extra Boost (+{boost}).",
@@ -1295,7 +2468,7 @@
       "copiedLid": "Copied LID: {lid}",
       "copiedToClipboard": "Copied to clipboard.",
       "copiedUuid": "Copied UUID: {uuid}",
-      "couldNotAddExtraBar": "Could not add extra bar.",
+      "couldNotAddExtraBar": "Could not add extra resource.",
       "couldNotCreateFolder": "Could not create \"{folder}\" folder. {error}",
       "couldNotFindStatrollflowForInfectionCheck": "Could not find StatRollFlow for infection check.",
       "couldNotLoadImage": "Couldn't load image: {src}",
@@ -1426,6 +2599,9 @@
       "noLancerTokensOnThisScene": "No Lancer tokens on this scene.",
       "noMechForThisTokenPickA": "No mech for this token. Pick a mech token, or a pilot with an active mech.",
       "mountUnloaded": "{name} is unloaded.",
+      "costOptionWeapon": "{source} does not cover {name}.",
+      "setupResetDone": "{name}: setup reset.",
+      "setupResetNoToken": "{name}: setup cleared. It runs again when a token of it is placed.",
       "noMountsOrWeapons": "No {kind} found.",
       "noMovementHistory": "{name} has no movement history to revert.",
       "nothingToRevert": "{name} has nothing to revert this turn.",
@@ -1501,6 +2677,7 @@
       "removingAllEffects": "Removing all effects from {count} tokens...",
       "repairFailed": "Repair failed: {error}. Check console.",
       "resetFailedSeeTheConsole": "Reset failed, see the console.",
+      "saveAutomationFirst": "Save the automation first. The macro points at the saved automation.",
       "savedCustomStatus": "Saved \"{name}\" to custom statuses.",
       "savedFile": "Saved {name}.",
       "savedPreset": "Saved preset \"{name}\".",
@@ -1538,6 +2715,7 @@
       "tahMacrosCleared": "TAH Macros cleared.",
       "tahPositionResetToDefaultReSelect": "TAH position reset to default. Re-select a token to see the change.",
       "targetIsOutOfRange": "Target is out of range!",
+      "targetIsOutOfSight": "Target is out of line of sight!",
       "targetNotFound": "Target not found!",
       "telemetryJsonCopied": "Telemetry JSON copied.",
       "templateMacroIsNotActive": "Template Macro is not active.",
@@ -1550,6 +2728,7 @@
       "threatDebugVisualizationCurrentlyOnlySupportsHex": "Threat debug visualization currently only supports hex grids",
       "throwableUnavailable": "All throwable weapons for {name} are unavailable.",
       "tmacPresetsImported": "LaSossis template presets: {added} added, {updated} updated.",
+      "toggleMacroCopied": "Macro copied. Paste it into a new Foundry macro.",
       "tokenHasFallen": "Token has fallen {amount} space{total}",
       "tokenIsAlreadyOnTheGround": "Token is already on the ground",
       "tokenVisionUpdated": "Token vision updated.",
@@ -1587,7 +2766,7 @@
       "chooseTokenPreselectedOverflow": "chooseToken: {selected} pre-selected tokens but count is {count}. Only the first {count} will be used.",
       "choseTraitNpcOnly": "choseTrait: only NPC actors are supported.",
       "clearedConditionFrom": "Cleared {condition} from {name}.",
-      "diagnosticsFirstTargetOnly": "Battlefield Diagnostics: Multiple targets hit. Only applying to the first target.",
+      "engineerTurretCap": "Deployable Turret: {name} already has six turrets. The new one is removed.",
       "executeActivationNeedsItem": "lancer-automations | executeActivation requires an item.",
       "executeActivationNoFlow": "lancer-automations | executeActivation: cannot determine flow for item.",
       "executeFallNeedsTarget": "lancer-automations | executeFall requires a target token.",
@@ -1618,7 +2797,7 @@
       "noTokensSelected": "No tokens selected.",
       "noWeaponsToCalibrate": "{name} has no valid weapons to calibrate.",
       "petrifyAlreadyActive": "Petrify is already affecting a character.",
-      "petrifyAlreadyUsed": "Petrify: {name} was already petrified this scene.",
+      "petrifyAlreadyUsed": "Petrify: {name} was already petrified this encounter.",
       "placeZonePresetMissing": "placeZone: template preset \"{preset}\" not found.",
       "predatoryLogicNoWeapon": "Predatory Logic: {name} has no non-Superheavy weapon.",
       "prefixedWarning": "lancer-automations | {message}",
@@ -1630,14 +2809,13 @@
       "removeItemFlagsArgs": "removeItemFlags: item and flags object are required.",
       "removeTokenFlagsArgs": "removeTokenFlags: token and flags object are required.",
       "resistedStatus": "{name} resisted {status}",
-      "sandblastDamage": "{name} takes 3 AP Kinetic damage from Sandblast.",
       "scanFlowNotRegistered": "lancer-automations: ScanFlow not registered.",
       "seasonalMessageFailed": "Could not send your message. Thanks anyway.",
       "setActionOverlayArgs": "setActionOverlay: target and actionName are required.",
       "setHidePrimaryActionItem": "setHidePrimaryAction: an Item (or its uuid) is required.",
       "skirmishNeedsToken": "lancer-automations | skirmish requires a token.",
       "snipersMarkApplied": "Sniper's Mark: {name} is now marked.",
-      "snipersMarkRemoved": "Sniper's Mark: removed from {name}.",
+      "snipersMarkProneTurn": "Sniper's Mark: {name} can only drop Prone on their own turn.",
       "startRelatedFlowCannotRelaunch": "lancer-automations | startRelatedFlow: action type \"{type}\" cannot be re-launched as a flow.",
       "startRelatedFlowMayMisbehave": "lancer-automations | startRelatedFlow: action type \"{type}\" will be launched but may not behave as expected.",
       "startRelatedFlowNoActor": "lancer-automations | startRelatedFlow: no actor found.",
@@ -1824,8 +3002,12 @@
         "label": "Add Lancer detection modes to new tokens?"
       },
       "lasossis-items": {
-        "explain": "30+ automations like Dispersal Shield and Defense Net.",
-        "label": "Install LaSossis's item automations?"
+        "explain": "More item automations, like Dispersal Shield and Defense Net.",
+        "label": "Turn on extra item automations?"
+      },
+      "lcp-fixes": {
+        "explain": "Fixes known LCP data issues on compendium and actor items: ammo data, weapon profile text, blank action names and missing talent counters.",
+        "label": "Apply the LCP data fixes?"
       },
       "link-manual-deploy": {
         "explain": "A hand-placed deployable links to your token like one from the deploy menu.",
@@ -1938,14 +3120,8 @@
         "label": "Who reads a player's scan?"
       },
       "scan-reveal": {
-        "choices": {
-          "allies": "Player tokens and allies",
-          "everyone": "Every token",
-          "nobody": "None",
-          "players": "Player tokens"
-        },
-        "explain": "Their stats show without anyone running a SCAN.",
-        "label": "Which tokens count as already scanned?"
+        "explain": "They use the Friendly column of the Intel table. Allies use Token Factions when active.",
+        "label": "Which tokens count as friendly?"
       },
       "scan-source": {
         "choices": {
@@ -1968,12 +3144,7 @@
         "label": "Lower height for squads?"
       },
       "stat-privacy": {
-        "choices": {
-          "all": "Everyone",
-          "owner": "Owners only",
-          "scanned": "Owners + scanned"
-        },
-        "explain": "Everyone sees all, Owners only hides bars and values, Owners + scanned reveals them after a SCAN.",
+        "explain": "Picks an Intel preset, which decides what the stat hint, the stat bars and the carousel show about units players do not own. Open table shows everything. LA standard reveals stats and live condition after a SCAN. Lancer RAW keeps live condition to friendly units. Fog of war shows nothing about enemies before a SCAN. Fine-tune it later in Settings > Intel.",
         "label": "What do players see of other tokens?"
       },
       "stat-roll-targeting": {
@@ -2130,6 +3301,22 @@
       "summaryIntro": "This is what will change when you press <b>Apply &amp; Continue</b>. Nothing has been saved yet.",
       "useRecommendedSetup": "Use recommended setup",
       "yes": "Yes"
+    },
+    "overchargeChoice": {
+      "chosen": "Chosen: {roll} (next was {next})",
+      "confirm": "Overcharge",
+      "description": "Pick the heat roll for this overcharge.",
+      "done": "Done",
+      "entered": "Entered: {value}",
+      "heat": "{roll} heat",
+      "next": "Next",
+      "step": "Overcharge {n}",
+      "stepLast": "Overcharge {n} and later",
+      "tableSection": "Rolled at the table",
+      "title": "OVERCHARGE",
+      "track": "Track",
+      "typeHeat": "Type the heat",
+      "typeHeatSub": "No roll, this value is taken"
     },
     "ownEconomy": {
       "auto": "Auto",
@@ -2359,20 +3546,19 @@
       "workshop": "Workshop"
     },
     "reactionEditor": {
-      "aUniqueNameForThisActivation": "A unique name for this automation.",
       "actionPath": "Action Path",
       "actionType": "Action Type",
       "activationCode": "Activation Code",
       "activationName": "Activation Name",
-      "activationType": "Activation Type",
       "actor": "Actor",
       "addSceneAndTokens": "Add (scene and tokens)",
       "allowsSourceMatch": "allows source match",
-      "alongsideFlow": "Alongside flow",
       "alongsideFlowAlsoPostsCard": "Alongside flow (also posts card)",
-      "alsoFiresThisReactionSOwn": "also fires this automation's own flow / chat card. It does not delay your code until after the triggering action, both run together. The action you are reacting to always runs either way.",
+      "alsoFiresThisReactionSOwn": "runs together with your code, not after it. The action you are reacting to always runs either way.",
+      "alsoPostCard": "Also post the card",
+      "alsoUseItem": "Also use the item",
       "anyScene": "Any scene",
-      "appliesToAllTokensNoItem": "(applies to all tokens, no item required)",
+      "aUniqueNameForThisActivation": "A unique name for this automation.",
       "autoActivate": "Auto Activate",
       "awaitActivation": "Await Activation",
       "cancelChangeFns": "cancel / change fns",
@@ -2382,24 +3568,30 @@
       "close": "Close",
       "comments": "Comments",
       "copy": "Copy",
+      "copyToggleMacroHint": "Copy a macro that turns this automation on, off, or toggles it",
       "custom": "Custom",
-      "declaredType": "Declared type",
       "deploy": "Deploy",
-      "descriptions": "Descriptions",
       "disposition": "Disposition",
+      "doDescAlsoCard": "The card is posted at the same time.",
+      "doDescAlsoItem": "The item is used at the same time.",
+      "doDescCode": "Runs the JavaScript below.",
+      "doDescFlowGeneral": "Posts a chat card with the trigger and effect texts from Reminder.",
+      "doDescFlowItem": "Uses the item like a normal activation: its action and its chat card.",
+      "doDescMacro": "Runs a macro by name.",
+      "doDescNone": "Nothing runs when it activates.",
+      "doNothing": "Nothing",
+      "doPostCard": "Post a card",
+      "doUseItem": "Use the item",
       "effectDescription": "Effect Description",
       "evaluateFunction": "Evaluate Function",
       "evaluateNote": "Must return <code>true</code> or <code>false</code>. An async evaluate is rejected and treated as false. Variables: <code>triggerType</code>, <code>triggerData</code>, <code>reactorToken</code>, <code>item</code>, <code>activationName</code>, <code>api</code>.",
       "execution": "Execution",
       "findAction": "Find Action",
       "flowDefault": "Flow (default)",
-      "forClearerBehavior": "for clearer behavior.",
       "frequency": "Frequency",
       "friendly": "Friendly",
       "functionReference": "Function Reference",
-      "generalActivation": "General Automation",
       "hostile": "Hostile",
-      "insteadOfFlow": "Instead of flow",
       "insteadOfFlowCodeOnly": "Instead of flow (code only)",
       "item": "Item",
       "itemLidDeployableLidActorUuid": "Item LID / Deployable LID / Actor UUID",
@@ -2407,19 +3599,26 @@
       "loadForDebug": "Load for Debug",
       "macro": "Macro",
       "macroName": "Macro Name",
+      "macroToggle": "Toggle",
+      "macroTurnOff": "Turn off",
+      "macroTurnOn": "Turn on",
       "matchesTheActionNameFromThe": "Matches the action name from the trigger against the Activation Name above.",
       "matchesTheTriggeringItemLidDeployable": "Matches the triggering item LID, deployable LID, or actor UUID.",
       "neutral": "Neutral",
-      "noItemFound": "No item found",
+      "newAutomation": "New automation",
+      "newGeneralAutomation": "New general automation",
+      "noItemFound": "Nothing found with this LID or UUID.",
       "none": "None",
-      "noneNoActivationFlowShowsChat": "None (nothing runs), Flow (shows chat card), Macro/JS (run custom code). Mode: run Macro/JS alone, or alongside this automation's own flow/card.",
       "nonePickedMeansNoFilter": "none picked means no filter",
-      "onInitNote": "Runs when a token enters the scene, or when the scene loads for a scene reactor. Variables: <code>token</code>, <code>item</code>, <code>api</code>",
-      "onMessageNote": "Runs via <code>triggerData.sendMessageToReactor(data, userId)</code>. Variables: <code>triggerType</code>, <code>data</code>, <code>reactorToken</code>, <code>item</code>, <code>activationName</code>, <code>api</code>",
+      "notBoundYet": "Not bound yet: an item, a deployable or an actor.",
       "oninitCode": "onInit Code",
+      "onInitNote": "Runs when a token enters the scene, or when the scene loads for a scene reactor. Variables: <code>token</code>, <code>item</code>, <code>api</code>",
+      "onInitWhen": "runs when the token enters the scene",
       "onlyOnSourceMatch": "Only On Source Match",
       "onlySceneNoTokens": "Only (scene, no tokens)",
       "onmessageCode": "onMessage Code",
+      "onMessageNote": "Runs via <code>triggerData.sendMessageToReactor(data, userId)</code>. Variables: <code>triggerType</code>, <code>data</code>, <code>reactorToken</code>, <code>item</code>, <code>activationName</code>, <code>api</code>",
+      "onMessageWhen": "runs when a message is sent to the reactor",
       "outOfCombat": "Out of Combat",
       "overridesEffectTextFromActionPath": "Overrides effect text from Action Path. Required for general automations.",
       "overridesTriggerTextFromActionPath": "Overrides trigger text from Action Path. Required for general automations.",
@@ -2431,7 +3630,18 @@
       "reactToEnvironmentHint": "Also fires when the roll comes from the Environment actor (hazards, terrain). Off by default: the source has no token or actor.",
       "reactToOthers": "React to Others",
       "reactToSelf": "React to Self",
-      "recursionWarning": "With an activation trigger (<code>onActivation</code>, <code>onInitActivation</code>, <code>onEndActivation</code>, <code>onInitEndActivation</code>) and this setting, re-activating the same item would loop. Lancer Automations will skip the item re-activation (console warning). Prefer",
+      "recursionWarning": "With an activation trigger (<code>onActivation</code>, <code>onInitActivation</code>, <code>onEndActivation</code>, <code>onInitEndActivation</code>), using the same item again would loop, so Lancer Automations skips it (console warning). Pick Macro or JavaScript without the Also box for clearer behavior.",
+      "reminderAudience": "Reminder goes to",
+      "reminderAudienceBoth": "Owner and GM",
+      "reminderAudienceGm": "GM",
+      "reminderAudienceOwner": "Owner",
+      "reminderAudienceWorld": "World setting",
+      "reminderButton": "Button text",
+      "reminderCard": "Reminder card",
+      "reminderCardNote": "What the reminder card and the manager list show. Frequency is never enforced.",
+      "reminderLine": "Reminder text",
+      "reminderLineHint": "Replaces the second line of the reminder row. An evaluate that returns text replaces it for that row.",
+      "reminderLinePlaceholder": "Source and trigger",
       "requireProvokable": "Require Provokable",
       "runsOn": "Runs on",
       "runsOnBoth": "Both",
@@ -2442,13 +3652,50 @@
       "saveActivation": "Save Automation",
       "sceneReactorEvaluatesOnceAsThe": "Scene Reactor evaluates once as the viewed scene, on the GM client. Add keeps the per-token passes, Only replaces them. Scene limits the whole automation to one scene.",
       "sceneReactorScene": "Scene Reactor / Scene",
+      "scopeGeneral": "General",
+      "scopeGeneralHint": "Any token can react, no item needed.",
+      "scopeItem": "Item",
       "secret": "Secret",
+      "sectionCheck": "Check",
+      "sectionDoes": "Does",
+      "sectionReminder": "Reminder",
+      "sectionTriggers": "Triggers",
+      "sectionTriggersTitle": "Bound and triggers",
       "shownInTheManagerList": "Shown in the manager list.",
+      "source": "Source",
       "sourceNote": "Item <code>system.lid</code>, deployable LID, or actor UUID.",
+      "summary": {
+        "afterReminder": "after the reminder is used",
+        "alsoCard": "and posts the card",
+        "alsoItem": "and uses the item",
+        "byItself": "by itself",
+        "canBeProvoked": "can be provoked",
+        "code": "runs JavaScript",
+        "environment": "the environment",
+        "flowGeneral": "posts a card",
+        "flowItem": "uses the item",
+        "from": "From",
+        "inCombat": "in combat",
+        "itself": "itself",
+        "macro": "runs a macro",
+        "nobody": "nobody, tick Who reacts",
+        "none": "nothing runs",
+        "noTrigger": "No trigger",
+        "noTriggerText": "Only onInit runs, when the token enters the scene. Tick triggers to make it react.",
+        "onlyIf": "Only if",
+        "otherTokens": "other tokens",
+        "reactionLeft": "Reaction left",
+        "sourceMatches": "source matches",
+        "targetingIt": "events that target it",
+        "then": "Then",
+        "when": "When"
+      },
+      "toggleMacroText": "Pick what the macro does to this automation, then paste it into a Foundry macro. It works for players too, through the GM.",
+      "toggleMacroTitle": "Copy a macro",
       "triggerDataReference": "Trigger Data Reference",
       "triggerDescription": "Trigger Description",
-      "triggers": "Triggers",
       "variablesNote": "Variables: <code>triggerType</code>, <code>triggerData</code>, <code>reactorToken</code>, <code>item</code>, <code>activationName</code>, <code>api</code>",
+      "whatItDoes": "What it does",
       "whoReacts": "Who reacts"
     },
     "reactionExport": {
@@ -2665,6 +3912,7 @@
         "addedToPoolNoSource": "added to pool, no source",
         "allyRepairPool": "ALLY REPAIR POOL",
         "chassisHealth": "CHASSIS HEALTH",
+        "clearDownAndOut": "Clear Down and Out",
         "clearStatusEffects": "Clear Status Effects",
         "conditionsAmpHeat": "CONDITIONS & HEAT",
         "destroyedEquipment": "DESTROYED EQUIPMENT",
@@ -2672,10 +3920,12 @@
         "freeRepairs": "Free Repairs",
         "gmFreeRepair": "GM FREE REPAIR",
         "noConditionsToClear": "No conditions to clear.",
+        "pilot": "PILOT",
         "repairCost": "REPAIR COST",
         "repairs": "REPAIRS",
         "resetHeat": "Reset Heat",
         "restoreHpToFull": "Restore HP to Full",
+        "restorePilotHp": "Restore Half Pilot HP",
         "stress": "Stress",
         "structure": "Structure"
       }
@@ -2779,12 +4029,16 @@
         "name": "Automation Folders"
       },
       "additionalStatuses": {
-        "hint": "Extra statuses (Resist All, Disengage, Grappling, etc.) in the status effects list.",
+        "hint": "Extra statuses (Resist All Damage, Disengage, Grappling, etc.) in the status effects list.",
         "name": "Extra Lancer Statuses"
       },
       "allowHalfSizeTokens": {
         "hint": "Size 0.5 actors get half-size tokens.",
         "name": "Allow Half-Size Tokens"
+      },
+      "areaSideView": {
+        "hint": "Side view of the area next to the cursor while placing a 3D area. V while placing turns it on or off, holding V flips it only while held.",
+        "name": "Area Side View"
       },
       "areaSpread": {
         "hint": "Area pickers start with Spread on, so terrain taller than an area blocks it.",
@@ -3023,9 +4277,13 @@
         "hint": "Auto-trigger the Knockback tool on hits with Knockback-tagged weapons.",
         "name": "Automate Knockback on Hit"
       },
+      "enableLaSossisDefault": {
+        "hint": "Automates item rules like Limitless and Veterancy.",
+        "name": "Item Automations"
+      },
       "enableLaSossisItems": {
-        "hint": "Adds 30+ prebuilt item automations.",
-        "name": "LaSossis's Items"
+        "hint": "More item automations, like Dispersal Shield and Defense Net.",
+        "name": "Extra Item Automations"
       },
       "enableObstructionStepOver": {
         "hint": "SIZE 2+ tokens step over terrain walls lower than their size.",
@@ -3082,6 +4340,20 @@
         "name": "Clear movement history on turn change"
       },
       "iso": {
+        "areaDetail": {
+          "hint": "The 3D area is cut where it loses cells to terrain, and its contour follows walls and pillars inside it. Costs more to draw.",
+          "name": "3D Area Terrain"
+        },
+        "areaShape": {
+          "choices": {
+            "forcefield": "Forcefield cells",
+            "forcefieldCylinder": "Forcefield smooth, cylinder for Blast and Burst",
+            "forcefieldGrape": "Forcefield smooth, dome for Blast and Burst",
+            "off": "Off"
+          },
+          "hint": "How areas show their height. The floor outline turns faint and dashed when the area floats above the ground.",
+          "name": "3D Area Shape"
+        },
         "clickZone": {
           "hint": "Add a hover/click/select zone over the projected token, not just its orthogonal cell.",
           "name": "Token Click Zone"
@@ -3091,7 +4363,7 @@
           "name": "DEBUG: Draw Iso Selection Overlays"
         },
         "effectAspect": {
-          "hint": "Un-squash upright effects on iso scenes and keep beams flat on non-iso scenes.",
+          "hint": "Un-squash upright LA and Weapon FX effects on iso scenes and keep beams flat on non-iso scenes.",
           "name": "Sequencer Effect Shape"
         },
         "elevationAnimation": {
@@ -3101,6 +4373,20 @@
         "moduleLabels": {
           "hint": "Keep TemplateMacro center labels and Terrain Height Tools labels upright.",
           "name": "Template & Terrain Labels"
+        },
+        "rangeDetail": {
+          "hint": "The 3D range is cut where line of sight is blocked, its contour follows walls and pillars, and its scan rings climb onto reachable roofs. Costs more to draw on big ranges.",
+          "name": "3D Range Line of Sight & Terrain"
+        },
+        "rangeReach": {
+          "choices": {
+            "forcefield": "Forcefield prism",
+            "forcefieldCylinder": "Forcefield cylinder",
+            "forcefieldDome": "Forcefield dome",
+            "off": "Off"
+          },
+          "hint": "The range shows its vertical reach as a forcefield, with scan rings as its pulse. The ground is marked only where the reach touches it, with a faint dashed outline under the parts that float.",
+          "name": "3D Range Reach"
         },
         "restoreAnchor": {
           "hint": "Undo the anchor override Isometric Perspective applies even to non-iso scenes.",
@@ -3114,6 +4400,10 @@
           "hint": "Draw and select with a proper screen rectangle instead of the skewed world box.",
           "name": "Drag-Select Rectangle"
         },
+        "sightlineHeight": {
+          "hint": "Sightlines run between the raised token art instead of the cells under it. Needs the isometric module's token height option.",
+          "name": "Sightlines at Token Height"
+        },
         "statBar": {
           "hint": "Keep them upright above the projected token.",
           "name": "Stat Bar / Nameplate / Status Icons"
@@ -3126,9 +4416,9 @@
           "hint": "Move the target arrows/pips onto the projected token.",
           "name": "Target Reticle"
         },
-        "waypointLabel": {
-          "hint": "Place cost labels next to the projected token instead of its orthogonal cell. Isometric Perspective only, Grape Juice places them itself.",
-          "name": "Ruler Waypoint Labels"
+        "tokenFx": {
+          "hint": "Status FX follow the standing token art, so flames rise up the screen.",
+          "name": "Token FX Stand Upright"
         }
       },
       "lancerAutomationsConfigMenu": {
@@ -3237,6 +4527,10 @@
         "hint": "Clicking stacked same-size tokens opens a picker.",
         "name": "Overlapping Token Picker"
       },
+      "rangePulseEdgeOpacity": {
+        "hint": "Opacity of the range outline, its dashed part and the 3D reach outline.",
+        "name": "Range Pulse Contour Opacity"
+      },
       "rangePulseLineOpacity": {
         "hint": "Opacity of the still grid lines inside the range.",
         "name": "Range Pulse Grid Line Opacity"
@@ -3270,7 +4564,7 @@
         "name": "Range Pulse Style"
       },
       "rangePulseWaveOpacity": {
-        "hint": "Opacity of the wave running through the range and of its outline.",
+        "hint": "Opacity of the wave running through the range.",
         "name": "Range Pulse Wave Opacity"
       },
       "reactionConfig": {
@@ -3286,6 +4580,16 @@
         },
         "hint": "Who gets the reminders.",
         "name": "Automation Notification Mode"
+      },
+      "reminderShrinkDelay": {
+        "choices": {
+          "15": "15 seconds",
+          "30": "30 seconds",
+          "60": "60 seconds",
+          "full": "Full (never)"
+        },
+        "hint": "Older reminders shrink to a portrait tile. Click one to open it.",
+        "name": "Shrink Reminders After"
       },
       "resistSelfHeat": {
         "hint": "Heat resistance halves self-heat, vulnerability doubles it.",
@@ -3591,6 +4895,14 @@
         "hint": "How far the shadow falls per grid of height.",
         "name": "Ground shadow distance"
       },
+      "tokenMarkStyle": {
+        "choices": {
+          "footprint": "Footprint cells",
+          "outline": "Art outline"
+        },
+        "hint": "How hovered, picked and related tokens are marked.",
+        "name": "Token Marks"
+      },
       "tokenStatHintPlacement": {
         "choices": {
           "docked": "Docked bottom-left",
@@ -3678,6 +4990,29 @@
       "wreckTerrainType": {
         "hint": "THT terrain painted under wrecks set to THT Terrain.",
         "name": "Wreck Terrain Type"
+      },
+      "intelPreset": {
+        "choices": {
+          "open": "Open table",
+          "standard": "LA standard",
+          "raw": "Lancer RAW",
+          "fog": "Fog of war",
+          "custom": "Custom"
+        },
+        "hint": "Fills the whole table. Changing a cell makes it Custom.",
+        "name": "Preset"
+      },
+      "intelFriendlyUnits": {
+        "choices": {
+          "players": "Player units",
+          "allies": "Player units and allies"
+        },
+        "hint": "Units that use the Friendly column. Allies use Token Factions when active.",
+        "name": "Friendly Units"
+      },
+      "intelNumbering": {
+        "hint": "Tokens that show the same name get a small Roman number after it: I, II, III.",
+        "name": "Number Same-Name Tokens"
       }
     },
     "settingsMenus": {
@@ -3702,12 +5037,6 @@
         "label": "Enable Battle Log"
       },
       "choice": {
-        "actor": {
-          "label": "Always show name"
-        },
-        "all": {
-          "label": "All"
-        },
         "aura": {
           "label": "Aura (movement +1)"
         },
@@ -3729,20 +5058,8 @@
         "none2": {
           "label": "Nothing"
         },
-        "none3": {
-          "label": "None"
-        },
-        "owner": {
-          "label": "Owners only"
-        },
         "same": {
           "label": "Same Team / Disposition"
-        },
-        "scan": {
-          "label": "Tied to scan (UNKNOWN until scanned)"
-        },
-        "scanned": {
-          "label": "Owners + scanned"
         },
         "terrain": {
           "label": "THT Terrain"
@@ -3752,6 +5069,15 @@
         },
         "token": {
           "label": "Token"
+        },
+        "intel": {
+          "hide": "Hidden",
+          "show": "Shown",
+          "lost": "What play shows",
+          "exact": "Exact",
+          "change": "On change",
+          "combat": "In combat",
+          "always": "Always"
         }
       },
       "color": {
@@ -3780,7 +5106,7 @@
           "label": "Weapon"
         },
         "inRange": {
-          "label": "In Range"
+          "label": "In Range / Related"
         },
         "noHost": {
           "label": "No Host"
@@ -3789,7 +5115,7 @@
           "label": "Out of Range"
         },
         "placed": {
-          "label": "Placed Shape"
+          "label": "Chosen"
         },
         "pulseLine": {
           "label": "Range Outline Color"
@@ -4026,7 +5352,7 @@
         "label": "Import from JSON"
       },
       "openLcpRepair": {
-        "hint": "Rebuild compendium and actor item data with LA patches: ammo metadata, weapon profile text merging, and missing action names.",
+        "hint": "Rebuild compendium and actor item data with LA patches: ammo metadata, weapon profile text merging, missing action names, and missing talent counters.",
         "label": "Apply Fixes (LCP Data)"
       },
       "openNewsHistory": {
@@ -4054,6 +5380,9 @@
         "label": "Pathfind Drag Movement"
       },
       "pressKey": "Press a key… (Esc to cancel)",
+      "rangePulseEdgeOpacity": {
+        "label": "Contour Opacity"
+      },
       "rangePulseLineOpacity": {
         "label": "Grid Line Opacity"
       },
@@ -4091,6 +5420,9 @@
         "hint": "Walk every entry in the SCAN Database folder and re-render its page using the current template (Lancer Automations mode).",
         "label": "Regenerate All Scan Journals"
       },
+      "reminderShrinkDelay": {
+        "label": "Shrink Reminders After"
+      },
       "requires": {
         "and": "and",
         "choice": "{label}: {choice}",
@@ -4117,7 +5449,8 @@
       "rulerToolCursor": {
         "hint": "Tool cursor and sound while measuring or targeting.",
         "label": "Tool cursors"
-      },      "scanJournalSource": {
+      },
+      "scanJournalSource": {
         "hint": "System = native Lancer v3 scan journal, Lancer Automations = the LA journal template.",
         "label": "Scan journal source"
       },
@@ -4137,10 +5470,6 @@
         },
         "advancedMeasure": {
           "label": "Advanced Measure"
-        },
-        "alsoHideCurrentValuesFrom": {
-          "hint": "Who sees \"?\" as well. Unchecked groups see live values.",
-          "label": "Also Hide Current Values From"
         },
         "assetsAudio": {
           "label": "Assets & Audio"
@@ -4207,8 +5536,14 @@
           "hint": "Thrown along the Terrain Height Tools light angle. Falls back to a bearing of 225 without that module.",
           "label": "Ground shadow"
         },
-        "isometricIntegrations": {
-          "label": "Isometric Integrations"
+        "isometric3d": {
+          "label": "3D Range & Areas"
+        },
+        "isometricSelection": {
+          "label": "Selection, Labels & Effects"
+        },
+        "isometricTokens": {
+          "label": "Tokens"
         },
         "keyboard": {
           "label": "Keyboard"
@@ -4397,9 +5732,6 @@
         "uiSounds": {
           "label": "UI sounds"
         },
-        "visibility": {
-          "label": "Visibility"
-        },
         "vision": {
           "hint": "Vision and light are the module's heaviest per-frame work. Both knobs trade fidelity for frame rate.",
           "label": "Vision"
@@ -4418,6 +5750,10 @@
         },
         "tahPortrait": {
           "label": "Portrait"
+        },
+        "intel": {
+          "label": "Intel",
+          "hint": "Decides what players see about units they do not own, across LA: the stat hint, the stat bars, the carousel and the name numbers. The GM, owners and observers always see everything. A unit that fits several columns shows the most open one."
         }
       },
       "showBonusHudButton": {
@@ -4513,10 +5849,6 @@
         "hint": "Size of the elevation badge. 1 = effect icon size.",
         "label": "Elevation Badge Scale"
       },
-      "statBarFlashFollowsVisibility": {
-        "hint": "Value changes only flash the bar for viewers the visibility settings allow.",
-        "label": "Change Flash Follows Visibility"
-      },
       "statBarMinZoomScale": {
         "hint": "Zoom below which bars stop shrinking. 0 is off.",
         "label": "Minimum Bar Zoom Scale"
@@ -4540,12 +5872,6 @@
       },
       "statBarTokenWidthNpc": {
         "label": "NPCs"
-      },
-      "statBarVisibilityInCombat": {
-        "label": "Visibility: In Combat"
-      },
-      "statBarVisibilityOutOfCombat": {
-        "label": "Visibility: Out of Combat"
       },
       "statusFx": {
         "actionFX": {
@@ -4650,7 +5976,7 @@
           "label": "Prone Effect"
         },
         "fx_resistAll": {
-          "label": "Resist All Effect"
+          "label": "Resist All Damage Effect"
         },
         "fx_shredded": {
           "label": "Shredded / Stripped Effect"
@@ -4778,6 +6104,9 @@
         },
         "wrecks": {
           "label": "Wrecks"
+        },
+        "intel": {
+          "label": "Intel"
         }
       },
       "table": {
@@ -4789,6 +6118,9 @@
         },
         "tokenHeights": {
           "label": "Heights by Size"
+        },
+        "intel": {
+          "label": "Who Sees What"
         }
       },
       "tableColumn": {
@@ -4801,7 +6133,11 @@
         "squad": "Squad",
         "standard": "Standard",
         "vehicle": "Vehicle",
-        "where": "Where"
+        "where": "Where",
+        "intel": "Info",
+        "unscanned": "Unscanned",
+        "scanned": "Scanned",
+        "friendly": "Friendly"
       },
       "tableRow": {
         "biological": {
@@ -4818,6 +6154,36 @@
         },
         "vehicle": {
           "label": "Vehicle"
+        },
+        "intel": {
+          "identity": {
+            "label": "Identity",
+            "hint": "Real name, or the Unknown label."
+          },
+          "class": {
+            "label": "Class",
+            "hint": "NPC class, tier, templates, frame and LL."
+          },
+          "condition": {
+            "label": "Condition",
+            "hint": "Current HP, heat, structure, stress, overshield, burn and infection. What play shows: lost values only."
+          },
+          "bars": {
+            "label": "Bars",
+            "hint": "Canvas stat bar and carousel bar."
+          },
+          "profile": {
+            "label": "Profile",
+            "hint": "Defenses, speed, sensors, size, HASE, hit and save chances, and the maximums of HP, heat, structure and stress."
+          },
+          "effects": {
+            "label": "Effects",
+            "hint": "Statuses and bonuses."
+          },
+          "resources": {
+            "label": "Resources",
+            "hint": "Reaction, overcharge, repairs, core, uses and extra bars."
+          }
         }
       },
       "tacticalElevationStep": {
@@ -4913,6 +6279,9 @@
           },
           "mineDetonation": {
             "label": "Mine Detonation"
+          },
+          "itemFx": {
+            "label": "Item FX"
           },
           "mod": {
             "label": "Mod"
@@ -5253,6 +6622,10 @@
         "hint": "Damage and heal numbers floating over tokens, a Lancer system setting.",
         "label": "Lancer Floating Numbers"
       },
+      "tokenMarkStyle": {
+        "hint": "How hovered, picked and related tokens are marked.",
+        "label": "Token Marks"
+      },
       "tokenStatBar": {
         "hint": "Lancer stat bars replace core token bars.",
         "label": "Enable Custom Token Stat Bars"
@@ -5273,26 +6646,6 @@
         "hint": "Popup showing stats for the hovered token.",
         "label": "Token Stats on Hover"
       },
-      "tokenStatHintHideClassWhenUnknown": {
-        "hint": "Also hide the class/frame subtitle and tier badge until scanned.",
-        "label": "Hide class/templates/tier when not scanned"
-      },
-      "tokenStatHintHideCurrentFromAllies": {
-        "hint": "Tokens friendly to one you own. Uses Token Factions when active.",
-        "label": "Allies"
-      },
-      "tokenStatHintHideCurrentFromPlayers": {
-        "hint": "Tokens owned by a player.",
-        "label": "Player tokens"
-      },
-      "tokenStatHintHideCurrentOnScan": {
-        "hint": "Non-observers see ? instead of current HP and heat.",
-        "label": "Hide current values without owner/observer access"
-      },
-      "tokenStatHintLabelMode": {
-        "hint": "How to display the NPC token name in the popup header.",
-        "label": "Header Label (NPC)"
-      },
       "tokenStatHintScale": {
         "hint": "Size of the popup, in both modes.",
         "label": "Popup Scale"
@@ -5306,7 +6659,7 @@
         "label": "Show HASE"
       },
       "tokenStatHintUnknownLabel": {
-        "hint": "Text shown for unscanned NPCs in Tied-to-scan mode.",
+        "hint": "Name shown when Identity is hidden.",
         "label": "Unknown Label"
       },
       "visionFromEdgeDebug": {
@@ -5356,6 +6709,11 @@
       "cool": {
         "detail": "Clear all heat and the EXPOSED status.",
         "label": "Cool Mech"
+      },
+      "endEffect": {
+        "detail": "End {effect} on {target} instead of cooling.",
+        "done": "Ended {effect} on {target} instead of cooling.",
+        "label": "End {effect}"
       },
       "noRepairs": "No repairs left.",
       "onToken": "on",
@@ -5454,7 +6812,10 @@
         "description": "Your reactor is melting down."
       },
       "resistance_all": {
-        "description": "Resistance to all damage, burn and heat: take half, rounded up."
+        "description": "Resistance to all damage (not heat): take half, rounded up."
+      },
+      "resistance_infection": {
+        "description": "Resistance to infection: take half, rounded up."
       },
       "straight_line": {
         "description": "You move only in straight lines. Turning ends your current move action."
@@ -5522,6 +6883,12 @@
       "activateIgnoreTerrain": "Activate (Ignore Terrain)",
       "immunityPrompt": "<b>{name}</b> entered dangerous terrain.<hr>Immunity from: <i>{sources}</i>",
       "noApplyEffect": "No (Apply Effect)"
+    },
+    "setupReset": {
+      "button": "Reset Setup",
+      "introActor": "Redo what Lancer Automations set up on {name}'s items.",
+      "introItem": "Redo what Lancer Automations set up on {name}.",
+      "counts": "The {actions} extra actions, {bonuses} bonuses and {statuses} statuses its automations added are removed, then their setup runs again. Extras, bonuses and statuses you added yourself stay."
     },
     "tokenHud": {
       "abbrev": {
@@ -5732,6 +7099,8 @@
       "notFavorited": "Not favorited",
       "onWheel": "On wheel {n}",
       "ordnanceLocked": "Ordnance: you moved or acted this turn",
+      "pickMark": "Pick",
+      "pickRoll": "Pick the roll (V)",
       "presetHint": "Click to apply, right-click to edit",
       "presetKind": {
         "bonus": "Bonus",
@@ -5769,6 +7138,10 @@
       "statusHelp": "Click: apply or add a stack<br>Right-click: remove or reduce<br>Ctrl+right-click: favorite<br>Hover: description",
       "statusesOn": "{count} on",
       "useFree": "Use free",
+      "otherCost": "Other cost",
+      "nextBoost": "Next Boost",
+      "nextBoostSpaces": "<b>{total}</b> spaces: {parts}",
+      "waiting": "waiting",
       "wheel": "Wheel {n}"
     },
     "tokenStatBar": {
@@ -5797,6 +7170,8 @@
         "anyRowThatIsNotA": "Any row that is not a sub-category is an item. Left-click usually activates it. Right-click (or Shift+Q) opens a detail popup with its full text.",
         "attachDeployablesByActorOrLid": "Attach a deployable by actor or LID, or drag one in. <b>New deployable</b> makes your own deployable, drone or mine, or takes one pasted as LCP JSON, no LCP or imported actor needed. This is how an NPC feature gets its deployable in the TAH. The T1/T2/T3 pills limit an entry to that NPC tier, none lit means every tier.",
         "bindItToAnItemBy": "Bind it to an item (by LID) or make it <b>general</b>, checked on every token.",
+        "blocksOpensADrawerOfReady": "<b>Blocks</b> opens a drawer of ready-made code next to the editor: checks, limits, statuses, bonuses, movement, token art and more. It stays open or closed the way you left it.",
+        "blocksThatFitYourTickedTriggers": "Blocks that fit your ticked triggers come first, the rest are dimmed. Pick one, set its fields (statuses come from a picker) and check the preview. <b>Insert</b> puts it in the right code field: evaluate checks go above the last <code>return true;</code>, activation code switches the type to JavaScript, and onInit gets its function wrapper. When a block has a partner, like a limit check and its spend, the drawer offers it next.",
         "clickTheMagnifierOrPressShift": "Click the magnifier or press <b>Shift+F</b> to live-filter every action.",
         "clickTheNameToOpenThe": "Click the name to open the actor sheet.",
         "clickTheSwordsIconToAdd": "Click the swords icon to add or remove the token from the combat tracker without leaving the HUD.",
@@ -5806,8 +7181,11 @@
         "ctrlRightClickAnyActionTo": "Ctrl+Right-click any action to pick which wheel it goes on. The mark on a row says where it lives. Hover the star in the Menu band to open the list.",
         "customActionsBoltedOntoTheActor": "Custom actions bolted onto the actor or item: name, activation, icon, optional resource limits. They show up in the TAH.",
         "customIsYourOwnStuffDefaults": "Custom is your own stuff. Defaults are the automations bundled with the module. Startup is JS that runs once on Foundry ready.",
-        "dragATokenToMeasureThe": "Drag a token to measure. The ruler follows Lancer rules: speed cap, terrain cost, climb, flight ceiling.",        "driveTheHudByKeyboardShift": "Drive the HUD by keyboard: <b>Shift+WASD</b> moves, <b>Shift+1-9</b> jumps to a row, <b>Shift+E</b> left-clicks, <b>Shift+Q</b> right-clicks, <b>Shift+F</b> searches, <b>Escape</b> backs out.",
+        "dragATokenToMeasureThe": "Drag a token to measure. The ruler follows Lancer rules: speed cap, terrain cost, climb, flight ceiling.",
+        "driveTheHudByKeyboardShift": "Drive the HUD by keyboard: <b>Shift+WASD</b> moves, <b>Shift+1-9</b> jumps to a row, <b>Shift+E</b> left-clicks, <b>Shift+Q</b> right-clicks, <b>Shift+F</b> searches, <b>Escape</b> backs out.",
         "duringADragPressMTo": "During a drag, press <b>Tab</b> to cycle the type for that drag only. The token's base type stays put.",
+        "macroCopiesAReadyMacroThat": "Macro copies a ready macro that turns this automation on, off, or toggles it. Use it in your own macros, next to a weather effect or anything else. It works for players too, through the GM.",
+        "theRailOnTheLeftSwitches": "The rail on the left switches sections: triggers and who reacts, the check, what it does, onInit, onMessage and the reminder card. The line above sums up what the automation does.",
         "wheelCurrentType": "The current type. Pick another to change it.",
         "rulerLabelsIntro": "Each waypoint you place gets a label.",
         "labelCostIs": "What the turn has cost so far.",
@@ -5871,19 +7249,24 @@
         "battleLogOutcomeIs": "How it went: success, partial or failure. It sets the verdict in the intro, the stamp on the recap, and which theme music plays if you set some in Configuration &gt; Battle Log.",
         "battleLogMvpIs": "Pick the MVP, or leave it blank and the pilot with the most award points gets it. The points show next to each name.",
         "battleLogAnalysisIs": "Add your own lines, like a test and its result. They type out in the intro, before the verdict.",
+        "battleLogSaveIs": "Checked, <b>Broadcast</b> also saves the battle in the <b>Battle Archive</b> compendium under this name, and posts a chat card that reopens it. Dismiss never saves.",
         "battleLogBroadcastIs": "<b>Broadcast Recap</b> plays the intro and opens the recap for every connected player. <b>Dismiss</b> closes the card and the log is gone: it can't be opened again.",
         "battleLogRecapIs": "The debrief everyone gets after the intro: date, rounds, turns, real time, combatants, and the outcome stamp. It has three tabs.",
         "battleLogSquadIs": "One card per pilot: confirmed kills and assists, actions and moves, damage dealt and taken, accuracy, what survived, the favourite weapon. Click a card for its full details. The button on the portrait flips to the pilot.",
         "battleLogAwardsAre": "Each pilot's awards: MVP in amber, a lost mech in red, a second place in grey. Hover one to see what earned it.",
         "battleLogEncounterIs": "Every unit you met, filtered by side: what destroyed it, the damage both ways, and its scan data. Units your players never scanned stay unidentified for them.",
         "battleLogTelemetryIs": "HP, heat, damage and kills over the fight, one line per pilot. Click a name to isolate it. Squad Total adds them up.",
+        "battleLogLogsIs": "Every recorded event in order, round by round: attacks, damage, moves, kills, actions and saves. Units nobody scanned stay unidentified, like on the Encounter tab.",
         "battleLogShareIs": "Saves the squad as an image, or the open pilot card. Shift-click copies it instead. Nothing goes to the chat.",
+        "battleLogArchiveIs": "Every saved battle, newest first. <b>Open</b> brings back its recap. The ⋮ menu replays the debrief, exports the battle as a file, renames or deletes it. Open it from the Lancer Automations block of the Settings sidebar or the L.A - Battle Archive macro. Players only see the battles they took part in.",
         "attackIntro": "When you attack, LA adds a <b>Targeting</b> section to Lancer's attack window, here at the bottom right. Pick your targets on the map from it, and see your chance to hit before you roll. If the attack has no target, the picker starts by itself. The <b>Attack HUD Target Picker</b> setting can stop that, or turn the section off.",
         "attackPickIs": "The button shows the weapon's range. Click a token on the map to target it, click a target to drop it. <b>Shift</b>+click keeps the picker open to pick more. The arrows next to it swap Range and Threat when the weapon has both.",
         "attackCancelIs": "While the picker runs, the button pulses and this line lists the keys. Right-click or <b>Esc</b> cancels, so does a second click on the button. <b>Ctrl+T</b> starts or stops it from the keyboard.",
         "attackMapIs": "On the map, your targets get a gold dashed mark and your unit a white one. The token under the cursor lights up cyan, red when it is out of range. While the window is open, every token shows its distance from you.",
         "attackChanceIs": "Above each target, your chance to hit with everything set in the window: accuracy, difficulty, cover and Lock On. Red is low, blue is high, and <b>CRIT</b> means a sure crit. Players see <b>??%</b> on a target they don't own until they scan it. The <b>Target Info Labels</b> setting picks who sees them.",
         "attackLosIs": "With <b>Lancer Line of Sight</b> and Terrain Height Tools on, hover a target in the window to draw your line of sight to it: green rays reach it, a red one stops where it is blocked. The eye by each distance tells if you see that token.",
+        "attackHiddenIs": "A HIDDEN hostile shows <b>HIDDEN</b> instead of its hit chance. You can still pick it. Areas still hit it.",
+        "attackHiddenCardIs": "The roll card flags a HIDDEN target. Hover the tag for why.",
         "areasIntro": "An area weapon gets one button per area: Blast, Burst, Cone or Line. Click it, then place the area on the map. Every token it catches becomes a target.",
         "areaAimIs": "Blast: click a cell. Burst: click a token. Cone and Line: press, drag to aim, release. Caught tokens glow cyan, and the area turns red when it reaches past your range. <b>Shift</b> places another area. <b>Q</b>/<b>E</b> lower or raise it, <b>S</b>/<b>W</b> tilt a line, <b>Z</b> resets it.",
         "areaOptionsAre": "<b>Elevation</b>: tokens above or below the area are not caught. <b>Terrain</b>: the area sits on the terrain under it. <b>Spread</b>: it spreads from its origin and stops at terrain taller than itself. <b>Line of sight</b>, when shown, hides the hexes you can't see from the range pulse.",
@@ -5911,8 +7294,10 @@
         "reactionsIntro": "Reactions are automated in two ways. Some pause the action and ask with a card: here <b>Overwatch v2</b> stops a hostile that starts moving in your threat until you answer. Others let it go on and leave a reminder.",
         "reactionsCardIs": "Pick the weapon to fire, or <b>Let pass</b>. The move goes on after.",
         "reactionsLaneIs": "Reminders wait in this lane at the top right, and nothing stops. <b>Reaction Skirmish</b>, the first Overwatch, shows here.",
-        "reactionsRowIs": "The unit, the automation and what triggered it. Any automation can post one, not only Reactions. <b>Use</b> runs it, ✕ dismisses it, and a click on the row shows the details. It goes away once used or when the turn ends.",
+        "reactionsRowIs": "The unit, the automation and what triggered it. Any automation can post one, not only Reactions. <b>Use</b> runs it, ✕ dismisses it, and a right-click on the row shows the details. It goes away once used or when the turn ends.",
         "reactionsHeadIs": "With several reminders, this line counts them and clears them all at once. Reminders of one unit fold together when space runs out.",
+        "hideCardIs": "Opens on every Hide and shows what LA could check. <b>Your call</b> rows are up to you. Hovering Hide in the TAH draws your sightlines.",
+        "hideReminderIs": "While HIDDEN, attacking or using an action reminds the owner. A hostile seeing the unit reminds the GM. <b>Reveal</b> removes HIDDEN, ✕ keeps it.",
         "prepareIntro": "Prepare holds a quick action for later. Use <b>Prepare</b> from the TAH's quick actions, then pick the action to hold in this card.",
         "prepareTriggerIs": "Then build the trigger: who, where and when. The line on top reads it back. Until it fires, the unit has the Preparing status and can't act otherwise.",
         "prepareFireIs": "When the trigger happens, its owner gets this card. <b>Use</b> takes the action as a reaction, <b>Let pass</b> waits for the next one. A move trigger stops the mover where it enters range. It lasts until the start of the unit's next turn.",
@@ -5942,9 +7327,10 @@
         "myOptionalContentPacksPersonalStuff": "My optional content packs (personal stuff), the News & Releases history, and one-shot maintenance buttons: LCP repair, reset, export, import.",
         "nameIconDurationNoteSameShape": "Name, icon, duration, note. Same shape as Standard but for ad-hoc statuses.",
         "narrowWhenItFiresReactTo": "Narrow when it fires: react to self or others, disposition, in or out of combat, auto-activate.",
+        "newOpensThisGalleryBlankIs": "New opens this gallery. <b>Blank</b> is an empty editor. The others set the editor up for a common case (using the item, passive setup, your own events, a Reaction to others, a reminder) and open the code fields it needs. Everything stays editable after.",
         "oneSaveCommitsEveryTabAt": "One Save commits every tab at once. Some changes need a reload, you'll be prompted on close.",
         "optionalAutoConsumeTriggerOnHit": "Optional auto-consume trigger (on hit, on damage, on turn end...). Picking some triggers reveals extra filters: item LID, action name, status, check type.",
-        "pickAShapeBlastBurstCone": "Pick a shape (Blast, Burst, Cone, Line) or <b>Mark</b> for gold marks. <b>Elevation</b> makes it 3D, <b>Terrain</b> follows the ground, <b>Spread</b> propagates cell to cell.",
+        "pickAShapeBlastBurstCone": "Pick a shape (Blast, Burst, Cone, Line). <b>Elevation</b> makes it 3D, <b>Terrain</b> follows the ground, <b>Spread</b> propagates cell to cell.",
         "pickAStatusAndAStack": "Pick a status and a stack count. Target is up top.",
         "pressFOnASelectedToken": "Press <b>F</b> with a token selected: your favorites form a wheel at the cursor. Click an icon to use it, right-click for its details, hover for the range preview. <b>Tab</b> switches to the next wheel once you have more than one.",
         "pressGForTheStatusesOn": "Press <b>G</b> for the statuses on the token plus the ones starred in the status panel. Click to apply or add a stack, right-click to remove one. Removing a permanent effect asks first.",
@@ -6058,6 +7444,8 @@
         "andMore": "And more",
         "autocomplete": "Autocomplete",
         "automationHint": "Automation Hint",
+        "blocks": "Blocks",
+        "blocksDrawer": "Blocks Drawer",
         "bonus": "Bonus",
         "bonusAdd": "Bonus: Add",
         "bonusConsume": "Bonus: Consume",
@@ -6067,6 +7455,7 @@
         "combatMovement": "Combat & Movement",
         "combatToggle": "Combat Toggle",
         "configuration": "Configuration",
+        "copyMacro": "Macro",
         "custom": "Custom",
         "customBuild": "Custom: Build",
         "customSaved": "Custom: Saved",
@@ -6074,9 +7463,10 @@
         "debug": "Debug",
         "defaults": "Defaults",
         "editor": "Editor",
+        "editorSections": "Sections",
         "effectManager": "Effect Manager",
         "extraActions": "Extra Actions",
-        "extraBars": "Extra Bars",
+        "extraBars": "Extra Resources",
         "extraDeployables": "Extra Deployables",
         "favorites": "Favorites",
         "filters": "Filters",
@@ -6099,6 +7489,7 @@
         "lancerAutomationsTahAdvancedTools": "Lancer Automations: TAH Advanced Tools",
         "lancerAutomationsTokenActionHud": "Lancer Automations: Token Action HUD",
         "lancerRuler": "Lancer Ruler",
+        "newAutomation": "New Automation",
         "wheelCurrent": "Current Type",
         "rulerLabels": "Ruler Labels",
         "labelCost": "Cost So Far",
@@ -6161,13 +7552,16 @@
         "battleLogOutcome": "Record Outcome",
         "battleLogMvp": "Award MVP",
         "battleLogAnalysis": "Custom Analysis",
+        "battleLogSave": "Save the Battle",
         "battleLogBroadcast": "Broadcast",
         "battleLogRecap": "The Recap",
         "battleLogSquad": "Squad",
         "battleLogAwards": "Awards",
         "battleLogEncounter": "Encounter",
         "battleLogTelemetry": "Telemetry",
+        "battleLogLogs": "Logs",
         "battleLogShare": "Share Image",
+        "battleLogArchive": "Battle Archive",
         "lancerAutomationsAttacking": "Lancer Automations: Attacking",
         "attacking": "Attacking",
         "attackPick": "Pick Targets",
@@ -6175,6 +7569,8 @@
         "attackMap": "On the Map",
         "attackChance": "Hit Chance",
         "attackLos": "Line of Sight",
+        "attackHidden": "Hidden Targets",
+        "attackHiddenCard": "Hidden on the Roll Card",
         "areas": "Areas",
         "areaAim": "Aim an Area",
         "areaOptions": "Area Options",
@@ -6201,6 +7597,8 @@
         "reactionsLane": "Reminders",
         "reactionsRow": "A Reminder",
         "reactionsHead": "Many at Once",
+        "hideCard": "The Hide Card",
+        "hideReminder": "Reveal Hidden?",
         "prepare": "Prepare",
         "prepareTrigger": "Build the Trigger",
         "prepareFire": "Prepared Action",
@@ -6246,7 +7644,6 @@
         "triggers": "Triggers",
         "tutorialsHelp": "Tutorials",
         "utility": "Utility",
-        "vision": "Vision",
         "whereToFindThis": "Where to find this",
         "wrecks": "Wrecks"
       },
@@ -6282,6 +7679,64 @@
       "tech": "Tech",
       "token": "Token"
     },
+    "triggerName": {
+      "onActivation": "Action used",
+      "onAttack": "Attack rolled",
+      "onCheck": "Check rolled",
+      "onCombatEnd": "Combat ends",
+      "onCombatStart": "Combat starts",
+      "onDamage": "Damage dealt",
+      "onDeploy": "Deployable placed",
+      "onDestroyed": "Destroyed",
+      "onEndActivation": "End action used",
+      "onEnterCombat": "Joins combat",
+      "onExitCombat": "Leaves combat",
+      "onFullRepair": "Full repair",
+      "onHeatGain": "Heat gained",
+      "onHeatLoss": "Heat cleared",
+      "onHit": "Attack hits",
+      "onHpGain": "HP gained",
+      "onHpLoss": "HP lost",
+      "onInitActivation": "Before an action",
+      "onInitAttack": "Attack starts",
+      "onInitCheck": "Before a check",
+      "onInitEndActivation": "Before an end action",
+      "onInitTechAttack": "Tech attack starts",
+      "onInvadeHit": "Invade hits",
+      "onInvoluntaryMove": "After a forced move",
+      "onMiss": "Attack misses",
+      "onMove": "After a move",
+      "onPostActivation": "After action automations",
+      "onPostEndActivation": "After end action automations",
+      "onPostInvoluntaryMove": "After a forced move lands",
+      "onPostMove": "After a move lands",
+      "onPreDamage": "Before damage",
+      "onPreHeatChange": "Before heat changes",
+      "onPreHpChange": "Before HP changes",
+      "onPreInvoluntaryMove": "Before a forced move",
+      "onPreMove": "Before a move",
+      "onPreStatusApplied": "Before a status is applied",
+      "onPreStatusRemoved": "Before a status is removed",
+      "onPreStress": "Before an overheat roll",
+      "onPreStructure": "Before a structure roll",
+      "onRoll": "Any roll",
+      "onRoundEnd": "Round ends",
+      "onRoundStart": "Round starts",
+      "onSearch": "Search done",
+      "onStatusApplied": "Status applied",
+      "onStatusRemoved": "Status removed",
+      "onStress": "Overheat rolled",
+      "onStructure": "Structure rolled",
+      "onTechAttack": "Tech attack rolled",
+      "onTechHit": "Tech attack hits",
+      "onTechMiss": "Tech attack misses",
+      "onTokenCreated": "Token placed",
+      "onTokenRemoved": "Token removed",
+      "onTokenVisibility": "Token hidden or shown",
+      "onTurnEnd": "Turn ends",
+      "onTurnStart": "Turn starts",
+      "onUpdate": "Document updated"
+    },
     "vision": {
       "blocksLaLosOnly": "Blocks LA Line of Sight Only",
       "blocksLaLosOnlyTip": "Blocks Lancer line of sight, not Foundry vision.",
@@ -6303,6 +7758,13 @@
       "sectionWreck": "Wreck",
       "unlinkScanDocument": "Unlink Scan Document",
       "unlinkScanPrompt": "Remove the scan flag from {count} journal(s) linked to {name}? The journals are not deleted."
+    },
+    "statusTooltip": {
+      "scopeMine": "Your rolls vs {names}",
+      "scopeTheirs": "Attacks against you from {names}",
+      "scopeTheirsAll": "Attacks against you",
+      "scopeBoth": "Between you and {names}",
+      "scopeBothAll": "Your rolls and attacks against you"
     }
   },
   "TYPES": {

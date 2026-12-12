@@ -1,4 +1,4 @@
-/*global game, Dialog, ChatMessage, canvas, CONST */
+/*global game, ChatMessage, canvas, CONST */
 
 import {
     isHexGrid, offsetToCube, cubeToOffset, cubeDistance,
@@ -13,6 +13,8 @@ import { MODULE_ID } from "../tools/constants.js";
 import { hasLineOfSight } from "../vision/lancerDetectionModes.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { actorActionSpent } from "./per-frequency-tags.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 export { getMinGridDistance };
 
@@ -204,43 +206,16 @@ export async function checkOverwatch(token, distance, elevation, startPos, endPo
 
 export function displayOverwatch(reactors, target)
 {
-    let reactorItems = "";
-
-    for (const reactor of reactors)
-    {
-        reactorItems += `
-        <div class="lancer-list-item" data-token-id="${reactor.id}">
-             <img src="${reactor.document.texture.src}" width="36" height="36" style="margin-right:10px; border: 1px solid var(--primary-color); border-radius: 4px; background: #000; cursor: pointer;">
-             <div class="lancer-item-content">
-                 <div class="lancer-item-name">${reactor.name}</div>
-                 <div class="lancer-item-details">Started in Threat Range</div>
-             </div>
-        </div>`;
-    }
-
-    const html = `
-    <div class="lancer-dialog-base">
-        <div class="lancer-dialog-header">
-             <div class="lancer-dialog-title">OVERWATCH OPPORTUNITY</div>
-             <div class="lancer-dialog-subtitle">Target: ${target.name}</div>
-        </div>
-
-        <div class="lancer-list">
-            ${reactorItems}
-        </div>
-
-        <div class="lancer-info-box">
-             <i class="fas fa-crosshairs"></i>
-             <span>Click a reactor to select and pan. You may immediately <strong>SKIRMISH</strong>.</span>
-        </div>
-    </div>
-    `;
+    const html = renderLATemplateSync('combat/overwatch.html', {
+        target: target.name,
+        reactors: reactors.map(reactor => ({ id: reactor.id, src: reactor.document.texture.src, name: reactor.name })),
+    });
 
     const mode = getModuleSetting('reactionReminder');
 
     if (mode === 'p')
     {
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.overwatchAlert'),
             content: html,
             buttons: {

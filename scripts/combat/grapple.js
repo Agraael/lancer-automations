@@ -431,7 +431,7 @@ Hooks.on('lancer-automations.ready', (api) =>
     api.registerDefaultGeneralAutomations({
 
         "Grapple": {
-            category: "General",
+            category: "LA - General",
             reactions: [
 
                 {
@@ -699,7 +699,7 @@ Hooks.on('lancer-automations.ready', (api) =>
         },
 
         "End Grapple": {
-            category: "General",
+            category: "LA - General",
             comments: "Free action: end your grapple",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -721,7 +721,7 @@ Hooks.on('lancer-automations.ready', (api) =>
         },
 
         "Break Free": {
-            category: "General",
+            category: "LA - General",
             comments: "Quick: contested HULL to escape",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,

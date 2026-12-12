@@ -6,6 +6,7 @@
 import { getRelativeDisposition } from '../combat/overwatch.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, setLAFlag } from '../tools/flag-utils.js';
+import { isExecutorGM } from '../utils/lancer-token.js';
 
 const FLAG_TELEMETRY = 'telemetry';
 const SETTING_FRIENDLY_MECH_AS_SQUAD = 'tah.telemetryFriendlyMechAsSquad';
@@ -519,6 +520,14 @@ export function appendEvent(combat, entryId, event)
     pushEvent(telemetry, entry, event);
     _debugLog(entryId, event);
     return _enqueueWrite(combat);
+}
+
+export function logBattleEvent(combat, entryId, event)
+{
+    if (isExecutorGM())
+        appendEvent(combat, entryId, event);
+    else
+        game.socket.emit('module.lancer-automations', { action: 'battleLogEvent', payload: { combatId: combat.id, entryId, event } });
 }
 
 export function appendEventComputed(combat, entryId, build)

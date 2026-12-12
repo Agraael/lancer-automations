@@ -1,5 +1,7 @@
 import { localize, localizeFormat } from './string-utils.js';
 import { resolvePilot } from '../utils/lancer-token.js';
+import { LADialog } from './la-dialog.js';
+import { renderLATemplateSync } from './template-utils.js';
 
 const _ORG_TYPES = ['Military', 'Scientific', 'Academic', 'Criminal', 'Humanitarian', 'Industrial', 'Entertainment', 'Political'];
 const _PROJECT_REQS = ['Quality materials', 'Specific knowledge or techniques', 'Specialized tools', 'A good workspace'];
@@ -71,69 +73,25 @@ export async function openAddReserveDialog(tokenOrActor)
         { key: 'org',      label: localize('LA.reserves.tab.org') },
     ];
 
-    const tabNav = TABS.map((tab, i) =>
-        `<a class="la-rtab${i === 0 ? ' active' : ''}" data-tab="${tab.key}" style="padding:4px 6px;font-size:0.78em;white-space:nowrap;cursor:pointer;text-align:center;border:1px solid var(--la-edge);border-radius:3px;background:${i === 0 ? 'var(--primary-color)' : 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)'};color:${i === 0 ? '#fff' : 'var(--la-ink)'};user-select:none;">${tab.label}</a>`
-    ).join('');
+    const listOf = (items) => items.map(reserve => ({ uuid: reserve.uuid, name: reserve.name, shortDesc: reserve.desc.replace(/<[^>]+>/g, '').slice(0, 80) }));
 
-    const buildList = (items) => items.map(reserve =>
-    {
-        const shortDesc = reserve.desc.replace(/<[^>]+>/g, '').slice(0, 80);
-        return `<div class="la-reserve-row" data-uuid="${reserve.uuid}" style="padding:5px 8px;border-bottom:1px solid color-mix(in srgb, var(--la-ink), transparent 90%);cursor:pointer;display:flex !important;flex-direction:row !important;align-items:center;gap:6px;">
-            <div style="flex:1;min-width:0;overflow:hidden;">
-                <div style="font-weight:bold;font-size:0.88em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${reserve.name}</div>
-                ${shortDesc ? `<div style="font-size:0.72em;color:var(--la-ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${shortDesc}</div>` : ''}
-            </div>
-            <a class="la-add-btn" data-uuid="${reserve.uuid}" style="flex-shrink:0;padding:2px 8px;font-size:0.78em;cursor:pointer;border:1px solid var(--la-edge);border-radius:3px;background:color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);color:var(--la-ink);"><i class="fas fa-plus"></i></a>
-        </div>`;
-    }).join('') || '<div style="padding:20px;text-align:center;color:var(--la-ink-dim);">No items found.</div>';
+    const BODY = renderLATemplateSync('tools/reserves.html', {
+        pilotName: pilot.name,
+        tabs: TABS,
+        lists: { bonus: listOf(reserveMap.Bonus), resource: listOf(reserveMap.Resources), tactical: listOf(reserveMap.Tactical), mech: listOf(reserveMap.Mech) },
+        subtypes: ['Resources', 'Mech', 'Tactical'],
+        requirements: _PROJECT_REQS,
+        orgTypes: _ORG_TYPES,
+        placeholders: {
+            name: localize('LA.common.name'),
+            details: localize('LA.common.details'),
+            customRequirement: localize('LA.pilotReserves.ph.customRequirement'),
+            orgName: localize('LA.pilotReserves.ph.orgName'),
+            orgPurpose: localize('LA.pilotReserves.ph.orgPurpose'),
+        },
+    });
 
-    const orgOpts = _ORG_TYPES.map(orgType => `<option value="${orgType}">${orgType}</option>`).join('');
-    const requirementCheckboxes = _PROJECT_REQS.map(requirement => `<label style="display:flex;align-items:center;gap:4px;font-size:0.82em;"><input type="checkbox" class="proj-req" value="${requirement}"> ${requirement}</label>`).join('');
-    const subtypeBtns = ['Resources', 'Mech', 'Tactical'].map((subtype, i) => `<a class="la-subtype-btn${i === 0 ? ' active' : ''}" data-val="${subtype}" style="flex:1;padding:3px;font-size:0.8em;text-align:center;cursor:pointer;border:1px solid var(--la-edge);border-radius:3px;background:${i === 0 ? 'var(--primary-color)' : 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)'};color:${i === 0 ? '#fff' : 'var(--la-ink)'};user-select:none;">${subtype}</a>`).join('');
-
-    const BODY = `
-        <div class="lancer-dialog-header" style="margin:-8px -8px 8px -8px;">
-            <h1 class="lancer-dialog-title" style="font-size:1em;">Reserves & Bonuses</h1>
-            <p class="lancer-dialog-subtitle" style="font-size:0.78em;">${pilot.name}</p>
-        </div>
-        <nav style="display:flex;flex-wrap:wrap;gap:2px;margin-bottom:6px;">${tabNav}</nav>
-        <div style="height:340px;overflow-y:auto;" id="la-reserve-body">
-            <div class="la-rtab-content" data-tab="bonus">${buildList(reserveMap.Bonus)}</div>
-            <div class="la-rtab-content" data-tab="resource" style="display:none;">${buildList(reserveMap.Resources)}</div>
-            <div class="la-rtab-content" data-tab="tactical" style="display:none;">${buildList(reserveMap.Tactical)}</div>
-            <div class="la-rtab-content" data-tab="mech" style="display:none;">${buildList(reserveMap.Mech)}</div>
-            <div class="la-rtab-content" data-tab="custom" style="display:none;">
-                <div style="display:flex;gap:2px;margin-bottom:6px;">${subtypeBtns}</div>
-                <div class="form-group"><label style="font-size:0.85em;">Resource Name</label><input type="text" id="cr-name" placeholder="${localize('LA.common.name')}"></div>
-                <div class="form-group"><label style="font-size:0.85em;">Details</label><textarea id="cr-desc" rows="2" style="width:100%;" placeholder="${localize('LA.common.details')}"></textarea></div>
-                <button type="button" id="cr-add" style="width:100%;margin-top:4px;"><i class="fas fa-plus"></i> Add Reserve</button>
-            </div>
-            <div class="la-rtab-content" data-tab="project" style="display:none;">
-                <div class="form-group"><label style="font-size:0.85em;">Project Name</label><input type="text" id="pj-name" placeholder="${localize('LA.common.name')}"></div>
-                <div class="form-group"><label style="font-size:0.85em;">Details</label><textarea id="pj-desc" rows="2" style="width:100%;" placeholder="${localize('LA.common.details')}"></textarea></div>
-                <div style="display:flex;gap:10px;margin:4px 0;">
-                    <label style="display:flex;align-items:center;gap:3px;font-size:0.82em;"><input type="checkbox" id="pj-complicated"> Complicated</label>
-                    <label style="display:flex;align-items:center;gap:3px;font-size:0.82em;"><input type="checkbox" id="pj-finished"> Finished</label>
-                </div>
-                <div class="form-group"><label style="font-size:0.85em;">Requirements</label>${requirementCheckboxes}</div>
-                <div class="form-group"><label style="font-size:0.85em;">Other</label><input type="text" id="pj-custom-req" placeholder="${localize('LA.pilotReserves.ph.customRequirement')}"></div>
-                <button type="button" id="pj-add" style="width:100%;margin-top:4px;"><i class="fas fa-plus"></i> Add Project</button>
-            </div>
-            <div class="la-rtab-content" data-tab="org" style="display:none;">
-                <div class="form-group"><label style="font-size:0.85em;">Name</label><input type="text" id="org-name" placeholder="${localize('LA.pilotReserves.ph.orgName')}"></div>
-                <div class="form-group"><label style="font-size:0.85em;">Type</label><select id="org-type">${orgOpts}</select></div>
-                <div class="form-group"><label style="font-size:0.85em;">Description</label><textarea id="org-desc" rows="2" style="width:100%;" placeholder="${localize('LA.pilotReserves.ph.orgPurpose')}"></textarea></div>
-                <div class="form-group"><label style="font-size:0.85em;">Start with</label>
-                    <div style="display:flex;gap:3px;">
-                        <a class="la-org-start active" data-val="efficiency" style="flex:1;padding:4px;font-size:0.82em;text-align:center;cursor:pointer;border:1px solid var(--la-edge);border-radius:3px;background:var(--primary-color);color:#fff;user-select:none;">Efficiency (+2)</a>
-                        <a class="la-org-start" data-val="influence" style="flex:1;padding:4px;font-size:0.82em;text-align:center;cursor:pointer;border:1px solid var(--la-edge);border-radius:3px;background:color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);color:var(--la-ink);user-select:none;">Influence (+2)</a>
-                    </div>
-                </div>
-                <button type="button" id="org-add" style="width:100%;margin-top:4px;"><i class="fas fa-plus"></i> Add Organization</button>
-            </div>
-        </div>`;
-
-    new Dialog({
+    new LADialog({
         title: localizeFormat('LA.dialogTitle.reservesFor', { name: pilot.name }),
         content: BODY,
         buttons: { close: { label: localize('LA.common.close') } },
@@ -141,21 +99,21 @@ export async function openAddReserveDialog(tokenOrActor)
         {
             html.find('.la-rtab').on('click', function ()
             {
-                html.find('.la-rtab').removeClass('active').css({ background: 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)', color: 'var(--la-ink)' });
-                $(this).addClass('active').css({ background: 'var(--primary-color)', color: '#fff' });
+                html.find('.la-rtab').removeClass('active');
+                $(this).addClass('active');
                 html.find('.la-rtab-content').hide();
                 html.find(`.la-rtab-content[data-tab="${$(this).data('tab')}"]`).show();
                 html.find('#la-reserve-body').scrollTop(0);
             });
             html.find('.la-subtype-btn').on('click', function ()
             {
-                html.find('.la-subtype-btn').removeClass('active').css({ background: 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)', color: 'var(--la-ink)' });
-                $(this).addClass('active').css({ background: 'var(--primary-color)', color: '#fff' });
+                html.find('.la-subtype-btn').removeClass('active');
+                $(this).addClass('active');
             });
             html.find('.la-org-start').on('click', function ()
             {
-                html.find('.la-org-start').removeClass('active').css({ background: 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)', color: 'var(--la-ink)' });
-                $(this).addClass('active').css({ background: 'var(--primary-color)', color: '#fff' });
+                html.find('.la-org-start').removeClass('active');
+                $(this).addClass('active');
             });
 
             html.on('click', '.la-add-btn', async (ev) =>

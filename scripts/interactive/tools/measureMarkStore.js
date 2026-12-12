@@ -84,7 +84,7 @@ function createSingleMarkStore(colorFn = () => TG.placed, above = false, haloFn 
             }
         }
 
-        paintDashedFootprint(gfx, cells, colorFn(marks[0]), { halo: haloFn(marks[0]) });
+        paintDashedFootprint(gfx, cells, colorFn(marks[0]));
     };
 
     let drawn = false;

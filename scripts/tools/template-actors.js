@@ -11,6 +11,11 @@ function hardCoverLosFlags()
     return { blocksLineOfSight: !flagOnly, blocksLaLosOnly: flagOnly };
 }
 
+export function hardCoverTokenFlags()
+{
+    return { awarenessMode: 'simple', solid: true, ...hardCoverLosFlags() };
+}
+
 const TEMPLATE_DEFINITIONS = {
     throw: {
         version: 1,
@@ -61,7 +66,7 @@ const TEMPLATE_DEFINITIONS = {
                 displayBars: CONST.TOKEN_DISPLAY_MODES.NONE,
                 disposition: CONST.TOKEN_DISPOSITIONS.NEUTRAL,
                 bar1: { attribute: 'hp' },
-                flags: { [MODULE_ID]: { awarenessMode: 'simple', solid: true, ...hardCoverLosFlags() } }
+                flags: { [MODULE_ID]: hardCoverTokenFlags() }
             }
         })
     },
@@ -224,4 +229,4 @@ Hooks.once('ready', async () =>
     await syncHardCoverFlags();
 });
 
-export const TemplateActorsAPI = { syncTemplateActors, getEnvironmentActor };
+export const TemplateActorsAPI = { syncTemplateActors, getEnvironmentActor, hardCoverTokenFlags };

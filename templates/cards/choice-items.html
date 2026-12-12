@@ -1,0 +1,5 @@
+{{#each choices}}<div class="la-choice-item {{{doneClass}}} {{{disabledClass}}}" data-choice-index="{{@index}}"{{#if title}} title="{{{title}}}"{{/if}}>
+    {{#if iconSrc}}<img class="la-pick-icon la-hud-icon--{{#if iconWhite}}white{{else}}dark{{/if}}" src="{{{iconSrc}}}">{{else if iconClass}}<i class="{{{iconClass}}} la-pick-icon"></i>{{/if}}
+    <span class="la-choice-text">{{{text}}}</span>
+    {{#if done}}<span class="la-choice-status"><i class="fas fa-check"></i></span>{{/if}}
+</div>{{/each}}

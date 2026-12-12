@@ -1,10 +1,11 @@
 import { getPendingUpdate } from "./version-check.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
-import { localize, escapeHtml } from "../tools/string-utils.js";
+import { localize } from "../tools/string-utils.js";
 import { getSupabase } from "./supabase-client.js";
 import { getOrCreateInstallId } from "./telemetry.js";
 import { afterFirstRun } from "./first-run-queue.js";
-import { escapeAttr as _escAttr } from "../tools/misc-tools.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 import { MODULE_ID } from "../tools/constants.js";
 const NEWS_REPO = "Agraael/lancer-automations";
@@ -16,11 +17,6 @@ const SEEN_SETTING = "seenNewsIds";
 const NEWS_CONSENT_KEY = "dataConsent";
 const NEWS_PENDING = "pending";
 const POLL_RESPONDED_SETTING = "respondedPollIds";
-
-const HISTORY_HINT = `<p style="margin-top: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--la-accent) 8%, transparent); border-left: 3px solid var(--la-accent); border-radius: 2px; font-size: 0.9em;">
-    <i class="fas fa-info-circle"></i> Past news and release notes are available under
-    <b>Configure Settings → Module Settings → Lancer Automations → Tools → News & Releases</b>.
-</p>`;
 
 function _getRole()
 {
@@ -102,10 +98,10 @@ function _filterEntries(entries, { seen, role, version, isGM })
 
 // Optional `link` / `image` / `linkLabel` / `linkNote` on an entry render a preview card.
 // A missing or expired image hides itself rather than leaving a broken thumbnail.
-function _renderLinkCard(entry)
+function _linkCard(entry)
 {
     if (!entry?.link)
-        return "";
+        return null;
 
     let host = "";
 
@@ -116,44 +112,13 @@ function _renderLinkCard(entry)
     catch
     { /* keep it blank on a malformed url */ }
 
-    const href = _escAttr(entry.link);
-    const label = _escAttr(entry.linkLabel || entry.title || entry.link);
-    const note = entry.linkNote ? `<div style="font-size:0.85em; opacity:0.8; margin-top:2px;">${_escAttr(entry.linkNote)}</div>` : "";
-    const hostLine = host ? `<div style="font-size:0.78em; opacity:0.6; margin-top:3px;">${_escAttr(host)}</div>` : "";
-
-    const thumb = entry.image
-        ? `<img src="${_escAttr(entry.image)}" alt="" onerror="this.style.display='none'"
-                style="width:96px; height:96px; object-fit:cover; border-radius:2px; flex:0 0 auto; border:1px solid color-mix(in srgb, var(--la-accent) 25%, transparent);">`
-        : "";
-
-    return `
-        <a href="${href}" target="_blank" rel="noopener"
-           style="display:flex; gap:10px; align-items:center; margin-top:10px; padding:8px;
-                  border:1px solid color-mix(in srgb, var(--la-accent) 35%, transparent); border-left-width:3px; border-radius:2px;
-                  background:color-mix(in srgb, var(--la-accent) 6%, transparent); text-decoration:none; color:inherit;">
-            ${thumb}
-            <div style="min-width:0;">
-                <div style="font-weight:bold; color:var(--la-accent-text);">${label}</div>
-                ${note}
-                ${hostLine}
-            </div>
-        </a>
-    `;
+    return { href: entry.link, label: entry.linkLabel || entry.title || entry.link, note: entry.linkNote, host, image: entry.image };
 }
 
 function _renderEntry(entry)
 {
-    const dateLine = entry.date ? `<div style="opacity:0.7; font-size:0.85em; margin-bottom:4px;">${entry.date}</div>` : "";
     const body = Array.isArray(entry.body) ? entry.body.join("") : (entry.body ?? "");
-    return `
-        <div style="border-bottom: 1px solid color-mix(in srgb, var(--la-accent) 20%, transparent); padding: 10px 4px;">
-            <div style="font-weight: bold; font-size: 1.1em; color: var(--la-accent-text);">${entry.title ?? ""}</div>
-            ${dateLine}
-            <div style="line-height: 1.5;">${body}</div>
-            ${_renderLinkCard(entry)}
-            ${_renderPoll(entry)}
-        </div>
-    `;
+    return renderLATemplateSync("news/entry.html", { title: entry.title ?? "", date: entry.date, showDate: !!entry.date, body, link: _linkCard(entry), poll: _poll(entry) });
 }
 
 function _pollState(entry)
@@ -177,84 +142,54 @@ function _pollState(entry)
     return { poll, expired, responded };
 }
 
-function _renderField(field)
+function _field(field)
 {
     const name = String(field?.name ?? "").trim();
     if (!name)
-        return "";
+        return null;
 
-    const label = String(field?.label ?? name);
-    const placeholderAttr = field?.placeholder ? `placeholder="${escapeHtml(field.placeholder)}"` : "";
-    const required = field?.required ? "required" : "";
-    let input;
+    const isSelect = field?.type === "select" && Array.isArray(field.options);
 
-    if (field?.type === "select" && Array.isArray(field.options))
-    {
-        const opts = field.options.map(opt =>
-        {
-            const value = typeof opt === "object" ? String(opt.value ?? "") : String(opt);
-            const optLabel = typeof opt === "object" ? String(opt.label ?? opt.value ?? "") : String(opt);
-            return `<option value="${escapeHtml(value)}">${optLabel}</option>`;
-        }).join("");
+    const options = isSelect
+        ? field.options.map(opt => ({
+            value: typeof opt === "object" ? String(opt.value ?? "") : String(opt),
+            label: typeof opt === "object" ? String(opt.label ?? opt.value ?? "") : String(opt),
+        }))
+        : [];
 
-        input = `<select name="${name}" ${required} style="width:100%;"><option value=""></option>${opts}</select>`;
-    }
-    else if (field?.type === "textarea")
-        input = `<textarea name="${name}" ${required} ${placeholderAttr} rows="3" style="width:100%; resize:vertical;"></textarea>`;
-    else
-    {
-        const type = field?.type === "number" ? "number" : "text";
-        const min = field?.min != null ? `min="${field.min}"` : "";
-        const max = field?.max != null ? `max="${field.max}"` : "";
-        input = `<input type="${type}" name="${name}" ${required} ${placeholderAttr} ${min} ${max} style="width:100%;"/>`;
-    }
-
-    return `
-        <label style="display:flex; flex-direction:column; gap:2px; font-size:0.9em;">
-            <span>${label}${field?.required ? ' <span style="opacity:0.6">*</span>' : ""}</span>
-            ${input}
-        </label>
-    `;
+    return {
+        name,
+        label: String(field?.label ?? name),
+        required: !!field?.required,
+        placeholder: field?.placeholder,
+        isSelect,
+        isTextarea: !isSelect && field?.type === "textarea",
+        options,
+        type: field?.type === "number" ? "number" : "text",
+        hasMin: field?.min != null,
+        min: field?.min,
+        hasMax: field?.max != null,
+        max: field?.max,
+    };
 }
 
-function _renderPoll(entry)
+function _poll(entry)
 {
     const pollInfo = _pollState(entry);
     if (!pollInfo)
-        return "";
+        return null;
 
     const { poll, expired, responded } = pollInfo;
-
-    const wrap = (inner) => `
-        <div class="lancer-poll" data-poll-id="${entry.id}" data-poll-table="${poll.tableName}"
-             style="margin-top: 12px; padding: 10px 12px; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border: 1px solid color-mix(in srgb, var(--la-accent) 20%, transparent); border-radius: 4px;">
-            ${poll.title ? `<div style="font-weight:bold; margin-bottom:4px;">${poll.title}</div>` : ""}
-            ${poll.intro ? `<div style="font-size:0.9em; margin-bottom:8px;">${poll.intro}</div>` : ""}
-            ${inner}
-        </div>
-    `;
-
-    if (expired)
-        return wrap(`<div style="font-size:0.85em; opacity:0.7;">This poll closed on ${poll.expiresAt}.</div>`);
-    if (responded)
-        return wrap(`<div style="font-size:0.85em; opacity:0.8;"><i class="fas fa-check"></i> Thanks, your response was recorded.</div>`);
-
-    const fieldsHtml = poll.fields.map(_renderField).join("");
-
-    const closesLine = poll.expiresAt
-        ? `<div style="font-size:0.8em; opacity:0.7; margin-bottom:6px;"><i class="far fa-clock"></i> Closes on ${poll.expiresAt}.</div>`
-        : "";
-
-    return wrap(`
-        ${closesLine}
-        <form class="poll-form" style="display:flex; flex-direction:column; gap:6px;">
-            ${fieldsHtml}
-            <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
-                <button type="submit" style="padding:4px 12px; flex:0 0 auto; color: var(--la-ink);">Submit</button>
-                <span class="poll-status" style="font-size:0.85em; opacity:0.8;"></span>
-            </div>
-        </form>
-    `);
+    return {
+        id: entry.id,
+        table: poll.tableName,
+        title: poll.title,
+        intro: poll.intro,
+        expired,
+        responded,
+        expiresAt: poll.expiresAt,
+        fields: poll.fields.map(_field).filter(Boolean),
+    };
 }
 
 function _collectInstallContext()
@@ -367,13 +302,7 @@ function _renderRelease(release)
         }
     }
 
-    return `
-        <div style="border-bottom: 1px solid color-mix(in srgb, var(--la-accent) 20%, transparent); padding: 10px 4px;">
-            <div style="font-weight: bold; font-size: 1.1em; color: var(--la-accent-text);">${release.tag_name ?? ""}</div>
-            <div style="opacity:0.7; font-size:0.85em; margin-bottom:4px;">${date}</div>
-            <div style="line-height: 1.5;">${bodyHtml}</div>
-        </div>
-    `;
+    return renderLATemplateSync("news/entry.html", { title: release.tag_name ?? "", date, showDate: true, body: bodyHtml });
 }
 
 async function _markSeen(entries)
@@ -401,17 +330,8 @@ function _renderUpdate(update)
         }
     }
 
-    return `
-        <div style="padding: 10px 4px;">
-            <p>A new version of <b>${module.title}</b> is available: <span style="color: var(--la-accent-text);"><b>v${newVersion}</b></span> (current: v${module.version}).</p>
-            <p>You can update via the Foundry VTT Module Manager.</p>
-            <p style="margin-top: 8px;">If you like this module, you can support it on <a href="https://www.patreon.com/c/LaSossis" target="_blank" rel="noopener"><b>Patreon</b></a> or <a href="https://ko-fi.com/lasossis" target="_blank" rel="noopener"><b>Ko-fi</b></a>. Patron money goes into commissioned art and assets for LA, and the occasional dead PC part. Updates and previews land there too.</p>
-            ${notesHtml ? `<div style="margin-top: 10px; padding: 10px; border: 1px solid var(--la-edge); border-radius: 4px; background: var(--la-raise); max-height: 35vh; overflow-y: auto;">${notesHtml}</div>` : ""}
-        </div>
-    `;
+    return renderLATemplateSync("news/update.html", { title: module.title, newVersion, version: module.version, notes: notesHtml });
 }
-
-const SCROLL_STYLE = "max-height: 60vh; overflow-y: auto; padding: 6px 10px;";
 
 function _showCombinedDialog({ news, update, firstRun })
 {
@@ -422,7 +342,7 @@ function _showCombinedDialog({ news, update, firstRun })
         return;
 
     const newsBody = hasNews
-        ? news.map(_renderEntry).join("") + (firstRun ? HISTORY_HINT : "")
+        ? news.map(_renderEntry).join("") + (firstRun ? renderLATemplateSync("news/hint.html") : "")
         : "";
 
     const updateBody = hasUpdate ? _renderUpdate(update) : "";
@@ -441,34 +361,12 @@ function _showCombinedDialog({ news, update, firstRun })
     if (hasNews && hasUpdate)
     {
         bindTabs = true;
-        content = `
-            <nav class="sheet-tabs tabs" data-group="lancer-news-popup-tabs" style="margin-bottom: 6px;">
-                <a class="item active" data-tab="news"><i class="fas fa-newspaper"></i> News</a>
-                <a class="item" data-tab="update"><i class="fas fa-tag"></i> Update Available</a>
-            </nav>
-            <section class="tab active" data-tab="news" style="${SCROLL_STYLE}">${newsBody}</section>
-            <section class="tab" data-tab="update" style="${SCROLL_STYLE} display: none;">${updateBody}</section>
-        `;
+        content = renderLATemplateSync("news/popup.html", { tabs: true, news: newsBody, update: updateBody });
     }
     else if (hasNews)
-    {
-        const heading = firstRun ? "LATEST NEWS" : "WHAT'S NEW";
-        content = `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">${heading}</div>
-            </div>
-            <div style="${SCROLL_STYLE}">${newsBody}</div>
-        `;
-    }
+        content = renderLATemplateSync("news/popup.html", { heading: firstRun ? "LATEST NEWS" : "WHAT'S NEW", body: newsBody });
     else
-    {
-        content = `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">UPDATE AVAILABLE</div>
-            </div>
-            <div style="${SCROLL_STYLE}">${updateBody}</div>
-        `;
-    }
+        content = renderLATemplateSync("news/popup.html", { heading: "UPDATE AVAILABLE", body: updateBody });
 
     const ackUpdate = () =>
     {
@@ -482,7 +380,7 @@ function _showCombinedDialog({ news, update, firstRun })
             _markSeen(news);
     };
 
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title,
         content,
         buttons: {
@@ -573,24 +471,12 @@ export async function openNewsHistory()
 
     const newsEntries = _sortByDateDesc(Array.isArray(newsPayload?.entries) ? newsPayload.entries : []);
 
-    const newsHtml = newsEntries.length
-        ? newsEntries.map(_renderEntry).join("")
-        : '<p style="padding: 10px; opacity: 0.7;">No news yet.</p>';
+    const content = renderLATemplateSync("news/history.html", {
+        news: newsEntries.map(_renderEntry).join(""),
+        releases: releases.map(_renderRelease).join(""),
+    });
 
-    const releasesHtml = releases.length
-        ? releases.map(_renderRelease).join("")
-        : '<p style="padding: 10px; opacity: 0.7;">Could not load releases (offline or rate-limited).</p>';
-
-    const content = `
-        <nav class="sheet-tabs tabs" data-group="lancer-news-tabs" style="margin-bottom: 6px;">
-            <a class="item active" data-tab="news"><i class="fas fa-newspaper"></i> News</a>
-            <a class="item" data-tab="releases"><i class="fas fa-tag"></i> Releases</a>
-        </nav>
-        <section class="tab active" data-tab="news" style="height: 70vh; overflow-y: auto; padding: 0 6px;">${newsHtml}</section>
-        <section class="tab" data-tab="releases" style="height: 70vh; overflow-y: auto; padding: 0 6px; display: none;">${releasesHtml}</section>
-    `;
-
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.lancerAutomationsNewsReleases'),
         content,
         buttons: {

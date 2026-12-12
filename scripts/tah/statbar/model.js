@@ -160,15 +160,29 @@ export function _armorTicks(actor)
     return Math.max(0, Math.min(8, actor.system?.armor ?? 0));
 }
 
-export function _hubExtraLines(actor, tokenDoc)
+function _visibleExtras(actor, tokenDoc)
 {
-    const extras = (getLAFlag(tokenDoc, FLAG_EXTRAS) ?? []).filter(/** @type {any} */ extra => _resolveExtraBarValues(actor, extra).ownerOk);
-    return _groupExtrasIntoLines(extras).map(line => line.entries.map(({ entry, width }) =>
-    {
-        const { value, max } = _resolveExtraBarValues(actor, entry);
-        const stops = entry?.color?.stops?.length ? entry.color.stops : ['#888888'];
-        return { entry, width, value, max, segments: Math.max(1, Math.round(max)), color: stops[0] };
-    }));
+    return (getLAFlag(tokenDoc, FLAG_EXTRAS) ?? []).filter(/** @type {any} */ extra => _resolveExtraBarValues(actor, extra).ownerOk);
+}
+
+function _extraView(actor, entry, width)
+{
+    const { value, max } = _resolveExtraBarValues(actor, entry);
+    const stops = entry?.color?.stops?.length ? entry.color.stops : ['#888888'];
+    return { entry, width, value, max, segments: Math.max(1, Math.round(max)), color: stops[0] };
+}
+
+export function _hubExtraLines(actor, tokenDoc, { skipStrips = false } = {})
+{
+    return _groupExtrasIntoLines(_visibleExtras(actor, tokenDoc), { skipStrips })
+        .map(line => line.entries.map(({ entry, width }) => _extraView(actor, entry, width)));
+}
+
+export function _hubExtraStrips(actor, tokenDoc)
+{
+    return _visibleExtras(actor, tokenDoc)
+        .filter(/** @type {any} */ extra => extra?.layoutMode === 'strip')
+        .map(/** @type {any} */ extra => _extraView(actor, extra, Math.max(1, Math.min(100, Number(extra?.widthPct) || 100))));
 }
 
 export function getStatHubModel(token)

@@ -1,0 +1,10 @@
+{{#each rows}}
+<div class="te-preset-row" data-cat="{{this.cat}}" data-prefix="{{prefix}}" data-name="{{name}}">
+    <span class="te-preset-cat">{{label}}</span>
+    <span class="te-preset-name">{{name}}</span>
+    <button type="button" class="te-btn-icon manage-preset-load te-preset-btn" title="Load in its tab"><i class="fas fa-file-import"></i></button>
+    <button type="button" class="te-btn-icon manage-preset-delete te-preset-btn" title="Delete"><i class="fas fa-trash"></i></button>
+</div>
+{{else}}
+<p class="te-preset-empty">No presets saved.</p>
+{{/each}}

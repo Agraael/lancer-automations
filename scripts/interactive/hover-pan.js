@@ -1,6 +1,6 @@
 const PAN_DELAY_MS = 300;
 const PAN_HOLD_MS = 1000;
-const PAN_HOSTS = '.la-choice-item, .la-pan-clip';
+const PAN_HOSTS = '.la-choice-item, .la-rx-strip, .la-pan-clip';
 
 let hovered = null;
 let pans = [];

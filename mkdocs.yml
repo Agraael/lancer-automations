@@ -77,7 +77,8 @@ extra_javascript:
   - assets/la-anchor.js
 
 plugins:
-  - search
+  - search:
+      separator: '[\s\-,:!=\[\]()"/]+|(?!\b)(?=[A-Z][a-z])|\.(?!\d)|&[lg]t;'
 
 nav:
   - Home: index.md

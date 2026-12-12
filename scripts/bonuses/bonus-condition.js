@@ -1,5 +1,6 @@
 // Which bonuses carry a runtime gate. Leaf module so the token effect painter can use it too.
-import { getLAFlag, getLAFlags } from '../tools/flag-utils.js';
+import { getLAFlags } from '../tools/flag-utils.js';
+import { getGlobalBonuses } from './genericBonuses.js';
 
 const SUMMARY = 'Conditional: only applies while its condition passes.';
 
@@ -99,12 +100,12 @@ export function linkedBonusConditionLines(actor, effect)
     return bonus ? getBonusConditionLines(bonus) : [];
 }
 
-function linkedBonus(/** @type {any} */ actor, /** @type {any} */ effect)
+export function linkedBonus(/** @type {any} */ actor, /** @type {any} */ effect)
 {
     const linkedBonusId = getLAFlags(effect)?.linkedBonusId;
     if (!linkedBonusId || !actor)
         return null;
-    return (getLAFlag(actor, 'global_bonuses') || []).find((/** @type {any} */ entry) => entry.id === linkedBonusId) ?? null;
+    return getGlobalBonuses(actor).find((/** @type {any} */ entry) => entry.id === linkedBonusId) ?? null;
 }
 
 /**

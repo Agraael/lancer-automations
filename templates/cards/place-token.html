@@ -1,0 +1,18 @@
+{{#if isMultiActor}}<h3 class="la-section-header lancer-border-primary">Select Actor</h3>
+<div class="la-actor-selector" data-role="actor-selector"></div>{{/if}}
+<h3 class="la-section-header lancer-border-primary">Tokens to Place</h3>
+<div class="la-card-place-opts">
+    <label class="la-card-toggle is-tight"><input type="checkbox" data-role="placetoken-auto-elev" class="la-card-check"> Auto elevation</label>
+    {{#if showLosToggle}}<label class="la-card-toggle is-tight" title="Placement range shown and checked with line of sight"><input type="checkbox" data-role="placetoken-los" {{#if losOn}}checked{{/if}} class="la-card-check"> Line of sight</label>{{/if}}
+    <span class="la-card-place-hint">Use <kbd>{{{keys.down}}}</kbd> / <kbd>{{{keys.up}}}</kbd> to offset before placing.</span>
+</div>
+<div class="la-card-place-limits">
+    <label class="la-card-field" title="Placement range (blank = unlimited)">Range <input type="number" data-role="placetoken-range" value="{{{range}}}" min="0" max="99" class="la-card-num"></label>
+    <label class="la-card-field" title="Max tokens (blank = unlimited)">Count <input type="number" data-role="placetoken-count" value="{{{count}}}" min="1" max="20" class="la-card-num"></label>
+</div>
+<div class="la-card-place-warn">
+    <i class="fas fa-info-circle"></i>Placing outside range is allowed; out-of-range spots only show a soft warning.
+</div>
+<div class="la-placed-tokens" data-role="token-list">
+    <div class="la-empty-state">No tokens placed</div>
+</div>

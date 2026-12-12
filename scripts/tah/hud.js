@@ -1,10 +1,10 @@
 /* global $, window, game, ui, Hooks */
 
-import { HudCategories, rankText } from './hud-categories.js';
+import { HudCategories, rankText, ACTIVATION_GLYPHS } from './hud-categories.js';
 import { getTokenDispositionInfo } from '../tools/misc-tools.js';
 import { activationSpendKinds } from '../tools/action-economy.js';
-import { armFreeUse } from './tape-changes.js';
-import { isForceFreeMovement } from '../movement/keybindings.js';
+import { armFreeUse, armCostOption } from './tape-changes.js';
+import { isFreeActionHeld } from '../movement/keybindings.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { rankParts } from '../utils/lancer-token.js';
 import { MODULE_ID } from '../tools/constants.js';
@@ -14,7 +14,7 @@ import { laHudRenderIcon, laHudSizeMark, laHudStripeStyle, applyStripeStyle, mar
 import { onHudRowHover, deactivateRangePreview, cleanupDetachedRangePreviews, transferRangePreviewOwner } from './hover.js';
 import { setFavoriteWheel, openFavoritePopup, favKeyOf, legacyFavKeyOf, favoriteWheelOf, applyFavMark, clearFavMark, collectFavorites } from './favorites.js';
 import { buildStatsEl, resetStatsExpanded } from './stats-bar.js';
-import { effectTileEntries, effectTilesHtml, ensureEffectTileStyle } from './effect-tiles.js';
+import { effectTileEntries, effectTilesHtml } from './effect-tiles.js';
 import { effectTooltipData, showStatusTooltip, moveStatusTooltip } from '../bonuses/status-tooltip.js';
 import { buildPortrait, buildPortraitRail, resolvePortraitSrc } from './portrait.js';
 import { buildCombatBar } from './combat-bar.js';
@@ -28,7 +28,9 @@ import { BondPanel } from './bond-panel.js';
 import { playUiSound } from './sound.js';
 import { localize, escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { inkOn } from '../tools/color-utils.js';
+import { intelNameView } from '../tools/intel.js';
 import { BG_DEFAULT, BG_ACTIVE, TEXT_DEFAULT, TEXT_ACTIVE } from './hud-palette.js';
 import { buildValueCell, refreshToggleCells, refreshValueCells, activateValueCell } from './value-cells.js';
 import { getNarrativeLinkedActor, getNarrativeRoster, openNarrativePilotMenu, openNarrativeLinkDialog } from './narrative-roster.js';
@@ -75,6 +77,7 @@ function closeCol(col, duration = 90)
 const KB_MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
 const FREE_USE_KINDS = new Set(['quick', 'full', 'reaction']);
 const PLAIN_ATTACK_CUE = 'attack';
+const ALT_CUE = 'alt';
 const PANEL_SCROLL = '.la-hud-glossary-list, .la-hud-log-list, .la-hud-bond-body';
 
 // Profile switches from anywhere (TAH row, popup dot, sheet) refresh an open weapon popup in place.
@@ -371,7 +374,7 @@ export class LancerHUD
         const entries = effectTileEntries(actor);
         if (!entries.length)
             return null;
-        ensureEffectTileStyle();
+
         const strip = $(htmlToElement(`<div class="la-hud-fxtop">${effectTilesHtml(entries, { titles: false })}</div>`));
         strip.find('.la-stat-plate-tile').each((index, tile) =>
         {
@@ -432,12 +435,19 @@ export class LancerHUD
 
         if (hover.kind === PLAIN_ATTACK_CUE)
         {
-            if (isForceFreeMovement())
+            if (isFreeActionHeld())
                 hover.row.append(`<span class="la-free-mark la-attack-mark">${escapeHtml(localize('LA.tokenHud.attackMark'))}</span>`);
             return;
         }
 
-        if (isForceFreeMovement() && FREE_USE_KINDS.has(hover.kind))
+        if (hover.kind === ALT_CUE)
+        {
+            if (isFreeActionHeld())
+                hover.row.append(`<span class="la-free-mark">${escapeHtml(hover.altMark ?? '')}</span>`);
+            return;
+        }
+
+        if (isFreeActionHeld() && FREE_USE_KINDS.has(hover.kind))
         {
             hover.row.append(`<span class="la-free-mark">${escapeHtml(localize('LA.tokenHud.freeMark'))}</span>`);
             return;
@@ -834,7 +844,9 @@ export class LancerHUD
             _dispLabel = d.label;
         }
 
-        const titleEl = $(htmlToElement(`<div class="la-hud-token-title"><span class="la-hud-token-name"><span class="la-hud-clip"><span class="la-hud-pan">${escapeHtml(tokenName)}</span></span></span></div>`));
+        const nameNumber = !this._narrativeMode && this._tokens.length <= 1 && this._token ? intelNameView(game.user, this._token).number : null;
+        const numberHtml = nameNumber ? `<span class="la-name-num">${nameNumber}</span>` : '';
+        const titleEl = $(htmlToElement(`<div class="la-hud-token-title"><span class="la-hud-token-name"><span class="la-hud-clip"><span class="la-hud-pan">${escapeHtml(tokenName)}${numberHtml}</span></span></span></div>`));
         const setNarrativeActor = (uuid) => this._setNarrativeActor(uuid);
 
         if (this._narrativeMode)
@@ -878,8 +890,15 @@ export class LancerHUD
         }
 
         const rank = (this._tokens?.length ?? 0) > 1 ? null : rankParts(actor);
+
         if (rank)
-            titleEl.find('.la-hud-token-name').before(`<span class="la-hud-token-rank"><span class="la-hud-rank-kind">${rank.kind}</span><span class="la-hud-rank-num">${rank.value}</span></span>`);
+        {
+            const rankInner = rank.icon
+                ? `<i class="la-rank-icon" aria-label="${rank.kind}${rank.value}" style="-webkit-mask-image:url('${rank.icon}');mask-image:url('${rank.icon}')"></i>`
+                : `<span class="la-hud-rank-kind">${rank.kind}</span><span class="la-hud-rank-num">${rank.value}</span>`;
+
+            titleEl.find('.la-hud-token-name').before(`<span class="la-hud-token-rank">${rankInner}</span>`);
+        }
 
         const statsEl = (this._narrativeMode && !actor) ? $(document.createElement('div')) : buildStatsEl(actor, this._token);
         const combatBar = this._narrativeMode ? $(document.createElement('div')) : buildCombatBar(actor, this._token);
@@ -1041,7 +1060,7 @@ export class LancerHUD
         nameSpan.on('mouseenter', () =>
         {
             playUiSound('statusHover');
-            nameSpan.css({ color: 'var(--tah-red-glyph)', cursor: 'pointer' });
+            nameSpan.addClass('la-hud-token-name--hot');
             const clip = nameSpan.find('.la-hud-clip')[0];
             const pan  = nameSpan.find('.la-hud-pan')[0];
 
@@ -1054,7 +1073,7 @@ export class LancerHUD
         });
         nameSpan.on('mouseleave', () =>
         {
-            nameSpan.css({ color: '', cursor: '' });
+            nameSpan.removeClass('la-hud-token-name--hot');
             nameSpan.find('.la-hud-clip').stop(true).animate({ scrollLeft: 0 }, { duration: 120, easing: 'swing' });
         });
         nameSpan.on('click', () =>
@@ -1100,7 +1119,7 @@ export class LancerHUD
                 return; // rows stay clickable; drag only from the bars
             ev.preventDefault();
             dragStart = { x: ev.clientX, y: ev.clientY, left: parseInt(hud.css('left')), top: parseInt(hud.css('top')) };
-            hud.css('cursor', 'grabbing');
+            hud.addClass('la-hud--grabbing');
         });
         $(document).off('mousemove.la-hud-drag mouseup.la-hud-drag');
         $(document).on('mousemove.la-hud-drag', (ev) =>
@@ -1119,7 +1138,7 @@ export class LancerHUD
 
             const moved = parseInt(hud.css('left')) !== dragStart.left || parseInt(hud.css('top')) !== dragStart.top;
             dragStart = null;
-            hud.css('cursor', '');
+            hud.removeClass('la-hud--grabbing');
             if (!moved)
                 return;
 
@@ -1282,8 +1301,14 @@ export class LancerHUD
             ...panelOptions,
             tokens: this._tokens,
             ...this._depthCallbacks(),
-            suppressCollapse: (on) => { this._pickerSuppress = on; },
-            extendCollapse: () => { this._collapseBonusMs = 1000; },
+            suppressCollapse: (on) =>
+            {
+                this._pickerSuppress = on;
+            },
+            extendCollapse: () =>
+            {
+                this._collapseBonusMs = 1000;
+            },
         });
         this._logPanelInstance = new LogPanel(panelOptions);
         this._glossaryPanelInstance = new GlossaryPanel(panelOptions);
@@ -1369,7 +1394,7 @@ export class LancerHUD
         const setSearchOpen = (/** @type {boolean} */ open, { animate = true } = {}) =>
         {
             menuLabel.toggleClass('la-hud-menu-band--search', open);
-            searchIcon.css('opacity', open ? '1' : '0.55');
+            searchIcon.toggleClass('la-hud-search-toggle--open', open);
             searchBar.stop(true, true);
 
             if (open && animate)
@@ -1778,6 +1803,8 @@ export class LancerHUD
                 row.addClass('la-hud-indent');
             if (item.mountKey != null)
                 row.attr('data-la-mount', item.mountKey);
+            if (item.costMark && !item.statusKind && !item.softDisabled)
+                this._addCostMark(row, item.costMark);
 
             if (item.glowMounts?.length)
             {
@@ -1787,7 +1814,7 @@ export class LancerHUD
 
             if (item.onBadgeClick)
             {
-                row.find('.la-hud-badge').css('cursor', 'pointer').on('click', (ev) =>
+                row.find('.la-hud-badge').addClass('la-hud-badge--clickable').on('click', (ev) =>
                 {
                     ev.stopPropagation();
                     item.onBadgeClick();
@@ -1821,17 +1848,17 @@ export class LancerHUD
             {
                 applyStripeStyle(row, _stripeStyle);
                 if (!_stripeStyle.light)
-                    row.find('.la-hud-fav-mark').css('color', '#fff');
+                    row.find('.la-hud-fav-mark').addClass('la-hud-fav-mark--on-dark');
                 if (item.softDisabled)
-                    row.css({ cursor: 'not-allowed' });
+                    row.addClass('la-hud-row--soft-disabled');
             }
 
             // Subtle automation hint: tiny rightward triangle attached to the left status bar (same color as the bar).
-            if (hasAutomation(item.hoverData?.item) || hasAutomation(item.hoverData?.action?.name ?? item.label))
+            if (item.hasAutomation ?? (hasAutomation(item.hoverData?.item) || hasAutomation(item.hoverData?.action?.name ?? item.label)))
             {
                 row.css('position', 'relative');
                 const _tickColor = _stripeStyle ? _stripeStyle.color : 'var(--primary-color)';
-                row.append(`<span class="la-hud-auto-tick" style="position:absolute;left:3px;top:50%;transform:translateY(-50%);width:0;height:0;border-left:4px solid ${_tickColor};border-top:3px solid transparent;border-bottom:3px solid transparent;pointer-events:none;"></span>`);
+                row.append(`<span class="la-hud-auto-tick" style="border-left-color:${_tickColor};"></span>`);
             }
 
             // Hover sound on leaf rows (and Log / Glossary) in hover mode, on every row in click-to-open mode.
@@ -1880,13 +1907,13 @@ export class LancerHUD
             {
                 const spendKinds = activationSpendKinds(item.spendActivation ?? item.activation ?? item.hoverData?.action?.activation ?? null);
                 const spendKind = spendKinds.at(-1) ?? null;
-                const cueKind = spendKind ?? (item.noRowClick ? PLAIN_ATTACK_CUE : null);
+                const cueKind = spendKind ?? (item.noRowClick ? PLAIN_ATTACK_CUE : (item.onAltClick ? ALT_CUE : null));
 
                 if (cueKind)
                 {
                     row.on('mouseenter', () =>
                     {
-                        this._spendHover = { row, kind: cueKind, kinds: spendKinds };
+                        this._spendHover = { row, kind: cueKind, kinds: [...spendKinds, ...(item.costCueKinds ?? [])], altMark: item.altMark };
                         this._paintSpendCue();
                     });
                     row.on('mouseleave', () =>
@@ -1897,10 +1924,13 @@ export class LancerHUD
                     });
                 }
 
-                const runAction = async (_event, { free = isForceFreeMovement() } = {}) =>
+                const runAction = async (_event, { free = isFreeActionHeld(), costOption = null } = {}) =>
                 {
+                    armCostOption(null, null);
                     if (spendKind)
                         armFreeUse(free && FREE_USE_KINDS.has(spendKind) ? this._actor : null);
+
+                    const useAlt = free && !!item.onAltClick;
                     playUiSound(item.clickSound ?? 'open');
 
                     const closeRows = () =>
@@ -1917,11 +1947,17 @@ export class LancerHUD
                         this._clearC1Active();
                     };
 
+                    if (costOption && item.costRun)
+                    {
+                        closeRows();
+                        return item.costRun(costOption);
+                    }
+
                     const context = item.choosesFirst ? this._choiceContext(row, closeRows) : undefined;
                     if (!context)
                         closeRows();
 
-                    const multi = this._tokens.length > 1 && item.broadcastFn;
+                    const multi = !useAlt && this._tokens.length > 1 && item.broadcastFn;
 
                     if (multi)
                     {
@@ -1941,7 +1977,7 @@ export class LancerHUD
 
                         try
                         {
-                            await item.onClick(context);
+                            await (useAlt ? item.onAltClick : item.onClick)(context);
                         }
                         finally
                         {
@@ -1959,6 +1995,7 @@ export class LancerHUD
 
                 row.data('laRunAction', runAction);
                 row.data('laFreeUse', FREE_USE_KINDS.has(spendKind));
+                row.data('laAltAction', item.onAltClick ? { icon: item.altIcon, title: item.altTitle } : null);
 
                 if (!item.noRowClick)
                     row.on('click', runAction);
@@ -1966,7 +2003,7 @@ export class LancerHUD
                 {
                     row.on('click', (event) =>
                     {
-                        if (!isForceFreeMovement())
+                        if (!isFreeActionHeld())
                             return;
                         event.stopImmediatePropagation();
                         runAction(event);
@@ -2810,6 +2847,15 @@ export class LancerHUD
         return $(htmlToElement(`<div class="la-hud-col lancer-scroll"><div class="la-hud-col-label">${label}</div></div>`));
     }
 
+    _addCostMark(row, mark)
+    {
+        const kind = String(mark.cost).toLowerCase();
+        if (!ACTIVATION_GLYPHS[kind])
+            return;
+        row.css({ position: 'relative' });
+        row.append(`<span class="la-hud-cost-mark la-hud-cost-mark--${kind}${mark.spent ? ' is-spent' : ''}"><i class="${ACTIVATION_GLYPHS[kind]}"></i></span>`);
+    }
+
     _makeRow(label, hasArrow, icon = null, activation = null, badge = null, badgeTone = null, count = 0, sizeLevel = null, labelHtml = null)
     {
         if (icon && labelHtml == null && typeof label === 'string')
@@ -2821,11 +2867,15 @@ export class LancerHUD
         if (mark)
             iconHtml = `<span class="la-hud-glyph${icon ? '' : ' la-hud-glyph--bare'}">${mark}${iconHtml}</span>`;
 
-        const countHtml = hasArrow && count > 0 ? `<span class="la-hud-count">${count}</span>` : '';
-        const arrow = hasArrow ? `<span class="la-hud-arrow">▶</span>` : '';
-        const actHtml = activation ? `<span class="la-hud-activation">[${escapeHtml(activation)}]</span>` : '';
-        const badgeHtml = badge ? `<span class="la-hud-badge la-hud-badge--${badgeTone ?? 'ok'}">${badge}</span>` : '';
-        const row = $(htmlToElement(`<div class="la-hud-row">${iconHtml}<span class="la-hud-clip"><span class="la-hud-pan">${labelHtml ?? escapeHtml(label)}${actHtml}</span></span>${badgeHtml}${countHtml}${arrow}</div>`));
+        const row = $(htmlToElement(renderLATemplateSync('tah/hud-row.html', {
+            icon: iconHtml,
+            label: labelHtml ?? escapeHtml(label),
+            activation,
+            badge,
+            tone: badgeTone ?? 'ok',
+            count: hasArrow && count > 0 ? count : null,
+            arrow: hasArrow,
+        })));
 
         const paintHover = () =>
         {
@@ -2872,7 +2922,7 @@ export class LancerHUD
 
     _showQuickTip(x, y, text)
     {
-        const tip = $(htmlToElement(`<div style="position:fixed;left:${x + 12}px;top:${y + 12}px;background:#111;color:#fff;padding:4px 8px;border-radius:3px;font-size:0.8em;pointer-events:none;z-index:200;opacity:0;transition:opacity 0.1s;">${text}</div>`));
+        const tip = $(htmlToElement(`<div class="la-hud-quick-tip" style="left:${x + 12}px;top:${y + 12}px;opacity:0;">${text}</div>`));
         tip.appendTo(document.body);
         requestAnimationFrame(() => tip.css('opacity', 1));
         setTimeout(() => tip.css('opacity', 0), 800);

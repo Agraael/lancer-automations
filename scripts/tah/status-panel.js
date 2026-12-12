@@ -15,7 +15,8 @@ import { HudPanel } from './hud-panel.js';
 import { openCursorMenu } from './cursor-menu.js';
 import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
-import { sourceName, remainingTurns, bonusText, showStatusTooltip, moveStatusTooltip, effectTooltipData, statusConfigText } from '../bonuses/status-tooltip.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { sourceName, remainingTurns, bonusText, bonusTooltipExtras, showStatusTooltip, moveStatusTooltip, effectTooltipData, statusConfigText } from '../bonuses/status-tooltip.js';
 import { v3ConditionLabel } from '../tools/v3-condition.js';
 import { STATUS_GROUP_ORDER, NPC_TIER_IDS, statusGroupKey } from './status-groups.js';
 import { getStoredPresets } from '../bonuses/effect-manager-widgets.js';
@@ -67,11 +68,6 @@ export function setEffectStack(effect, value)
 let _lastSearchQuery = '';
 let _lastDurationLabel = null;
 
-const BG_DEFAULT = 'var(--la-plate)';
-const BG_HOVER   = 'color-mix(in srgb, var(--la-plate), #000 12%)';
-// Row text: plate ink when inactive (flips with the plate), dark on the light active/permanent bg.
-const FG_DEFAULT = 'var(--la-ink)';
-const FG_ACTIVE  = '#111';
 const PRESET_KINDS = ['standard', 'custom', 'bonus'];
 
 function sectionCountHtml(count)
@@ -161,21 +157,11 @@ function refreshTileState(rowEl, actor, tokens, statusId)
     paintTile(rowEl, actor, statusId, effects, holders, total);
 }
 
-// active-row colors: yellow when any active effect is permanent, blue otherwise
-function rowColors(active, perm = false)
-{
-    return {
-        background: active ? (perm ? '#f0e0a0' : '#b8d4f0') : BG_DEFAULT,
-        borderLeftColor: active ? (perm ? '#a07020' : '#1a4a7a') : 'transparent',
-        color: active ? FG_ACTIVE : FG_DEFAULT,
-    };
-}
-
 function setRowActive(rowEl, active, perm = false)
 {
     rowEl.data('active', active);
     rowEl.data('permanent', active && perm);
-    rowEl.css(rowColors(active, perm));
+    rowEl.removeClass('la-hud-status-row--hot').toggleClass('la-hud-status-row--on', active).toggleClass('la-hud-status-row--perm', active && perm);
 }
 
 export class StatusPanel extends HudPanel
@@ -360,7 +346,7 @@ export class StatusPanel extends HudPanel
             {
                 playUiSound('statusHover');
                 if (!$(this).data('active'))
-                    $(this).css({ background: BG_HOVER, borderLeftColor: 'var(--la-edge)' });
+                    $(this).addClass('la-hud-status-row--hot');
 
                 const self = $(this);
                 tooltipTimer = setTimeout(() =>
@@ -381,7 +367,7 @@ export class StatusPanel extends HudPanel
             {
                 clearTimeout(tooltipTimer); tooltipTimer = null;
                 tooltipEl?.remove(); tooltipEl = null;
-                $(this).css(rowColors($(this).data('active'), $(this).data('permanent')));
+                $(this).removeClass('la-hud-status-row--hot');
                 $(this).find('.la-hud-clip').stop(true).animate({ scrollLeft: 0 }, { duration: 120, easing: 'swing' });
             });
 
@@ -533,11 +519,11 @@ export class StatusPanel extends HudPanel
 
         const buildTile = (/** @type {any} */ status) =>
         {
-            const rowEl = $(htmlToElement(`<div class="la-hud-status-row" data-status-id="${escapeHtml(status.id)}">
-                <span class="la-status-icon"><img class="la-status-row__img" src="${escapeHtml(status.icon ?? status.img ?? '')}" onerror="this.style.display='none'"></span>
-                <span class="la-status-name la-hud-clip"><span class="la-hud-pan">${escapeHtml(localize(status.name ?? status.id))}</span></span>
-                <span class="la-status-marks"></span>
-            </div>`));
+            const rowEl = $(htmlToElement(renderLATemplateSync('tah/status-tile.html', {
+                id: status.id,
+                img: status.icon ?? status.img ?? '',
+                name: localize(status.name ?? status.id),
+            })));
 
             refreshTileState(rowEl, actor, this._tokens, status.id);
             if (favoriteIds.has(status.id))
@@ -675,12 +661,8 @@ export class StatusPanel extends HudPanel
 
         const buildNewTile = () =>
         {
-            const rowEl = $(htmlToElement(`<div class="la-hud-status-row la-status-newtile">
-                <span class="la-status-icon"><i class="fas fa-plus la-status-newtile__icon"></i></span>
-                <span class="la-status-name la-hud-clip"><span class="la-hud-pan">${escapeHtml(localize('LA.tokenHud.newStatus'))}</span></span>
-            </div>`));
+            const rowEl = $(htmlToElement(renderLATemplateSync('tah/status-newtile.html', { name: localize('LA.tokenHud.newStatus') })));
 
-            rowEl.css(rowColors(false));
             rowEl.on('mouseenter', () => playUiSound('statusHover'));
             rowEl.on('click', () => editNewStatus(rowEl));
             return rowEl;
@@ -803,11 +785,13 @@ export class StatusPanel extends HudPanel
 
             for (const preset of presets)
             {
-                const row = $(htmlToElement(`<div class="la-hud-status-row la-hud-status-row--compact la-hud-preset-row la-hud-preset-row--${preset.category}" data-tooltip="${escapeHtml(localize('LA.tokenHud.presetHint'))}">
-                    <img class="la-status-row__img" src="${escapeHtml(presetIcon(preset))}" onerror="this.style.display='none'">
-                    <span class="la-status-name la-hud-clip"><span class="la-hud-pan">${escapeHtml(preset.name)}</span></span>
-                    <span class="la-status-badge">${escapeHtml(localize(`LA.tokenHud.presetKind.${preset.category}`))}</span>
-                </div>`));
+                const row = $(htmlToElement(renderLATemplateSync('tah/status-preset-row.html', {
+                    category: preset.category,
+                    hint: localize('LA.tokenHud.presetHint'),
+                    icon: presetIcon(preset),
+                    name: preset.name,
+                    kind: localize(`LA.tokenHud.presetKind.${preset.category}`),
+                })));
 
                 const openPreset = (/** @type {boolean} */ apply) => laApi.executeEffectManager({ actor, preset: { category: preset.category, name: preset.name, apply } });
 
@@ -867,18 +851,21 @@ export class StatusPanel extends HudPanel
 
                 const dataCondition = bonus.dataCondition ? `while ${v3ConditionLabel(bonus.dataCondition)}` : '';
                 const condHint = getBonusConditionHint(bonus) || dataCondition;
-                const condMark = condHint ? `<i class="fas fa-code-branch la-bonus-row__cond${dataCondition ? ' la-bonus-row__cond--data' : ''}"></i>` : '';
                 const uses = getBonusUsesInfo(actor, bonus);
-                const usesBadge = uses ? `<span class="la-bonus-row__uses">${escapeHtml(uses.label)}</span>` : '';
                 const origin = itemAttachmentOrigin(bonus);
-                const laMark = origin ? `<span class="la-bonus-row__mark">L.A</span>${origin === 'automation' ? '<i class="fas fa-gear la-bonus-row__auto"></i>' : ''}` : '';
 
-                const row = $(htmlToElement(`<div class="la-bonus-row la-bonus-row--${kind}${off && !replaced ? ' la-bonus-row--off' : ''}${replaced ? ' la-bonus-row--replaced' : ''}${inactive ? ' la-bonus-row--unmet' : ''}">
-                    ${laHudRenderIcon(bonus.icon || getBonusIcon(bonus))}
-                    <span class="la-hud-clip la-bonus-row__name"><span class="la-hud-pan">${escapeHtml(bonus.name)}</span></span>
-                    ${actionIcon}
-                    <span class="la-bonus-row__sub">${laMark}${condMark}<span class="la-bonus-row__detail">${escapeHtml(detail)}</span>${usesBadge}</span>
-                </div>`));
+                const row = $(htmlToElement(renderLATemplateSync('tah/bonus-row.html', {
+                    classes: `la-bonus-row la-bonus-row--${kind}${off && !replaced ? ' la-bonus-row--off' : ''}${replaced ? ' la-bonus-row--replaced' : ''}${inactive ? ' la-bonus-row--unmet' : ''}`,
+                    icon: laHudRenderIcon(bonus.icon || getBonusIcon(bonus)),
+                    name: bonus.name,
+                    actionIcon,
+                    origin: !!origin,
+                    automation: origin === 'automation',
+                    condition: !!condHint,
+                    dataCondition: !!dataCondition,
+                    detail,
+                    uses,
+                })));
 
                 sideRows.push({ el: row[0], text: `${bonus.name} ${detail} ${sourceName(bonus)}`.toLowerCase() });
                 let tipTimer = null;
@@ -907,6 +894,7 @@ export class StatusPanel extends HudPanel
                     tipTimer = setTimeout(() =>
                     {
                         tip = showStatusTooltip({
+                            ...bonusTooltipExtras(actor, bonus),
                             name: escapeHtml(bonus.name),
                             bonus: bonusText(bonus, actor),
                             source: sourceName(bonus),
@@ -984,11 +972,11 @@ export class StatusPanel extends HudPanel
 
                 row.find('.la-bonus-del').on('mouseenter', function()
                 {
-                    $(this).css('opacity', '1');
+                    $(this).addClass('la-bonus-del--hot');
                 })
                     .on('mouseleave', function()
                     {
-                        $(this).css('opacity', '0.45');
+                        $(this).removeClass('la-bonus-del--hot');
                     })
                     .on('click', async (ev) =>
                     {
@@ -1137,13 +1125,7 @@ export class StatusPanel extends HudPanel
 
                 const stack = getStack(eff);
 
-                const row = $(htmlToElement(`<div class="la-hud-sub-row" data-eid="${eff.id}">
-                    <span class="la-sub-label">${label}</span>
-                    <span class="la-sub-stack">×${stack}</span>
-                    <span class="la-sub-minus la-sub-btn la-sub-btn--minus">−</span>
-                    <span class="la-sub-plus la-sub-btn la-sub-btn--plus">+</span>
-                    <span class="la-sub-del la-sub-btn la-sub-btn--del">✕</span>
-                </div>`));
+                const row = $(htmlToElement(renderLATemplateSync('tah/status-sub-row.html', { id: eff.id, label, stack })));
 
                 row.find('.la-sub-minus').on('click', async () =>
                 {

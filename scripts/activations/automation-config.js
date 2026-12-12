@@ -1,24 +1,72 @@
 import { getDefaultItemAutomationRegistry, getDefaultGeneralAutomationRegistry } from "./automation-registry.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
-import { htmlToElement } from "../tools/dom-utils.js";
+import { htmlToElement, addResizeIcon } from "../tools/dom-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplate } from "../tools/template-utils.js";
 import { openItemBrowserDialog } from "../tools/misc-tools.js";
 import { AutomationEditor } from "./automation-editor.js";
+import { openFrameGallery, frameAutomation } from "./automation-blocks.js";
 import { StartupScriptEditor } from "./startup-script-editor.js";
 import { findActivationConflicts, collectEditedDefaults, bindConflictDrawer, closeConflictDrawer } from "./activation-conflicts.js";
 import { ACTIVATION_TRIGGERS, sameTriggerSet } from "./trigger-catalog.js";
 import { AutomationManager, clearScriptCache } from "./automation-manager.js";
+import { folderTree, folderPath, isInFolder } from "./folder-tree.js";
 
-export class AutomationConfig extends FormApplication
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+const syncGroupBox = container =>
 {
-    constructor(object, options)
+    const subs = container.find('.reaction-sublist .reaction-enabled');
+    const on = subs.filter(':checked').length;
+    container.find('.group-enabled').prop({ checked: subs.length > 0 && on === subs.length, indeterminate: on > 0 && on < subs.length });
+};
+
+const syncOffCounts = tab =>
+{
+    const nodes = tab.find('.category-folder[data-folder]').toArray();
+    for (const node of nodes)
     {
-        super(object, options);
+        const tag = $(node).children('.folder-header').find('.la-mgr-off-count');
+        if (!tag.length)
+            continue;
+        const path = String($(node).attr('data-folder'));
+        const off = nodes.filter(other => isInFolder(String($(other).attr('data-folder')), path))
+            .reduce((total, folder) => total + $(folder).children('.folder-content').children('.reaction-item, .reaction-group-container')
+                .filter((_index, entry) => $(folder).hasClass('la-mgr-folder-off') || $(entry).find('.reaction-enabled').not(':checked').length > 0).length, 0);
+        tag.text(localizeFormat('LA.activationManager.folderOffCount', { count: off })).prop('hidden', off === 0);
+    }
+};
+
+export class AutomationConfig extends HandlebarsApplicationMixin(ApplicationV2)
+{
+    static DEFAULT_OPTIONS = {
+        id: "reaction-manager-config",
+        tag: "form",
+        classes: ["form", "lancer-dialog-base", "lancer-no-title", "themed", "theme-light"],
+        window: {
+            title: 'LA.dialogTitle.activationManager',
+            resizable: true
+        },
+        position: {
+            width: 800,
+            height: 850
+        }
+    };
+
+    static PARTS = {
+        form: { template: `modules/lancer-automations/templates/automation-config.html` }
+    };
+
+    constructor(options = {})
+    {
+        super(options);
         this._needsReload = false;
+        this._tabs = [new foundry.applications.ux.Tabs({ navSelector: ".tabs", contentSelector: ".content", initial: "custom", callback: () => this.setPosition() })];
     }
 
-    render(force, options)
+    async render(options, _options)
     {
         if (!game.user?.isGM)
         {
@@ -26,24 +74,77 @@ export class AutomationConfig extends FormApplication
             return this;
         }
 
-        return super.render(force, options);
+        return super.render(options, _options);
     }
 
-    static get defaultOptions()
+    async _renderFrame(options)
     {
-        return mergeObject(super.defaultOptions, {
-            title: localize('LA.dialogTitle.activationManager'),
-            id: "reaction-manager-config",
-            classes: [...super.defaultOptions.classes, 'lancer-dialog-base', 'lancer-no-title'],
-            template: `modules/lancer-automations/templates/automation-config.html`,
-            width: 800,
-            height: 850,
-            resizable: true,
-            tabs: [{ navSelector: ".tabs", contentSelector: ".content", initial: "custom" }]
+        const frame = await super._renderFrame(options);
+        addResizeIcon(frame);
+        return frame;
+    }
+
+    async _preRender(context, options)
+    {
+        await super._preRender(context, options);
+        this._openState = this._readOpenState();
+    }
+
+    async _onRender()
+    {
+        const html = $(this.element).find('.la-manager-form');
+        this._tabs[0].bind(html[0]);
+        this.activateListeners(html);
+        html.find('.tab[data-tab]').each((_index, tab) =>
+        {
+            const top = this._openState?.scroll[tab.dataset.tab];
+            if (top)
+                $(tab).find('.scrollable').first().scrollTop(top);
+        });
+        this._openState = null;
+    }
+
+    _readOpenState()
+    {
+        if (!this.element)
+            return null;
+        const root = $(this.element);
+        const tabOf = node => $(node).closest('.tab').attr('data-tab');
+        const groupKey = header => `${tabOf(header)}::${$(header).closest('.category-folder').attr('data-folder') ?? ''}::${$(header).attr('data-lid') || $(header).attr('data-name')}`;
+        return {
+            folders: new Set(root.find('.category-folder[data-folder]').toArray()
+                .filter(folder => $(folder).children('.folder-header').find('.folder-expand-icon').hasClass('fa-folder-open'))
+                .map(folder => `${tabOf(folder)}::${$(folder).attr('data-folder')}`)),
+            groups: new Set(root.find('.group-header').toArray()
+                .filter(header => $(header).find('.expand-icon').hasClass('fa-caret-down'))
+                .map(groupKey)),
+            groupKey,
+            scroll: Object.fromEntries(root.find('.tab[data-tab]').toArray().map(tab => [tab.dataset.tab, $(tab).find('.scrollable').first().scrollTop()])),
+        };
+    }
+
+    _restoreOpenState(html)
+    {
+        const state = this._openState;
+        if (!state)
+            return;
+        html.find('.category-folder[data-folder]').each((_index, folder) =>
+        {
+            if (!state.folders.has(`${$(folder).closest('.tab').attr('data-tab')}::${$(folder).attr('data-folder')}`))
+                return;
+            $(folder).children('.folder-header').find('.folder-expand-icon').removeClass('fa-folder').addClass('fa-folder-open');
+            $(folder).children('.folder-content').css('display', 'block');
+        });
+        html.find('.group-header').each((_index, header) =>
+        {
+            if (!state.groups.has(state.groupKey(header)))
+                return;
+            $(header).find('.expand-icon').removeClass('fa-caret-right').addClass('fa-caret-down');
+            $(header).next('.reaction-sublist').css('display', 'block');
         });
     }
 
-    async getData()
+    async _prepareContext()
     {
         const userItemSettings = getModuleSetting(AutomationManager.SETTING_AUTOMATIONS) || {};
         const userGeneralSettings = getModuleSetting(AutomationManager.SETTING_GENERAL_AUTOMATIONS) || {};
@@ -468,54 +569,47 @@ export class AutomationConfig extends FormApplication
         allAutomations.sort(sorter);
         defaultList.sort(sorter);
 
-        const categoryMap = new Map();
-
-        for (const item of defaultList)
+        const rootOrder = ['LA - General', 'LA - Item (v2 LCP)', 'LaSossis - Item Extra (v2 LCP)', 'LaSossis Personal Stuff'];
+        const rootRank = path => (rootOrder.includes(path) ? rootOrder.indexOf(path) : rootOrder.length);
+        const defaultPaths = [...new Set(defaultList.map(item => folderPath(item.category) || 'Other'))].sort((left, right) =>
         {
-            const cat = item.category || "Other";
-            if (!categoryMap.has(cat))
-                categoryMap.set(cat, []);
-            categoryMap.get(cat).push(item);
-        }
-
-        const defaultFolders = [];
-
-        for (const [catName, items] of categoryMap)
-        {
-            defaultFolders.push({
-                folderName: catName,
-                isFolder: true,
-                items: items
-            });
-        }
-
-        defaultFolders.sort((left, right) =>
-        {
-            if (left.folderName === "General")
-                return -1;
-            if (right.folderName === "General")
-                return 1;
-            return left.folderName.localeCompare(right.folderName);
+            const leftParts = left.split('/');
+            const rightParts = right.split('/');
+            for (let index = 0; index < Math.min(leftParts.length, rightParts.length); index++)
+            {
+                if (leftParts[index] === rightParts[index])
+                    continue;
+                const rank = (part, depth) => (depth === 0 ? rootRank(part) : (part === 'General' ? 0 : 1));
+                return (rank(leftParts[index], index) - rank(rightParts[index], index)) || leftParts[index].localeCompare(rightParts[index]);
+            }
+            return leftParts.length - rightParts.length;
         });
+        const defaultKeyOf = automation => (automation.isGeneral ? `general::${automation.name}` : `item::${automation.lid}`);
+        const defaultOff = new Set(getModuleSetting('defaultFolderOff') ?? []);
+        const offParents = [...defaultOff].filter(off => !defaultPaths.includes(off) && defaultPaths.some(path => isInFolder(path, off)));
+        const defaultFolders = folderTree(
+            [
+                ...defaultPaths.map(path => ({ name: path, items: defaultList.filter(item => (folderPath(item.category) || 'Other') === path).map(defaultKeyOf), disabled: defaultOff.has(path) })),
+                ...offParents.map(path => ({ name: path, items: [], disabled: true })),
+            ],
+            defaultList,
+            defaultKeyOf
+        ).tree.map(folder => ({
+            ...folder,
+            isFolder: true,
+            offTag: folder.on ? (folder.offBy ? localizeFormat('LA.activationManager.folderOffWith', { name: folder.offBy }) : '') : localize('LA.activationManager.folderOff'),
+        }));
 
         const folderSettings = AutomationManager.getFolders();
         const getActivationKey = (activation) => activation.isGeneral ? `general::${activation.name}` : `item::${activation.lid}`;
 
-        const assignedKeys = new Set();
+        const { tree, unfiled: unfiledAutomations } = folderTree(folderSettings, allAutomations, getActivationKey);
+        const customFolders = tree.map(folder => ({
+            ...folder,
+            isFolder: true,
+            offTag: folder.on ? (folder.offBy ? localizeFormat('LA.activationManager.folderOffWith', { name: folder.offBy }) : '') : localize('LA.activationManager.folderOff'),
+        }));
 
-        const customFolders = folderSettings.map(folder =>
-        {
-            const keySet = new Set(folder.items || []);
-            const folderItems = allAutomations.filter(automation => keySet.has(getActivationKey(automation)));
-            folderItems.forEach(automation => assignedKeys.add(getActivationKey(automation)));
-            return {
-                folderName: folder.name,
-                isFolder: true,
-                items: folderItems
-            };
-        });
-
-        const unfiledAutomations = allAutomations.filter(automation => !assignedKeys.has(getActivationKey(automation)));
 
         // for the trigger filter dropdown
         const allTriggerSet = new Set();
@@ -559,7 +653,7 @@ export class AutomationConfig extends FormApplication
             edited: collectEditedDefaults(defaultList)
         };
 
-        return {
+        return /** @type {any} */ ({
             allAutomations: allAutomations,
             unfiledAutomations: unfiledAutomations,
             customFolders: customFolders,
@@ -568,17 +662,31 @@ export class AutomationConfig extends FormApplication
             allTriggers: allTriggers,
             startupScripts: startupScripts,
             conflictCount: this._conflictReport.conflicts.length
-        };
+        });
     }
 
     activateListeners(html)
     {
-        super.activateListeners(html);
         html.find('.add-reaction').click(this._onAddAutomation.bind(this));
         html.find('.edit-reaction').click(this._onEditAutomation.bind(this));
         html.find('.delete-reaction').click(this._onDeleteAutomation.bind(this));
         html.find('.copy-default').click(this._onCopyDefault.bind(this));
         html.find('.reaction-enabled').change(this._onToggleEnabled.bind(this));
+        html.find('.group-enabled').on('click', ev => ev.stopPropagation()).on('change', async (ev) =>
+        {
+            const box = /** @type {HTMLInputElement} */ (ev.currentTarget);
+            const container = $(box).closest('.reaction-group-container');
+            const subs = container.find('.reaction-sublist .reaction-enabled').prop('checked', box.checked);
+            await this._saveEnabled(subs.toArray().map(sub => $(sub).closest('.reaction-item')), box.checked);
+            syncGroupBox(container);
+            syncOffCounts(container.closest('.tab'));
+        });
+        html.find('.category-folder.la-mgr-folder-off').each((_index, folder) =>
+        {
+            $(folder).children('.folder-content').find('.reaction-enabled, .group-enabled').prop({ checked: false, disabled: true });
+            $(folder).children('.folder-header').find('.folder-enabled:disabled, .default-folder-enabled:disabled').prop('checked', false);
+        });
+        html.find('.reaction-group-container').each((_index, container) => syncGroupBox($(container)));
         html.find('.help-btn').click(this._onHelp.bind(this));
         bindConflictDrawer(this, html);
         html.find('.item-find-btn').click(async () =>
@@ -622,6 +730,31 @@ export class AutomationConfig extends FormApplication
             }
         });
 
+        const syncFolderTree = (tab, animate = false) =>
+        {
+            const tree = tab.find('.category-folder[data-depth]');
+            const closed = tree.filter(function ()
+            {
+                return !$(this).children('.folder-header').find('.folder-expand-icon').hasClass('fa-folder-open');
+            }).map(function ()
+            {
+                return String($(this).attr('data-folder'));
+            }).get();
+
+            tree.each(function ()
+            {
+                const node = $(this).stop(true, true);
+                const path = String(node.attr('data-folder'));
+                const hide = closed.some(parent => path.startsWith(`${parent}/`));
+                if (!animate || hide === node.hasClass('la-mgr-under-closed'))
+                    node.toggleClass('la-mgr-under-closed', hide);
+                else if (hide)
+                    node.slideUp(200, () => node.addClass('la-mgr-under-closed').css('display', ''));
+                else
+                    node.removeClass('la-mgr-under-closed').hide().slideDown(200, () => node.css('display', ''));
+            });
+        };
+
         html.find('.folder-header').click((ev) =>
         {
             ev.preventDefault();
@@ -629,7 +762,7 @@ export class AutomationConfig extends FormApplication
             const icon = header.find('.folder-expand-icon');
             const content = header.next('.folder-content');
 
-            if (content.is(':visible'))
+            if (icon.hasClass('fa-folder-open'))
             {
                 content.slideUp(200);
                 icon.removeClass('fa-folder-open').addClass('fa-folder');
@@ -639,7 +772,27 @@ export class AutomationConfig extends FormApplication
                 content.slideDown(200);
                 icon.removeClass('fa-folder').addClass('fa-folder-open');
             }
+            syncFolderTree(header.closest('.tab'), true);
         });
+
+        html.find('.default-folder-enabled').on('click', ev => ev.stopPropagation()).on('change', async (ev) =>
+        {
+            const box = /** @type {HTMLInputElement} */ (ev.currentTarget);
+            await AutomationManager.setDefaultFolderEnabled(String($(box).closest('.category-folder').attr('data-folder')), box.checked);
+            this.render();
+        });
+
+        html.find('.folder-enabled').on('click', ev => ev.stopPropagation()).on('change', async (ev) =>
+        {
+            const box = /** @type {HTMLInputElement} */ (ev.currentTarget);
+            await AutomationManager.setFolderEnabled(String($(box).closest('.category-folder').attr('data-folder')), box.checked);
+            this.render();
+        });
+
+        this._restoreOpenState(html);
+        syncFolderTree(html.find('.tab[data-tab="custom"]'));
+        syncFolderTree(html.find('.tab[data-tab="defaults"]'));
+        html.find('.tab[data-tab]').each((_index, tab) => syncOffCounts($(tab)));
 
         const applyFilters = (container) =>
         {
@@ -700,6 +853,19 @@ export class AutomationConfig extends FormApplication
                     folder.hide();
             });
 
+            const tree = scrollable.find('.category-folder[data-depth]');
+            tree.filter(function ()
+            {
+                return this.style.display !== 'none';
+            }).each(function ()
+            {
+                const path = String($(this).attr('data-folder'));
+                tree.filter(function ()
+                {
+                    return path.startsWith(`${$(this).attr('data-folder')}/`);
+                }).show();
+            });
+
             // For non-folder items (custom tab)
             scrollable.find('> .reaction-item, > .reaction-group-container').each(function ()
             {
@@ -730,7 +896,7 @@ export class AutomationConfig extends FormApplication
             applyFilters(container);
         });
 
-        const buildByTriggerView = (container) =>
+        const buildByTriggerView = async (container) =>
         {
             const list = container.find('.reaction-list');
             let byTrigger = list.find('.scrollable-by-trigger');
@@ -738,7 +904,7 @@ export class AutomationConfig extends FormApplication
             if (byTrigger.length)
                 byTrigger.empty();
             else
-                byTrigger = $(htmlToElement('<div class="scrollable scrollable-by-trigger" style="display: none;"></div>')).appendTo(list);
+                byTrigger = $(htmlToElement('<div class="scrollable scrollable-by-trigger"></div>')).hide().appendTo(list);
 
             const groups = new Map();
             list.find('.scrollable .reaction-item:not(.group-header):not(.folder-header)').each(function ()
@@ -758,32 +924,16 @@ export class AutomationConfig extends FormApplication
             });
 
             const sortedTriggers = [...groups.keys()].sort();
+            byTrigger.append(await renderLATemplate('manager/trigger-groups.html', { groups: sortedTriggers.map(trigger => ({ trigger, count: groups.get(trigger).length })) }));
 
-            for (const trig of sortedTriggers)
+            byTrigger.children('.trigger-group').each((index, groupEl) =>
             {
-                const rows = groups.get(trig);
-
-                const groupEl = $(htmlToElement(`
-                    <div class="trigger-group" data-trigger="${trig}">
-                        <div class="reaction-item flexrow folder-header" style="background: rgba(120, 46, 34, 0.15);">
-                            <span class="col-enabled" style="flex: 0.15;"><i class="fas fa-bolt"></i></span>
-                            <span class="col-type" style="flex: 0.3;"></span>
-                            <span class="col-name" style="flex: 4;"><strong>${trig}</strong>
-                                <span style="font-size: 0.8em; color: #888; margin-left: 5px;">(${rows.length})</span>
-                            </span>
-                            <span class="col-triggers" style="flex: 1;"></span>
-                            <span class="col-controls" style="flex: 0.5;"></span>
-                        </div>
-                    </div>
-                `));
-
-                for (const row of rows)
-                    groupEl.append(row.clone(true, true));
-                byTrigger.append(groupEl);
-            }
+                for (const row of groups.get(sortedTriggers[index]))
+                    $(groupEl).append(row.clone(true, true));
+            });
         };
 
-        html.find('.group-by-trigger-toggle').on('click', function ()
+        html.find('.group-by-trigger-toggle').on('click', async function ()
         {
             const btn = $(this);
             const container = btn.closest('.tab');
@@ -800,25 +950,24 @@ export class AutomationConfig extends FormApplication
             else
             {
                 btn.addClass('active');
-                buildByTriggerView(container);
+                await buildByTriggerView(container);
+                if (!btn.hasClass('active'))
+                    return;
                 original.hide();
                 list.find('.scrollable-by-trigger').show();
             }
         });
 
         const self = this;
-        html.find('.create-folder-btn').click(async () =>
+        const askFolderName = async (value = '') =>
         {
+            const content = await renderLATemplate('manager/folder-name.html', { label: 'Folder Name', placeholder: localize('LA.activationManager.folderNamePlaceholder'), value, hint: localize('LA.activationManager.folderPathHint') });
+
             const name = await new Promise(resolve =>
             {
-                new Dialog({
+                new LADialog({
                     title: localize('LA.dialogTitle.createFolder'),
-                    content: `
-                        <div class="form-group">
-                            <label>Folder Name</label>
-                            <input type="text" name="folderName" placeholder="${localize('LA.activationManager.folderNamePlaceholder')}" autofocus>
-                        </div>
-                    `,
+                    content,
                     buttons: {
                         ok: {
                             label: localize("LA.common.create"),
@@ -836,6 +985,13 @@ export class AutomationConfig extends FormApplication
                 await AutomationManager.createFolder(name);
                 self.render();
             }
+        };
+
+        html.find('.create-folder-btn').click(() => askFolderName());
+        html.find('.subfolder-btn').click(function (ev)
+        {
+            ev.stopPropagation();
+            askFolderName(`${$(this).closest('.category-folder').attr('data-folder')}/`);
         });
 
         html.find('.export-pack-btn').click(async () =>
@@ -868,18 +1024,14 @@ export class AutomationConfig extends FormApplication
         html.find('.rename-folder-btn').click(async function (ev)
         {
             ev.stopPropagation();
-            const oldName = $(this).closest('.category-folder').data('folder');
+            const oldName = String($(this).closest('.category-folder').attr('data-folder'));
+            const content = await renderLATemplate('manager/folder-name.html', { label: localize('LA.activationManager.newName'), value: oldName, hint: localize('LA.activationManager.folderPathHint') });
 
             const newName = await new Promise(resolve =>
             {
-                new Dialog({
+                new LADialog({
                     title: localize('LA.dialogTitle.renameFolder'),
-                    content: `
-                        <div class="form-group">
-                            <label>${localize('LA.activationManager.newName')}</label>
-                            <input type="text" name="folderName" value="${oldName}" autofocus>
-                        </div>
-                    `,
+                    content,
                     buttons: {
                         ok: {
                             label: localize("LA.common.rename"),
@@ -902,18 +1054,21 @@ export class AutomationConfig extends FormApplication
         html.find('.delete-folder-btn').click(async function (ev)
         {
             ev.stopPropagation();
-            const folderName = $(this).closest('.category-folder').data('folder');
+            const folderName = String($(this).closest('.category-folder').attr('data-folder'));
+            const subfolders = AutomationManager.getFolders().filter(folder => folder.name.startsWith(`${folderName}/`)).length;
+
+            const content = await renderLATemplate('manager/delete-folder.html', {
+                message: subfolders
+                    ? localizeFormat('LA.activationManager.confirmDeleteFolderTree', { name: folderName, count: subfolders })
+                    : localizeFormat('LA.activationManager.confirmDeleteFolder', { name: folderName }),
+                hint: localize(subfolders ? 'LA.activationManager.keepOrDeleteHintTree' : 'LA.activationManager.keepOrDeleteHint'),
+            });
 
             const result = await new Promise(resolve =>
             {
-                new Dialog({
+                new LADialog({
                     title: localize('LA.dialogTitle.deleteFolder'),
-                    content: `
-                        <div class="form-group">
-                            <p style="margin-bottom: 10px;">${localizeFormat('LA.activationManager.confirmDeleteFolder', { name: folderName })}</p>
-                            <p class="notes">${localize('LA.activationManager.keepOrDeleteHint')}</p>
-                        </div>
-                    `,
+                    content,
                     buttons: {
                         keep: {
                             label: localize("LA.activationManager.keepItems"),
@@ -936,12 +1091,11 @@ export class AutomationConfig extends FormApplication
 
             if (result === "all")
             {
-                const folders = AutomationManager.getFolders();
-                const folder = folders.find(entry => entry.name === folderName);
+                const keys = AutomationManager.folderItems(folderName);
 
-                if (folder)
+                if (keys.length)
                 {
-                    for (const key of folder.items)
+                    for (const key of keys)
                     {
                         if (key.startsWith("general::"))
                         {
@@ -971,8 +1125,16 @@ export class AutomationConfig extends FormApplication
 
         customTab.find('.reaction-item:not(.group-header):not(.folder-header)').attr('draggable', 'true');
         customTab.find('.reaction-group-container').attr('draggable', 'true');
+        customTab.find('.category-folder[data-depth] > .folder-header').attr('draggable', 'true');
 
-        customTab.on('dragstart', '.reaction-item[draggable="true"], .reaction-group-container[draggable="true"]', function (ev)
+        customTab.on('dragstart', '.category-folder[data-depth] > .folder-header', function (ev)
+        {
+            ev.stopPropagation();
+            ev.originalEvent.dataTransfer.setData('text/plain', `folder::${$(this).closest('.category-folder').attr('data-folder')}`);
+            $(this).addClass('dragging');
+        });
+
+        customTab.on('dragstart', '.reaction-item[draggable="true"]:not(.folder-header), .reaction-group-container[draggable="true"]', function (ev)
         {
             const el = $(this);
             const isGeneral = el.data('is-general') === true || el.data('is-general') === 'true';
@@ -1005,9 +1167,14 @@ export class AutomationConfig extends FormApplication
             ev.preventDefault();
             $(this).removeClass('drag-over');
             const key = ev.originalEvent.dataTransfer.getData('text/plain');
-            const folderName = $(this).closest('.category-folder').data('folder');
+            const folderName = String($(this).closest('.category-folder').attr('data-folder') ?? '');
 
-            if (key && folderName)
+            if (key.startsWith('folder::') && folderName)
+            {
+                await AutomationManager.moveFolder(key.slice('folder::'.length), folderName);
+                self.render();
+            }
+            else if (key && folderName)
             {
                 await AutomationManager.assignToFolder(folderName, key);
                 self.render();
@@ -1020,7 +1187,12 @@ export class AutomationConfig extends FormApplication
             $(this).removeClass('drag-over');
             const key = ev.originalEvent.dataTransfer.getData('text/plain');
 
-            if (key)
+            if (key.startsWith('folder::'))
+            {
+                await AutomationManager.moveFolder(key.slice('folder::'.length), '');
+                self.render();
+            }
+            else if (key)
             {
                 await AutomationManager.unassignFromFolder(key);
                 self.render();
@@ -1028,21 +1200,13 @@ export class AutomationConfig extends FormApplication
         });
     }
 
-    _onHelp(event)
+    async _onHelp(event)
     {
         event.preventDefault();
 
-        const content = /*html*/`
-        <div style="font-family: 'Roboto', sans-serif; line-height: 1.5;">
-            <p>This system got bigger to a point I can't explain it in a few words.</p>
-            <p>As always the main reference is the <a href="https://agraael.github.io/lancer-automations/">documentation</a> and the <a href="https://agraael.github.io/lancer-automations/API_REFERENCE.html">API reference</a>.</p>
-            <p>You can ask me questions if you don't understand something on <a href="https://discord.com/channels/426286410496999425/1436087781666455642">discord</a>.</p>
-        </div>
-        `;
-
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.activationManagerHelp'),
-            content: content,
+            content: await renderLATemplate('manager/help.html'),
             buttons: {
                 ok: {
                     label: localize("LA.common.close"),
@@ -1055,7 +1219,7 @@ export class AutomationConfig extends FormApplication
 
     async _onAddAutomation(event)
     {
-        new AutomationEditor({}).render(true);
+        openFrameGallery(frameId => new AutomationEditor(frameId === 'blank' ? {} : frameAutomation(frameId)).render(true));
     }
 
     async _onEditAutomation(event)
@@ -1207,69 +1371,80 @@ export class AutomationConfig extends FormApplication
     async _onToggleEnabled(event)
     {
         const checkbox = event.currentTarget;
-        const li = $(checkbox).closest(".reaction-item");
-        const checked = checkbox.checked;
-        const isGeneral = li.attr("data-is-general") === "true";
+        await this._saveEnabled([$(checkbox).closest(".reaction-item")], checkbox.checked);
+        syncGroupBox($(checkbox).closest('.reaction-group-container'));
+        syncOffCounts($(checkbox).closest('.tab'));
+    }
 
-        if (isGeneral)
+    async _saveEnabled(rows, checked)
+    {
+        const userSaved = getModuleSetting(AutomationManager.SETTING_GENERAL_AUTOMATIONS) || {};
+        const userItemSettings = getModuleSetting(AutomationManager.SETTING_AUTOMATIONS) || {};
+        let generalChanged = false;
+        let itemChanged = false;
+
+        for (const li of rows)
         {
-            const name = li.data("name");
-            const index = li.data("index");
-            const userSaved = getModuleSetting(AutomationManager.SETTING_GENERAL_AUTOMATIONS) || {};
-
-            if (!userSaved[name])
-                userSaved[name] = {};
-
-            const subIndex = (index === undefined || index === null || index === '') ? NaN : Number.parseInt(index);
-            if (Number.isFinite(subIndex))
+            if (li.attr("data-is-general") === "true")
             {
-                if (!Array.isArray(userSaved[name].reactions))
-                    userSaved[name].reactions = [];
-                if (!userSaved[name].reactions[subIndex])
-                    userSaved[name].reactions[subIndex] = {};
-                userSaved[name].reactions[subIndex].enabled = checked;
-            }
-            else
-                userSaved[name].enabled = checked;
-            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_GENERAL_AUTOMATIONS, userSaved);
-        }
-        else
-        {
-            const lid = li.data("lid");
-            const rawIndex = li.data("index");
-            const automationIndex = (rawIndex === undefined || rawIndex === null || rawIndex === '') ? 0 : Number.parseInt(rawIndex);
+                generalChanged = true;
+                const name = li.data("name");
+                const index = li.data("index");
 
-            if (!Number.isFinite(automationIndex))
-                return;
+                if (!userSaved[name])
+                    userSaved[name] = {};
 
-            const userItemSettings = getModuleSetting(AutomationManager.SETTING_AUTOMATIONS) || {};
-
-            if (userItemSettings[lid])
-            {
-                if (!Array.isArray(userItemSettings[lid].reactions))
-                    userItemSettings[lid].reactions = [];
-                if (!userItemSettings[lid].reactions[automationIndex])
-                    userItemSettings[lid].reactions[automationIndex] = {};
-                userItemSettings[lid].reactions[automationIndex].enabled = checked;
-            }
-            else
-            {
-                const defaults = getDefaultItemAutomationRegistry();
-
-                if (defaults[lid])
+                const subIndex = (index === undefined || index === null || index === '') ? NaN : Number.parseInt(index);
+                if (Number.isFinite(subIndex))
                 {
-                    userItemSettings[lid] = {
-                        itemType: defaults[lid].itemType,
-                        reactions: defaults[lid].reactions.map((defaultAutomation, idx) =>
-                            idx === automationIndex ? { enabled: checked } : { enabled: defaultAutomation.enabled !== false }
-                        )
-                    };
+                    if (!Array.isArray(userSaved[name].reactions))
+                        userSaved[name].reactions = [];
+                    if (!userSaved[name].reactions[subIndex])
+                        userSaved[name].reactions[subIndex] = {};
+                    userSaved[name].reactions[subIndex].enabled = checked;
+                }
+                else
+                    userSaved[name].enabled = checked;
+            }
+            else
+            {
+                const lid = li.data("lid");
+                const rawIndex = li.data("index");
+                const automationIndex = (rawIndex === undefined || rawIndex === null || rawIndex === '') ? 0 : Number.parseInt(rawIndex);
+
+                if (!Number.isFinite(automationIndex))
+                    continue;
+
+                itemChanged = true;
+                if (userItemSettings[lid])
+                {
+                    if (!Array.isArray(userItemSettings[lid].reactions))
+                        userItemSettings[lid].reactions = [];
+                    if (!userItemSettings[lid].reactions[automationIndex])
+                        userItemSettings[lid].reactions[automationIndex] = {};
+                    userItemSettings[lid].reactions[automationIndex].enabled = checked;
+                }
+                else
+                {
+                    const defaults = getDefaultItemAutomationRegistry();
+
+                    if (defaults[lid])
+                    {
+                        userItemSettings[lid] = {
+                            itemType: defaults[lid].itemType,
+                            reactions: defaults[lid].reactions.map((defaultAutomation, idx) =>
+                                idx === automationIndex ? { enabled: checked } : { enabled: defaultAutomation.enabled !== false }
+                            )
+                        };
+                    }
                 }
             }
-
-            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_AUTOMATIONS, userItemSettings);
         }
 
+        if (generalChanged)
+            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_GENERAL_AUTOMATIONS, userSaved);
+        if (itemChanged)
+            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_AUTOMATIONS, userItemSettings);
         clearScriptCache();
     }
 
@@ -1305,7 +1480,7 @@ export class AutomationConfig extends FormApplication
         if (idx === -1)
             return;
 
-        const confirmed = await Dialog.confirm({
+        const confirmed = await LADialog.confirm({
             title: localize('LA.dialogTitle.deleteStartupScript'),
             content: `<p>${localizeFormat('LA.activationManager.confirmDeleteScript', { name: scripts[idx].name })}</p>`
         });
@@ -1338,16 +1513,13 @@ export class AutomationConfig extends FormApplication
         new StartupScriptEditor({ script, manager: this }).render(true);
     }
 
-    async _updateObject(event, formData)
-    {}
-
     async close(options = {})
     {
         closeConflictDrawer(this);
 
         if (this._needsReload)
         {
-            const reload = await Dialog.confirm({
+            const reload = await LADialog.confirm({
                 title: localize('LA.dialogTitle.reloadRequired'),
                 content: localize('LA.activationManager.content.changesMadeToActivationsOrStartup'),
                 yes: () => true,

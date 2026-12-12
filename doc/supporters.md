@@ -37,6 +37,25 @@ These people fund Lancer Automations. Their money goes into commissioned art and
 
 ### Amazing That's Supra Nice
 
+- Oh Emgee
+
 ### Wow That's Mega Nice
 
+- 123nick
+- Constantine
+- HambiGamer
+- Jinterceptor
+- Phanzer
+- DragonRB
+- DMtheTulio
+- plum_squid
+- Bungus Fungus
+- Jetty
+
 ### That's very nice
+
+- Fate's Folio
+- MachineBoot
+- Quiescent Solun
+- Steeboo ZeebooR
+- TKN

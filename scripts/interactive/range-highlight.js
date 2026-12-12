@@ -1,11 +1,12 @@
-import { isHexGrid, offsetToCube, cubeDistance, getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets } from "../combat/grid-helpers.js";
+import { isHexGrid, getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets, getOriginElevation, offsetDistance, verticallyInRange } from "../combat/grid-helpers.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { mixColor } from "../tools/color-utils.js";
 import { gridScale } from "../tools/canvas-utils.js";
 import { awaitMovementSettled } from "../movement/move-api.js";
 import { RANGE_GLOW, RANGE_PULSE_STYLE } from "./canvas-palette.js";
-import { destroyGraphics, addGraphicsBelowTokens, addGraphicsAboveTokens, _paintCells, drawDashedEdges } from "./canvas-primitives.js";
+import { destroyGraphics, addGraphicsBelowTokens, addGraphicsAboveTokens, _paintCells, drawDashedEdges, _perimeterEdges } from "./canvas-primitives.js";
 import { _cellCorners, _cellColRow, _cellOnMap, withPulseFilterScope, makePulseCellFilter, _effectiveOrigin } from "./pulse-los-filter.js";
+import { isoRangeReachActive, isoPulseBottom, isoGroundPulse, isoRangeForcefield, isoTokenLayer, paintRangeForcefield, paintRangeCurtains, paintRangeCutEdges, paintIsoScan } from "./iso-volume.js";
 
 // debug: outline-only range pulse, no fill/grid/wave.
 const _OUTLINE_ONLY = false;
@@ -37,10 +38,9 @@ export function teardownRangePulse(wavePulse, rangeHighlight, pulseGraphic)
     destroyGraphics(pulseGraphic);
 }
 
-/** Group cells by min distance from any origin offset. Skips dist 0. */
-export function _groupCellsByDistance(originOffsets, cellKeys)
+/** Group cells by min distance from any origin offset. Skips dist 0 unless keepOrigin. */
+export function _groupCellsByDistance(originOffsets, cellKeys, keepOrigin = false)
 {
-    const hex = isHexGrid();
     const byDist = new Map();
 
     for (const key of cellKeys)
@@ -50,15 +50,13 @@ export function _groupCellsByDistance(originOffsets, cellKeys)
 
         for (const originOffset of originOffsets)
         {
-            const dist = hex
-                ? cubeDistance(offsetToCube(originOffset.col, originOffset.row), offsetToCube(col, row))
-                : Math.max(Math.abs(originOffset.col - col), Math.abs(originOffset.row - row));
+            const dist = offsetDistance(originOffset, { col, row });
 
             if (dist < minDist)
                 minDist = dist;
         }
 
-        if (minDist === 0)
+        if (minDist === 0 && !keepOrigin)
             continue;
         if (!byDist.has(minDist))
             byDist.set(minDist, []);
@@ -80,26 +78,28 @@ function _rangePulseSetting(settingKey, fallback)
 }
 
 // Cells shrunk toward their own center, so neighbours stop sharing edges.
-function _paintCellsInset(graphic, cells, scale)
+function _paintCellsInset(graphic, cells, scale, levelOf = null)
 {
     for (const cell of cells)
     {
         const { col, row } = _cellColRow(cell);
+        const lift = levelOf ? levelOf(col, row).lift : { x: 0, y: 0 };
         const center = getHexCenter(col, row);
         const points = [];
         for (const vertex of _cellCorners(col, row))
-            points.push(center.x + (vertex.x - center.x) * scale, center.y + (vertex.y - center.y) * scale);
+            points.push(center.x + (vertex.x - center.x) * scale + lift.x, center.y + (vertex.y - center.y) * scale + lift.y);
         graphic.drawPolygon(points);
     }
 }
 
 // Short ticks at each cell corner, the honeycomb read on a fraction of the ink.
-function _paintCellBrackets(graphic, cells, frac)
+function _paintCellBrackets(graphic, cells, frac, levelOf = null)
 {
     for (const cell of cells)
     {
         const { col, row } = _cellColRow(cell);
-        const corners = _cellCorners(col, row);
+        const lift = levelOf ? levelOf(col, row).lift : { x: 0, y: 0 };
+        const corners = _cellCorners(col, row).map(corner => ({ x: corner.x + lift.x, y: corner.y + lift.y }));
 
         for (let index = 0; index < corners.length; index++)
         {
@@ -167,6 +167,23 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
         freeRange = 0,
     } = opts;
 
+    const groundPulse = opts.groundPulse !== undefined ? opts.groundPulse : originToken && (() => (isoRangeReachActive() ? isoGroundPulse(isoPulseBottom(_effectiveOrigin(originToken), range)) : null));
+    const tokenInside = opts.tokenInside !== undefined ? opts.tokenInside : originToken && ((token) => _verticallyInReach(token, [[_effectiveOrigin(originToken), range]]));
+
+    const forcefield = opts.forcefield !== undefined ? opts.forcefield : originToken && ((cells) =>
+    {
+        if (!isoRangeReachActive())
+            return [];
+
+        const origin = _effectiveOrigin(originToken);
+        return [isoRangeForcefield(origin, range, cells, getInRangeOffsets(origin, range, { includeSelf: true, elevationAware: false }))];
+    });
+
+    let scanShapes = [];
+    let scanG = null;
+    let scanAbove = null;
+    let scanLayers = [];
+
     const speedMul = _rangePulseSpeed();
     const scale = gridScale(); // line widths are calibrated on a 100px grid
     const widthMul = _rangePulseWidthMul();
@@ -209,7 +226,7 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
                     ringDist = cellRing;
             }
 
-            if (ringDist === null)
+            if (ringDist === null || (isoRangeReachActive() && tokenInside && !tokenInside(token)))
                 continue;
 
             const sprite = new PIXI.Sprite(texture);
@@ -222,23 +239,25 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
         }
     };
 
-    const lineW = Math.max(1, lineWidth * scale * widthMul);
-    const glowW = lineW + Math.max(1, 1.5 * scale * widthMul);
-    const haloW = glowColor === null ? lineW + Math.max(1, scale * widthMul) : glowW + Math.max(1, scale * widthMul);
+    const lineW = Math.max(Math.min(1, widthMul), lineWidth * scale * widthMul);
+    const glowW = lineW + Math.max(Math.min(1, widthMul), 1.5 * scale * widthMul);
+    const haloW = glowColor === null ? lineW + Math.max(Math.min(1, widthMul), scale * widthMul) : glowW + Math.max(Math.min(1, widthMul), scale * widthMul);
     // Rings prepainted once into child Graphics; per-frame work is alpha-only (no re-tessellation).
     const ringGraphics = new Map();
     // Brackets are open paths, so they can't be filled.
     const closedShape = pulseStyle !== 'bracket';
 
+    let levelOf = null;
+
     const paintShape = (ringG, ringCells) =>
     {
         if (pulseStyle === 'bracket')
-            _paintCellBrackets(ringG, ringCells, BRACKET_TICK_FRACTION);
+            _paintCellBrackets(ringG, ringCells, BRACKET_TICK_FRACTION, levelOf);
         else
-            _paintCellsInset(ringG, ringCells, INSET_TILE_SCALE);
+            _paintCellsInset(ringG, ringCells, INSET_TILE_SCALE, levelOf);
     };
 
-    const paintRingGraphic = (ringCells) =>
+    const paintRingGraphic = (ringCells, floating = false) =>
     {
         const ringG = new PIXI.Graphics();
         // dark halo under the bright pulse line so the wave reads on light + dark maps
@@ -265,6 +284,7 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
         hotG.alpha = 0;
         ringG.addChild(hotG);
         ringG.laHotCore = hotG;
+        /** @type {any} */ (ringG).laFloating = floating;
         ringG.alpha = 0;
         ringG.visible = false;
         pulseGraphic.addChild(ringG);
@@ -277,6 +297,11 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
             child.destroy({ children: true });
         ringGraphics.clear();
         clearFlashes();
+        scanShapes = [];
+        scanG = null;
+        destroyGraphics(scanAbove);
+        scanAbove = null;
+        scanLayers = [];
         bloomStart = performance.now();
         maxRingDist = 0;
         if (_OUTLINE_ONLY)
@@ -285,6 +310,35 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
         // rebuilt per pass so a moved origin re-tests against fresh vision
         const cellFilter = makePulseCellFilter(originToken, { los, freeRange });
         const ringOfCell = new Map();
+        levelOf = groundPulse ? groundPulse() : null;
+        const forcefieldCells = levelOf && forcefield ? forcefield : null;
+        const allKept = [];
+
+        const paintRing = (ringCells) =>
+        {
+            if (!levelOf)
+                return [paintRingGraphic(ringCells)];
+
+            const onSurface = (cell) => levelOf(_cellColRow(cell).col, _cellColRow(cell).row).surface;
+            const surface = ringCells.filter(onSurface);
+            const floating = forcefieldCells ? [] : ringCells.filter(cell => !onSurface(cell));
+            return [surface.length ? paintRingGraphic(surface) : null, floating.length ? paintRingGraphic(floating, true) : null].filter(Boolean);
+        };
+
+        const finishBuild = (keptCells) =>
+        {
+            buildFlashes(ringOfCell);
+            if (!forcefieldCells)
+                return;
+            scanShapes = forcefieldCells(keptCells.map(cell => `${_cellColRow(cell).col},${_cellColRow(cell).row}`));
+            if (!scanShapes.length)
+                return;
+            scanG = new PIXI.Graphics();
+            pulseGraphic.addChild(scanG);
+            scanAbove = new PIXI.Graphics();
+            flashLayer.addChild(scanAbove);
+            scanLayers = scanShapes.map(shape => isoTokenLayer(shape, scanAbove));
+        };
 
         const recordCells = (cells, ringDist) =>
         {
@@ -294,6 +348,8 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
                 ringOfCell.set(`${col},${row}`, ringDist);
             }
         };
+
+        const originKeys = new Set((rings.get(0) ?? []).map(cell => `${cell.col},${cell.row}`));
 
         if (range <= 1)
         {
@@ -305,11 +361,11 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
 
             if (kept.length)
             {
-                ringGraphics.set(0, paintRingGraphic(kept));
-                recordCells(kept, 0);
+                ringGraphics.set(0, paintRing(kept));
+                recordCells(kept.filter(cell => !originKeys.has(`${_cellColRow(cell).col},${_cellColRow(cell).row}`)), 0);
             }
 
-            buildFlashes(ringOfCell);
+            finishBuild(kept);
             return;
         }
 
@@ -319,14 +375,16 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
 
             if (kept.length)
             {
-                ringGraphics.set(ringDist, paintRingGraphic(kept));
-                recordCells(kept, ringDist);
+                ringGraphics.set(ringDist, paintRing(kept));
+                allKept.push(...kept);
+                if (ringDist > 0)
+                    recordCells(kept, ringDist);
                 if (ringDist > maxRingDist)
                     maxRingDist = ringDist;
             }
         }
 
-        buildFlashes(ringOfCell);
+        finishBuild(allKept);
     };
 
     const setRingAlpha = (ringG, waveAlpha, heat = 0) =>
@@ -364,7 +422,8 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
                 const effectiveOrigin = _effectiveOrigin(originToken);
                 buildRings(_groupCellsByDistance(
                     getOccupiedOffsets(effectiveOrigin),
-                    getInRangeOffsets(effectiveOrigin, range, { includeSelf: true })
+                    getInRangeOffsets(effectiveOrigin, range, { includeSelf: true }),
+                    isoRangeReachActive()
                 ));
                 _scheduleSettledRebuild(originToken, () =>
                 {
@@ -383,17 +442,33 @@ export function _makeRangePulseTick(pulseGraphic, hexesByDist, range, opts = {})
             ? elapsed
             : elapsed % (sweepMs + WAVE_REST_MS / speedMul);
 
-        for (const [ringDist, ringG] of ringGraphics)
+        for (const [ringDist, group] of ringGraphics)
         {
-            if (ringG.destroyed)
-                continue;
-
             const ringStart = ringDist * bloomStagger;
             const risen = Math.max(0, Math.min(1, (elapsed - ringStart) / bloomRise));
             const eased = risen * risen * (3 - 2 * risen);
             const crestPhase = Math.max(0, Math.min(1, (crestElapsed - ringStart) / bloomRise));
             const crest = Math.sin(crestPhase * Math.PI) * BLOOM_CREST;
-            setRingAlpha(ringG, peakAlpha * (eased * BLOOM_REST_LEVEL + crest), crest / BLOOM_CREST);
+
+            for (const ringG of group)
+            {
+                if (ringG.destroyed)
+                    continue;
+                if (scanG)
+                    setRingAlpha(ringG, peakAlpha * eased * BLOOM_REST_LEVEL, 0);
+                else
+                    setRingAlpha(ringG, peakAlpha * ((ringG.laFloating ? 0 : eased * BLOOM_REST_LEVEL) + crest), crest / BLOOM_CREST);
+            }
+        }
+
+        if (scanG && !scanG.destroyed)
+        {
+            const front = (crestElapsed - bloomRise / 2) / bloomStagger;
+            scanG.clear();
+            scanAbove?.clear();
+            if (scanAbove)
+                scanAbove.alpha = pulseGraphic.worldAlpha ?? 1;
+            scanShapes.forEach((shape, index) => paintIsoScan(scanG, shape, front, { color: glowColor ?? lineColor, alpha: opacityMul, edgeAlpha: _rangePulseOpacity('rangePulseEdgeOpacity'), layer: scanLayers[index] ?? null }));
         }
 
         for (const { token, sprite, ringDist } of flashes)
@@ -500,75 +575,158 @@ export function paintCellRegion(graphic, cells, { color = 0x00ff00, alpha = 0.2,
 }
 
 // Outer boundary: edges belonging to exactly one cell (shared edges cancel).
-export function _perimeterEdges(cells)
+export { _perimeterEdges };
+
+function _strokePulseEdge(graphic, trace, { lineColor, lineAlpha, glowColor, lineWidth, halo })
 {
-    const round = (value) => Math.round(value * 10) / 10;
-    const edges = new Map();
+    const scale = gridScale();
+    const widthMul = _rangePulseWidthMul();
+    const lineW = Math.max(Math.min(1, widthMul), lineWidth * scale * widthMul);
+    const glowW = lineW + Math.max(Math.min(1, widthMul), 1.5 * scale * widthMul);
+    const haloW = glowColor === null ? lineW + Math.max(Math.min(1, widthMul), scale * widthMul) : glowW + Math.max(Math.min(1, widthMul), scale * widthMul);
 
-    for (const cell of cells)
+    const stroke = (width, colorInt) =>
     {
-        const col = typeof cell === 'string' ? Number(cell.split(',')[0]) : cell.col;
-        const row = typeof cell === 'string' ? Number(cell.split(',')[1]) : cell.row;
-        const corners = _cellCorners(col, row);
+        graphic.lineStyle(width, colorInt, lineAlpha);
+        trace();
+    };
 
-        for (let index = 0; index < corners.length; index++)
-        {
-            const start = corners[index];
-            const end = corners[(index + 1) % corners.length];
-            const startKey = `${round(start.x)},${round(start.y)}`;
-            const endKey = `${round(end.x)},${round(end.y)}`;
-            const edgeKey = startKey < endKey ? `${startKey}|${endKey}` : `${endKey}|${startKey}`;
-            const existing = edges.get(edgeKey);
-
-            if (existing)
-                existing.count += 1;
-            else
-                edges.set(edgeKey, { count: 1, ax: start.x, ay: start.y, bx: end.x, by: end.y });
-        }
-    }
-
-    const boundary = [];
-
-    for (const edge of edges.values())
-    {
-        if (edge.count === 1)
-            boundary.push(edge);
-    }
-
-    return boundary;
+    if (halo)
+        stroke(haloW, 0x000000);
+    if (glowColor !== null)
+        stroke(glowW, glowColor);
+    if (!_OUTLINE_ONLY)
+        stroke(lineW, lineColor);
 }
 
 // Halo + colored glow + white core along a cell set's outer boundary (matches the pulse glow).
-export function paintPerimeterGlow(graphic, cells, { lineColor = RANGE_PULSE_STYLE.lineColor, lineAlpha = RANGE_PULSE_STYLE.perimeterAlpha, glowColor = RANGE_GLOW.manual, lineWidth = 1.2, halo = true } = {})
+export function paintPerimeterGlow(graphic, cells, { lineColor = RANGE_PULSE_STYLE.lineColor, lineAlpha = RANGE_PULSE_STYLE.perimeterAlpha, glowColor = RANGE_GLOW.manual, lineWidth = 1.2, halo = true, dashed = false } = {})
 {
     const boundary = _perimeterEdges(cells);
     if (!boundary.length)
         return;
 
-    const scale = gridScale();
-    const widthMul = _rangePulseWidthMul();
-    lineAlpha *= _rangePulseOpacity('rangePulseWaveOpacity');
-    const lineW = Math.max(1, lineWidth * scale * widthMul);
-    const glowW = lineW + Math.max(1, 1.5 * scale * widthMul);
-    const haloW = glowColor === null ? lineW + Math.max(1, scale * widthMul) : glowW + Math.max(1, scale * widthMul);
+    const edges = boundary.map(edge => [{ x: edge.ax, y: edge.ay }, { x: edge.bx, y: edge.by }]);
+    const dashLen = canvas.grid.size * 0.16;
 
-    const strokeBoundary = (width, colorInt, alpha) =>
+    const trace = () =>
     {
-        graphic.lineStyle(width, colorInt, alpha);
-
-        for (const edge of boundary)
+        if (dashed)
         {
-            graphic.moveTo(edge.ax, edge.ay);
-            graphic.lineTo(edge.bx, edge.by);
+            drawDashedEdges(graphic, edges, dashLen, dashLen * 0.75, 0);
+            return;
+        }
+
+        for (const [from, to] of edges)
+        {
+            graphic.moveTo(from.x, from.y);
+            graphic.lineTo(to.x, to.y);
         }
     };
 
-    if (halo)
-        strokeBoundary(haloW, 0x000000, lineAlpha);
-    if (glowColor !== null)
-        strokeBoundary(glowW, glowColor, lineAlpha);
-    if (!_OUTLINE_ONLY)
-        strokeBoundary(lineW, lineColor, lineAlpha);
+    _strokePulseEdge(graphic, trace, { lineColor, lineAlpha: lineAlpha * _rangePulseOpacity('rangePulseEdgeOpacity'), glowColor, lineWidth, halo });
+}
+
+function _paintIsoReach(graphic, origin, range, cells, { lineColor = RANGE_PULSE_STYLE.lineColor, glowColor = RANGE_GLOW.manual, fullCells = null } = {})
+{
+    const shape = isoRangeForcefield(origin, range, cells, fullCells);
+
+    const style = {
+        color: glowColor ?? lineColor,
+        fillAlpha: _rangePulseOpacity('rangePulseWaveOpacity'),
+        edgeAlpha: _rangePulseOpacity('rangePulseEdgeOpacity'),
+    };
+
+    graphic.labelLayer ??= addGraphicsAboveTokens(new PIXI.Graphics());
+    const layer = isoTokenLayer(shape, graphic.labelLayer);
+    paintRangeForcefield(graphic, shape, { ...style, layer });
+    paintRangeCurtains(graphic, shape, { ...style, layer });
+    paintRangeCutEdges(graphic, graphic.labelLayer, shape, style);
+}
+
+function _verticallyInReach(token, reaches)
+{
+    const elevation = Number(token.document?.elevation) || 0;
+    return reaches.some(([origin, range]) => verticallyInRange(elevation, getOriginElevation(origin), range));
+}
+
+// Edges at each cell's own height, wherever the neighbour is out of the set or sits at another height.
+function _levelEdges(cells, levelOf, lift)
+{
+    const members = new Set(cells.map(cell => `${_cellColRow(cell).col},${_cellColRow(cell).row}`));
+    const edges = [];
+
+    for (const cell of cells)
+    {
+        const { col, row } = _cellColRow(cell);
+        const level = levelOf(col, row).level;
+        const shift = lift(col, row);
+        const center = getHexCenter(col, row);
+        const corners = _cellCorners(col, row);
+
+        corners.forEach((corner, index) =>
+        {
+            const next = corners[(index + 1) % corners.length];
+            const middle = { x: (corner.x + next.x) / 2, y: (corner.y + next.y) / 2 };
+            const probe = pixelToOffset(middle.x + (middle.x - center.x) * 0.3, middle.y + (middle.y - center.y) * 0.3);
+
+            if (members.has(`${probe.col},${probe.row}`) && levelOf(probe.col, probe.row).level === level)
+                return;
+            edges.push([{ x: corner.x + shift.x, y: corner.y + shift.y }, { x: next.x + shift.x, y: next.y + shift.y }]);
+        });
+    }
+
+    return edges;
+}
+
+export function moveReachLevels()
+{
+    return isoRangeReachActive() ? isoGroundPulse(-Infinity) : null;
+}
+
+export function _paintGroundPulse(graphic, cells, levelOf, { color, alpha, glowColor, lineColor = RANGE_PULSE_STYLE.lineColor, lineAlpha = RANGE_PULSE_STYLE.perimeterAlpha, halo = true, edges = true })
+{
+    const onSurface = (cell) => levelOf(_cellColRow(cell).col, _cellColRow(cell).row).surface;
+    const surface = [...cells].filter(onSurface);
+    const floating = [...cells].filter(cell => !onSurface(cell));
+
+    if (alpha > 0 && surface.length && !_OUTLINE_ONLY)
+    {
+        graphic.lineStyle(0);
+        graphic.beginFill(color, alpha);
+        _paintCellsInset(graphic, surface, 1, levelOf);
+        graphic.endFill();
+    }
+
+    if (!edges)
+        return;
+
+    const edgeAlpha = lineAlpha * _rangePulseOpacity('rangePulseEdgeOpacity');
+    const dashLen = canvas.grid.size * 0.16;
+
+    const traceEdges = (list, dashed) => () =>
+    {
+        if (dashed)
+        {
+            drawDashedEdges(graphic, list, dashLen, dashLen * 0.75, 0);
+            return;
+        }
+
+        for (const [from, to] of list)
+        {
+            graphic.moveTo(from.x, from.y);
+            graphic.lineTo(to.x, to.y);
+        }
+    };
+
+    const solid = _levelEdges(surface, levelOf, (col, row) => levelOf(col, row).lift);
+
+    if (solid.length)
+        _strokePulseEdge(graphic, traceEdges(solid, false), { lineColor, lineAlpha: edgeAlpha, glowColor, lineWidth: 1.2, halo });
+
+    const below = _levelEdges(floating, () => ({ level: 0 }), (col, row) => levelOf(col, row).groundLift);
+    if (below.length)
+        _strokePulseEdge(graphic, traceEdges(below, true), { lineColor, lineAlpha: edgeAlpha, glowColor, lineWidth: 1.2, halo });
 }
 
 const BLOCKED_CONTOUR_ALPHA = 0.25;
@@ -608,46 +766,44 @@ export function paintBlockedRangeContour(graphic, fullCells, litCells, { glowCol
     if (!edges.length)
         return;
 
-    const scale = gridScale();
-    const widthMul = _rangePulseWidthMul();
-    const alpha = lineAlpha * _rangePulseOpacity('rangePulseWaveOpacity');
+    const alpha = lineAlpha * _rangePulseOpacity('rangePulseEdgeOpacity');
     const dashLen = canvas.grid.size * 0.16;
     const gapLen = dashLen * 0.75;
     // same halo + glow + core stack as paintPerimeterGlow, dashed and dimmer
-    const lineW = Math.max(1, 1.2 * scale * widthMul);
-    const glowW = lineW + Math.max(1, 1.5 * scale * widthMul);
-    const haloW = glowColor === null ? lineW + Math.max(1, scale * widthMul) : glowW + Math.max(1, scale * widthMul);
-    graphic.lineStyle(haloW, 0x000000, alpha);
-    drawDashedEdges(graphic, edges, dashLen, gapLen, 0);
-
-    if (glowColor !== null)
-    {
-        graphic.lineStyle(glowW, glowColor, alpha);
-        drawDashedEdges(graphic, edges, dashLen, gapLen, 0);
-    }
-
-    graphic.lineStyle(lineW, RANGE_PULSE_STYLE.lineColor, alpha);
-    drawDashedEdges(graphic, edges, dashLen, gapLen, 0);
+    _strokePulseEdge(graphic, () => drawDashedEdges(graphic, edges, dashLen, gapLen, 0), { lineColor: RANGE_PULSE_STYLE.lineColor, lineAlpha: alpha, glowColor, lineWidth: 1.2, halo: true });
 }
 
 export function paintRangeHighlight(highlight, casterToken, range, color = 0x00ff00, alpha = 0.2, includeSelf = false, opts = {})
 {
     highlight.clear();
+    highlight.labelLayer?.clear();
     const cellFilter = makePulseCellFilter(casterToken, { los: opts.los === true, freeRange: opts.freeRange ?? 0 });
     const inRange = cellFilter(getInRangeOffsets(casterToken, range, { includeSelf }));
+    const isoReach = isoRangeReachActive();
+    const levelOf = isoReach ? isoGroundPulse(isoPulseBottom(casterToken, range)) : null;
 
-    if (!_OUTLINE_ONLY)
+    if (levelOf)
+        _paintGroundPulse(highlight, inRange, levelOf, { color, alpha, glowColor: opts.glowColor, edges: false });
+    else if (!_OUTLINE_ONLY)
         paintCellRegion(highlight, inRange, { color, alpha, lineAlpha: opts.lineAlpha, lineColor: opts.lineColor, lineWidth: opts.lineWidth });
 
     if (opts.glowColor != null)
     {
         // boundary from the includeSelf set so the origin never leaves an inner hole in the outline
         const boundaryCells = cellFilter(getInRangeOffsets(casterToken, range, { includeSelf: true }));
-        paintPerimeterGlow(highlight, boundaryCells, { glowColor: opts.glowColor, lineColor: opts.lineColor ?? 0xFFFFFF, ...(opts.perimeterAlpha !== undefined ? { lineAlpha: opts.perimeterAlpha } : {}) });
+        const perimeterAlpha = opts.perimeterAlpha !== undefined ? { lineAlpha: opts.perimeterAlpha } : {};
+
+        if (levelOf)
+            _paintGroundPulse(highlight, boundaryCells, levelOf, { color, alpha: 0, glowColor: opts.glowColor, lineColor: opts.lineColor ?? 0xFFFFFF, ...perimeterAlpha });
+        else
+            paintPerimeterGlow(highlight, boundaryCells, { glowColor: opts.glowColor, lineColor: opts.lineColor ?? 0xFFFFFF, ...perimeterAlpha });
+
         // ghost measured against the flat reach, so elevation cuts read like wall cuts
         const trueReach = getInRangeOffsets(casterToken, range, { includeSelf: true, elevationAware: false });
         if (boundaryCells.length !== trueReach.size)
             paintBlockedRangeContour(highlight, trueReach, boundaryCells, { glowColor: opts.glowColor });
+        if (isoReach)
+            _paintIsoReach(highlight, casterToken, range, boundaryCells, { glowColor: opts.glowColor, lineColor: opts.lineColor ?? 0xFFFFFF, fullCells: trueReach, ...perimeterAlpha });
     }
 }
 
@@ -696,7 +852,11 @@ export function drawRangeHighlight(casterToken, range, color = 0x00ff00, alpha =
 export function createFadeInOut(graphics, { fadeInMs = 180, fadeOutMs = 180 }, onDestroyed)
 {
     for (const graphic of graphics)
+    {
         graphic.alpha = 0;
+        if (graphic.labelLayer)
+            graphic.labelLayer.alpha = 0;
+    }
 
     let fadeStart = performance.now();
     let fadeFrom = 0;
@@ -726,8 +886,13 @@ export function createFadeInOut(graphics, { fadeInMs = 180, fadeOutMs = 180 }, o
         const elapsed = performance.now() - fadeStart;
         const fadeProgress = Math.min(1, elapsed / fadeDur);
         const alpha = fadeFrom + (fadeTo - fadeFrom) * fadeProgress;
+
         for (const graphic of graphics)
+        {
             graphic.alpha = alpha;
+            if (graphic.labelLayer)
+                graphic.labelLayer.alpha = alpha;
+        }
 
         if (fadeProgress >= 1)
         {
@@ -796,7 +961,8 @@ export function createPulsingRangeHighlight(casterToken, range, { includeSelf = 
 
         const hexesByDist = _groupCellsByDistance(
             getOccupiedOffsets(casterToken),
-            getInRangeOffsets(casterToken, range, { includeSelf: true })
+            getInRangeOffsets(casterToken, range, { includeSelf: true }),
+            isoRangeReachActive()
         );
 
         const wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, range, { originToken: casterToken, glowColor, los, freeRange });
@@ -831,6 +997,7 @@ export function createMergedRangeHighlight(entries, {
         const unionStatic = new Set();
         const unionWave = new Set();
         const unionFullWave = new Set();
+        const reaches = [];
 
         for (const entry of entries)
         {
@@ -851,13 +1018,18 @@ export function createMergedRangeHighlight(entries, {
 
             for (const key of cellFilter(getInRangeOffsets(origin, range, { includeSelf })))
                 unionStatic.add(key);
-            for (const key of cellFilter(getInRangeOffsets(origin, range, { includeSelf: true })))
+
+            const waveCells = cellFilter(getInRangeOffsets(origin, range, { includeSelf: true }));
+            for (const key of waveCells)
                 unionWave.add(key);
-            for (const key of getInRangeOffsets(origin, range, { includeSelf: true, elevationAware: false }))
+
+            const fullCells = getInRangeOffsets(origin, range, { includeSelf: true, elevationAware: false });
+            reaches.push({ origin, range, cells: waveCells, fullCells });
+            for (const key of fullCells)
                 unionFullWave.add(key);
         }
 
-        return { unionOrigins, unionStatic, unionWave, unionFullWave };
+        return { unionOrigins, unionStatic, unionWave, unionFullWave, reaches };
     };
 
     const rangeHighlight = new PIXI.Graphics();
@@ -870,26 +1042,38 @@ export function createMergedRangeHighlight(entries, {
 
     const rebuild = () =>
     {
-        const { unionOrigins, unionStatic, unionWave, unionFullWave } = buildUnions();
+        const { unionOrigins, unionStatic, unionWave, unionFullWave, reaches } = buildUnions();
+        const isoReach = isoRangeReachActive() && reaches.length > 0;
+        const groundPulse = isoReach ? () => isoGroundPulse(Math.min(...reaches.map(reach => isoPulseBottom(reach.origin, reach.range)))) : null;
+        const levelOf = groundPulse ? groundPulse() : null;
         rangeHighlight.clear();
-        if (!_OUTLINE_ONLY)
+        /** @type {any} */ (rangeHighlight).labelLayer?.clear();
+        if (levelOf)
+            _paintGroundPulse(rangeHighlight, unionStatic, levelOf, { color: RANGE_PULSE_STYLE.baseColor, alpha: staticFillAlpha, glowColor, edges: false });
+        else if (!_OUTLINE_ONLY)
             paintCellRegion(rangeHighlight, unionStatic, { color: RANGE_PULSE_STYLE.baseColor, alpha: staticFillAlpha, lineAlpha: _staticGridAlpha(staticLineAlpha), lineColor: RANGE_PULSE_STYLE.lineColor });
 
         if (perimeter)
         {
-            paintPerimeterGlow(rangeHighlight, unionWave, {
-                glowColor,
-                halo: perimeterHalo,
-                ...(perimeterAlpha !== undefined ? { lineAlpha: perimeterAlpha } : {}),
-            });
+            const edgeAlpha = perimeterAlpha !== undefined ? { lineAlpha: perimeterAlpha } : {};
+            if (levelOf)
+                _paintGroundPulse(rangeHighlight, unionWave, levelOf, { color: RANGE_PULSE_STYLE.baseColor, alpha: 0, glowColor, halo: perimeterHalo, ...edgeAlpha });
+            else
+                paintPerimeterGlow(rangeHighlight, unionWave, { glowColor, halo: perimeterHalo, ...edgeAlpha });
             if (unionFullWave.size !== unionWave.size)
                 paintBlockedRangeContour(rangeHighlight, unionFullWave, unionWave, { glowColor });
+
+            if (isoReach)
+            {
+                for (const reach of reaches)
+                    _paintIsoReach(rangeHighlight, reach.origin, reach.range, reach.cells, { glowColor, fullCells: reach.fullCells });
+            }
         }
 
         if (!pulseGraphic)
             return;
 
-        const hexesByDist = _groupCellsByDistance(unionOrigins, unionWave);
+        const hexesByDist = _groupCellsByDistance(unionOrigins, unionWave, isoReach);
 
         if (wavePulse)
         {
@@ -897,7 +1081,13 @@ export function createMergedRangeHighlight(entries, {
             wavePulse.dispose?.();
         }
 
-        wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, waveRange, { originToken: null, glowColor });
+        wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, waveRange, {
+            originToken: null,
+            glowColor,
+            groundPulse,
+            tokenInside: isoReach ? (token) => _verticallyInReach(token, reaches.map(reach => [reach.origin, reach.range])) : null,
+            forcefield: isoReach ? () => reaches.map(reach => isoRangeForcefield(reach.origin, reach.range, reach.cells, reach.fullCells)) : null,
+        });
         canvas.app.ticker.add(wavePulse);
     };
 

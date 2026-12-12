@@ -1,0 +1,9 @@
+
+<circle cx="{{x}}" cy="{{y}}" r="5" fill="{{color}}" stroke="#fdfdfd" stroke-width="2" pointer-events="none"/>
+<rect x="{{tx}}" y="{{ty}}" width="{{tw}}" height="{{th}}" rx="3" fill="rgba(13,13,13,0.98)" stroke="#666" stroke-width="1" pointer-events="none"/>
+<text x="{{headX}}" y="{{headY}}" fill="color-mix(in srgb, #fff 55%, transparent)" font-family="var(--bl-mono)" font-size="8" font-weight="700" letter-spacing="1px" pointer-events="none">ROUND {{round}}</text>
+{{#each rows}}
+<rect x="{{swatchX}}" y="{{y}}" width="7" height="7" rx="1" fill="{{color}}"/>
+<text x="{{labelX}}" y="{{textY}}" fill="#fff" font-family="var(--font-primary, Signika, sans-serif)" font-size="9" font-weight="700" letter-spacing="0.3px" text-transform="uppercase">{{label}}</text>
+<text x="{{valueX}}" y="{{textY}}" text-anchor="end" fill="{{color}}" font-family="var(--bl-mono)" font-size="10" font-weight="700">{{value}}</text>
+{{/each}}

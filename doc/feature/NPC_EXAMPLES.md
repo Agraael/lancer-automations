@@ -3,7 +3,7 @@
 [← Back to Home](../index.md) · Engine guide: [Automation Engine](./AUTOMATION_ENGINE.md) · API: [API Reference](../API_REFERENCE.md)
 
 > [!WARNING]
-> **These come from my personal NPC set**, as teaching material, not a supported content pack. The LIDs, numbers, and balance are tuned for my own games, and **some are old and may not run as-is anymore** (the engine and API move on). Copy the patterns, not the literal code. See [the personal automation set](./AUTOMATION_ENGINE.md#the-personal-automation-set).
+> **These come from my personal NPC set**, as teaching material, not a supported content pack. The LIDs, numbers, and balance are tuned for my own games, and **some are old and may not run as-is anymore** (the engine and API move on). Copy the patterns, not the literal code. See [the extra automation set](./AUTOMATION_ENGINE.md#the-extra-automation-set).
 
 Each example teaches one engine concept, simplest first. Read [Automation Engine](./AUTOMATION_ENGINE.md) first for the basics.
 
@@ -478,7 +478,7 @@ const defenseNetRebakeAutomation = buildDefenseNetAutomation(2, true);
 
 ## Where to go next
 
-These eight cover the core toolbox. Patterns they don't touch, with an example to study for each. Most live in `startups/itemActivations.js`, keyed by LID, so search for the name in lowercase with underscores (`voice_of_authority`, `bulky_construction`). The ones marked built-in are in `scripts/activations/reactions-registry.js` instead.
+These eight cover the core toolbox. Patterns they don't touch, with an example to study for each. Most live in `scripts/automations/extra/`, one file per item in folders by LCP and class, so search for the name in lowercase with dashes (`voice-of-authority`, `bulky-construction`). The ones marked built-in are in `scripts/activations/automation-registry.js` instead.
 
 - **Prevent death** (`onPreHpChange` + `modifyHpChange`): *True Grit*
 - **Intercept destruction / clone a token** (`onDestroyed`): *Feign Death*
@@ -491,4 +491,4 @@ These eight cover the core toolbox. Patterns they don't touch, with an example t
 - **Reroll auras** (`onRoll`): *Nano-Repair Cloud*, *Voice of Authority*
 - **General (item-less) automations** registered for everyone: *Overwatch* (built-in), *Fall Prone (Sniper's Mark)*, and *Break Free* in `scripts/combat/grapple.js`
 
-My personal set has many more. Browse `startups/itemActivations.js` (or enable the set in settings) to learn from the rest.
+My personal set has many more. Browse `scripts/automations/extra/` (or turn on **Extra Item Automations**) to learn from the rest.

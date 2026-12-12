@@ -4,6 +4,8 @@ import { getLAFlag } from '../tools/flag-utils.js';
 import { isExecutorGM } from '../utils/lancer-token.js';
 import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
 import { EVENT_FLAG, eventRound, eventRoundsLeft } from './carousel-view.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const SETTING_RECENT = 'carouselEvents';
 const RECENT_MAX = 10;
@@ -28,19 +30,8 @@ function recentEvents()
 
 function formHtml(recent)
 {
-    const tiles = recent.map((entry, index) =>
-        `<button type="button" class="lac-recent" data-index="${index}" data-tooltip="${escapeHtml(entry.name)}" style="background-image:url(&quot;${escapeHtml(entry.img)}&quot;)"></button>`
-    ).join('');
-
-    const label = key => escapeHtml(localize(key));
-    return `<div class="lancer-dialog-header"><div class="lancer-dialog-title">${label('LA.carousel.addEvent.title')}</div></div>
-        <form class="lac-add-event">
-            ${tiles ? `<div class="lac-recent-row">${tiles}</div>` : ''}
-            <div class="form-group"><label>${label('LA.carousel.addEvent.name')}</label><input type="text" name="name"/></div>
-            <div class="form-group"><label>${label('LA.carousel.addEvent.img')}</label><file-picker type="image" name="img"></file-picker></div>
-            <div class="form-group"><label>${label('LA.carousel.addEvent.duration')}</label><input type="number" name="duration" min="0" step="1"/></div>
-            <div class="form-group"><label>${label('LA.carousel.addEvent.hidden')}</label><input type="checkbox" name="hidden"/></div>
-        </form>`;
+    const labels = Object.fromEntries(['title', 'name', 'img', 'duration', 'hidden'].map(key => [key, localize(`LA.carousel.addEvent.${key}`)]));
+    return renderLATemplateSync('carousel/add-event.html', { recent, labels });
 }
 
 function bindRecent(html, recent)
@@ -88,7 +79,7 @@ async function submitEvent(combat, { name, img, duration, hidden })
 export function openAddEvent(combat)
 {
     const recent = recentEvents();
-    new Dialog({
+    new LADialog({
         title: localize('LA.carousel.addEvent.title'),
         content: formHtml(recent),
         buttons: {

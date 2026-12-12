@@ -1,0 +1,14 @@
+<div class="la-ammo-display effect-box">
+    <span class="effect-title clipped-bot">AMMO</span>
+    <div class="effect-text la-ammo-body">
+        {{#each entries}}<div class="la-ammo-entry{{#if after}} is-after{{/if}}" data-ammo-index="{{{index}}}" data-item-uuid="{{{uuid}}}">
+            <a class="la-ammo-use lancer-button" data-ammo-index="{{{index}}}" data-item-uuid="{{{uuid}}}" title="Use {{{name}}} (deducts {{{cost}}} charge{{#if plural}}s{{/if}})">
+                <i class="{{{icon}}} i--sm"></i><span>{{{name}}}</span>
+            </a>
+            <div class="la-ammo-text">
+                <span class="lancer-tag compact-tag">Cost: {{{cost}}}</span>{{#if tags}}<span class="la-ammo-sep">|</span><span class="la-ammo-tags">{{{tags}}}</span>{{/if}}
+                {{#if description}}<div class="la-ammo-desc">{{{description}}}</div>{{/if}}
+            </div>
+        </div>{{/each}}
+    </div>
+</div>

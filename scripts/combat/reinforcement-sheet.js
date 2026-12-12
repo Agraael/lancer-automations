@@ -246,8 +246,8 @@ export function initReinforcementSheets()
 
     for (const event of ['create', 'update', 'delete'])
     {
-        Hooks.on(`${event}Item`, item => scheduleSave(item.parent));
-        Hooks.on(`${event}ActiveEffect`, effect => scheduleSave(effect.parent));
+        Hooks.on(/** @type {any} */ (`${event}Item`), item => scheduleSave(item.parent));
+        Hooks.on(/** @type {any} */ (`${event}ActiveEffect`), effect => scheduleSave(effect.parent));
     }
 
     Hooks.on('closeActorSheet', onSheetClosed);

@@ -1,0 +1,15 @@
+<div class="la-wsp-stats">{{#if stats}}{{> "modules/lancer-automations/templates/workshop/stats.html" stats}}{{/if}}</div>
+<div class="lancer-scroll wsp-scroll">
+    {{#each sections}}
+    <div class="la-wsp-section">{{label}}</div>
+    {{#each rows}}
+    <label class="la-wsp-row">
+        <input type="checkbox" class="la-wsp-check" data-id="{{id}}"{{#if checked}} checked{{/if}}>
+        <a class="la-wsp-open" data-id="{{id}}">{{label}}</a>
+        {{#if badge}}{{> "modules/lancer-automations/templates/workshop/badge.html" badge}}{{/if}}
+    </label>
+    {{/each}}
+    {{else}}
+    <p class="notes">Empty pack.</p>
+    {{/each}}
+</div>

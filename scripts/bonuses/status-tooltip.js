@@ -1,13 +1,15 @@
 // Shared status tooltip. The canvas icon hover and the status wheel render the same markup so an
 // effect reads identically wherever it is hovered.
 import { getGlobalBonuses, getBonusDetailString, getBonusUsesInfo, itemAttachmentOrigin, attachmentOrigin, getBonusIcon } from './genericBonuses.js';
-import { linkedBonusConditionLines, linkedBonusFrequencyLabel, linkedBonusHasLambdaGate } from './bonus-condition.js';
+import { linkedBonus, linkedBonusConditionLines, linkedBonusFrequencyLabel, linkedBonusHasLambdaGate } from './bonus-condition.js';
 import { getLAFlags } from '../tools/flag-utils.js';
 import { effectStack, isUsageEffect, roundBadgeColor, iconGroupOf } from './flagged-effects.js';
 import { durationEntries, roundsLeft, ANY_TURN_LABELS } from './duration-clock.js';
-import { localize, escapeHtml } from '../tools/string-utils.js';
+import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { VALUE_STATUS_PATHS } from '../utils/lancer-token.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { createTokenTether } from '../interactive/canvas-helpers.js';
 
 const VALUE_STATUS_COLORS = { burn: '#d74242', overshield: '#60a5fa', infection: '#1a8a3a' };
 
@@ -21,6 +23,7 @@ const VALUE_STATUS_COLORS = { burn: '#d74242', overshield: '#60a5fa', infection:
  * @property {string} [duration]
  * @property {{name: string, trigger?: string}|null} [prepared]
  * @property {string} [bonus]
+ * @property {string} [scope] - Whose rolls the linked bonus changes, empty for your own rolls against anyone.
  * @property {string} [frequency] - How often the bonus may apply, empty when unlimited.
  * @property {string[]} [conditional] - Gate lines of the linked bonus, non-empty means gated.
  * @property {string} [source] - Name of the item or actor it comes from.
@@ -30,6 +33,7 @@ const VALUE_STATUS_COLORS = { burn: '#d74242', overshield: '#60a5fa', infection:
  * @property {string} [condition]
  * @property {boolean} [conditionMet]
  * @property {string} [description] - Trusted HTML, comes from effect/status config.
+ * @property {Array<[Token, Token]>} [tether] - Holder and linked token pairs, drawn while the tooltip is shown.
  */
 
 /** Shortest turn-based entry, null when the effect has none. */
@@ -159,14 +163,7 @@ export function durationText(effect)
 export function durationHtml(effect)
 {
     const lines = durationLines(effect);
-    const counted = lines.length > 1;
-    const roundColor = roundBadgeColor();
-    return lines.map(line =>
-    {
-        const style = line.round ? ` style="color:${roundColor};"` : '';
-        const whose = line.whose ? `<div class="la-status-tooltip-whose">Turn of ${escapeHtml(line.whose)}</div>` : '';
-        return `<div${style}>${counted ? `×${line.stack} ` : ''}${line.text}</div>${whose}`;
-    }).join('');
+    return renderLATemplateSync('status/duration-lines.html', { lines, counted: lines.length > 1, roundColor: roundBadgeColor() });
 }
 
 /**
@@ -185,6 +182,35 @@ export function linkedBonusText(actor, effect)
     if (!bonus)
         return '';
     return bonusText(bonus, actor, _collapsedUses(actor, effect, bonus, bonuses));
+}
+
+function bonusTether(actor, bonus)
+{
+    const linked = (bonus?.applyTo ?? []).map(tokenId => canvas.tokens?.get(tokenId)).filter(token => token?.visible);
+    if (!linked.length)
+        return [];
+
+    const holders = (actor?.getActiveTokens?.() ?? []).filter(token => token.visible);
+    return holders.flatMap(holder => linked.map(other => [holder, other]));
+}
+
+export function bonusTooltipExtras(actor, bonus)
+{
+    const linkedEffect = bonus ? actor?.effects?.find(effect => getLAFlags(effect)?.linkedBonusId === bonus.id) : null;
+    return { duration: linkedEffect ? durationHtml(linkedEffect) : '', scope: bonusScope(bonus), tether: bonusTether(actor, bonus) };
+}
+
+function bonusScope(bonus)
+{
+    if (!bonus)
+        return '';
+
+    const names = (bonus.applyTo ?? []).map(tokenName).filter(Boolean).join(', ');
+    if (bonus.applyToTargetter === 'both')
+        return names ? localizeFormat('LA.statusTooltip.scopeBoth', { names }) : localize('LA.statusTooltip.scopeBothAll');
+    if (bonus.applyToTargetter)
+        return names ? localizeFormat('LA.statusTooltip.scopeTheirs', { names }) : localize('LA.statusTooltip.scopeTheirsAll');
+    return names ? localizeFormat('LA.statusTooltip.scopeMine', { names }) : '';
 }
 
 function _collapsedUses(actor, effect, bonus, bonuses)
@@ -323,6 +349,7 @@ function corePowerName(actor, effect)
 export function effectTooltipData(actor, effect)
 {
     const valueId = valueStatusId(effect);
+    const bonus = linkedBonus(actor, effect);
     return {
         name: effect?.name ?? '',
         count: instanceCount(actor, effect),
@@ -332,6 +359,8 @@ export function effectTooltipData(actor, effect)
         duration: durationHtml(effect),
         prepared: getLAFlags(effect)?.prepared ?? null,
         bonus: linkedBonusText(actor, effect),
+        scope: bonusScope(bonus),
+        tether: bonusTether(actor, bonus),
         frequency: linkedBonusFrequencyLabel(actor, effect),
         conditional: linkedBonusHasLambdaGate(actor, effect) ? linkedBonusConditionLines(actor, effect) : [],
         source: sourceName(effect),
@@ -347,39 +376,30 @@ export function effectTooltipData(actor, effect)
  */
 export function showStatusTooltip(data)
 {
+    const { tether, ...view } = data;
     const el = document.createElement('div');
     el.classList.add('la-status-tooltip');
-    const count = data.count > 1 ? ` <span class="la-status-tooltip-count">&times;${data.count}</span>` : '';
-    const value = data.value != null ? ` <span class="la-status-tooltip-value" style="color:${data.valueColor};">${data.value}</span>` : '';
-    const parts = [`<div class="la-status-tooltip-name">${data.name ?? ''}${value}${count}</div>`];
-
-    if (data.core)
-        parts.push(`<div class="la-status-tooltip-core">${escapeHtml(data.core)}</div>`);
-    if (data.duration)
-        parts.push(`<div class="la-status-tooltip-duration">${data.duration}</div>`);
-    if (data.prepared)
-        parts.push(`<div class="la-status-tooltip-prepared"><b>${escapeHtml(data.prepared.name)}</b>${data.prepared.trigger ? `<br>${escapeHtml(data.prepared.trigger)}` : ''}</div>`);
-    if (data.bonus)
-        parts.push(`<div class="la-status-tooltip-bonus">${data.bonus}</div>`);
-    if (data.source)
-        parts.push(`<div class="la-status-tooltip-source"><i class="fas fa-link"></i> ${escapeHtml(data.source)}</div>`);
-    if (ORIGIN_LINES[data.origin])
-        parts.push(`<div class="la-status-tooltip-meta">${ORIGIN_LINES[data.origin]}</div>`);
-    if (data.condition)
-        parts.push(`<div class="la-status-tooltip-cond${data.conditionMet ? '' : ' la-status-tooltip-cond--unmet'}"><i class="fas fa-code-branch"></i> ${escapeHtml(data.condition)}${data.conditionMet ? '' : ' · not met'}</div>`);
-    if (data.replaced)
-        parts.push('<div class="la-status-tooltip-meta">Replaced by automation.</div>');
-    else if (data.off)
-        parts.push('<div class="la-status-tooltip-off">Switched off. Right-click to turn it back on.</div>');
-    if (data.frequency)
-        parts.push(`<div class="la-status-tooltip-cond"><i class="fas fa-rotate-left"></i> ${data.frequency}</div>`);
-    if (data.conditional?.length)
-        parts.push('<div class="la-status-tooltip-cond"><i class="fas fa-code-branch"></i> Conditional</div>');
-    if (data.description)
-        parts.push(`<div class="la-status-tooltip-desc">${data.description}</div>`);
-    el.innerHTML = parts.join('');
+    el.innerHTML = renderLATemplateSync('status/tooltip.html', { ...view, hasValue: view.value != null, showCount: view.count > 1, originLine: ORIGIN_LINES[view.origin] });
     document.body.appendChild(el);
+    if (tether?.length)
+        tetherWhileShown(el, tether);
     return el;
+}
+
+function tetherWhileShown(el, pairs)
+{
+    const tether = createTokenTether();
+    tether.setPairs(pairs);
+
+    const watch = () =>
+    {
+        if (el.isConnected)
+            return;
+        canvas.app.ticker.remove(watch);
+        tether.destroy();
+    };
+
+    canvas.app.ticker.add(watch);
 }
 
 /** Places the tooltip below-right of the point, flipping when it would leave the viewport. */

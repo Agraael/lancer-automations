@@ -3,22 +3,33 @@ import { AutomationManager, stringToAsyncFunction, ACTIVATION_TRIGGERS, declared
 import { MODULE_ID } from "../tools/constants.js";
 import { hasReactionAvailable } from "../tools/misc-tools.js";
 import { runInFlowBody } from "./flow-queue.js";
-import { escapeHtml, localize, localizeFormat } from "../tools/string-utils.js";
+import { localize, localizeFormat } from "../tools/string-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
 import { getCornerStack } from "../tools/corner-stack.js";
+import { TAPE_COLORS, tapeType } from "../tah/tape-colors.js";
+import { playUiSound } from "../tah/sound.js";
+import { getModuleSetting } from "../tools/settings-utils.js";
+import "../interactive/hover-pan.js";
 
 const LANE_ID = 'la-reaction-lane';
 const UPLINK_ID = 'la-uplink-panel';
 const CLOCKS_ID = 'la-world-clocks';
 const LANE_MIN_OPEN = 120;
+const LANE_ARRIVAL_MS = 1500;
+const LANE_GROW_MS = 250;
+const LANE_TILE_MS = 300;
 
 let activeDetailPanel = null;
 let selectedAutomationKey = null;
 let laneEl = null;
+let lanePainted = '';
 let laneRows = [];
 let laneOpen = null;
 let laneFrame = 0;
 let laneWatch = null;
+/** @type {ReturnType<typeof setTimeout>|number} */
+let laneTimer = 0;
 
 function runCustomActivation({ activationType, source, triggerType, triggerData, token, item, activationName })
 {
@@ -249,12 +260,12 @@ export function displayAutomationPopup(triggerType, triggeredAutomations)
 
     for (const entry of [...triggeredAutomations].reverse())
     {
-        if ((!entry.isGeneral && !entry.item) || !hasReactionAvailable(entry.token.actor ?? entry.token))
+        if ((!entry.isGeneral && !entry.item) || (isReactionRow(entry) && !hasReactionAvailable(entry.token.actor ?? entry.token)))
             continue;
 
         const key = `${entry.token.id}|${entry.isGeneral ? 'general' : entry.item?.id ?? ''}|${entry.reactionName}`;
         laneRows = laneRows.filter(row => row.key !== key);
-        laneRows.unshift({ key, entry, triggerType: entry.triggerType ?? triggerType });
+        laneRows.unshift({ key, entry, triggerType: entry.triggerType ?? triggerType, arrived: performance.now() });
         added = true;
     }
 
@@ -278,8 +289,14 @@ function closeDetailPanel()
         );
         activeDetailPanel = null;
         selectedAutomationKey = null;
+        scheduleLaneFit();
     }
 }
+
+const DETAIL_TYPE_PILLS = {
+    'Reaction': { kind: 'reaction', icon: 'fa-bolt' },
+    'Free Action': { kind: 'free', icon: 'fa-check' },
+};
 
 function showDetailPanel(row, rowEl)
 {
@@ -396,76 +413,17 @@ function showDetailPanel(row, rowEl)
         panelActivationName = item.name;
     }
 
-    const html = `
-    <div id="reaction-detail-panel" style="
-        position: fixed;
-        background: #23272a;
-        border: 1px solid var(--primary-color);
-        border-radius: 5px;
-        padding: 15px;
-        width: 280px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-        z-index: 10000;
-        font-family: 'Roboto Condensed', sans-serif;
-        color: #e0e0e0;
-        opacity: 0;
-    ">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #444;">
-            <span style="font-weight: bold; font-size: 1.1em; color: #fff;">${panelActivationName}</span>
-            <span class="detail-close" style="cursor: pointer; color: #888;">&times; Close</span>
-        </div>
+    const pill = DETAIL_TYPE_PILLS[actionType] ?? { kind: 'other', icon: 'fa-play' };
 
-        ${triggerText ? `
-        <div style="margin-bottom: 12px;">
-            <div style="background: var(--primary-color); color: white; padding: 2px 8px; border-radius: 2px; display: inline-block; font-size: 0.8em; font-weight: bold; margin-bottom: 4px;">
-                TRIGGER
-            </div>
-            <div style="padding: 6px 8px; background: rgba(0,0,0,0.4); border-left: 2px solid var(--primary-color); color: #ccc;">
-                ${triggerText}
-            </div>
-        </div>
-        ` : ''}
-
-        ${effectText ? `
-        <div style="margin-bottom: 12px;">
-            <div style="background: #2a5599; color: white; padding: 2px 8px; border-radius: 2px; display: inline-block; font-size: 0.8em; font-weight: bold; margin-bottom: 4px;">
-                ACTION INFO
-            </div>
-            <div style="padding: 6px 8px; background: rgba(0,0,0,0.4); border-left: 2px solid #2a5599; color: #ccc;">
-                ${effectText}
-            </div>
-        </div>
-        ` : ''}
-
-        <div style="font-size: 0.85em; margin-bottom: 10px;">
-            <span style="background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 10px; margin-right: 5px;">
-                <i class="fas fa-sync"></i> ${frequency}
-            </span>
-             ${actionType === "Reaction" ?
-                        `<span style="background: color-mix(in srgb, var(--primary-color), transparent 70%); padding: 2px 8px; border-radius: 10px;">
-                    <i class="fas fa-bolt"></i> Reaction
-                </span>` :
-                        actionType === "Free Action" ?
-                            `<span style="background: rgba(42, 153, 30, 0.3); padding: 2px 8px; border-radius: 10px;">
-                    <i class="fas fa-check"></i> Free Action
-                </span>` :
-                            `<span style="background: rgba(42, 153, 200, 0.3); padding: 2px 8px; border-radius: 10px;">
-                    <i class="fas fa-play"></i> ${actionType}
-                </span>`
-                }
-        </div>
-
-        <button class="activate-btn" style="
-            background: var(--primary-color);
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            cursor: pointer;
-            font-weight: bold;
-            width: 100%;
-            border-radius: 3px;
-        "><i class="fas fa-bolt"></i> ACTIVATE</button>
-    </div>`;
+    const html = renderLATemplateSync('activations/reminder-detail.html', {
+        name: panelActivationName,
+        trigger: triggerText,
+        effect: effectText,
+        frequency,
+        typeKind: pill.kind,
+        typeIcon: pill.icon,
+        typeLabel: actionType,
+    });
 
     document.body.insertAdjacentHTML('beforeend', html);
     activeDetailPanel = $(document.body.lastElementChild);
@@ -487,12 +445,6 @@ function showDetailPanel(row, rowEl)
     );
 
     activeDetailPanel.find('.detail-close').click(closeDetailPanel);
-
-    activeDetailPanel.find('.activate-btn').click(() =>
-    {
-        closeDetailPanel();
-        useReminder(row);
-    });
 }
 
 async function useReminder(row)
@@ -502,7 +454,7 @@ async function useReminder(row)
 
     removeLaneRows(other => other === row);
 
-    if (!hasReactionAvailable(token))
+    if (isReactionRow(entry) && !hasReactionAvailable(token))
     {
         ui.notifications.warn(localizeFormat('LA.notify.noReactionAvailable', { name: token.name }));
         pruneExhaustedReactors();
@@ -525,7 +477,12 @@ let _trackerHook = null;
 // The reaction is spent well after activateAutomation resolves, so the lane prunes on the tracker change itself.
 function pruneExhaustedReactors()
 {
-    removeLaneRows(row => !hasReactionAvailable(row.entry.token.actor ?? row.entry.token));
+    removeLaneRows(row => isReactionRow(row.entry) && !hasReactionAvailable(row.entry.token.actor ?? row.entry.token));
+}
+
+function isReactionRow(entry)
+{
+    return !entry.reaction || declaredActionType(entry.reaction) === 'Reaction';
 }
 
 function watchReactionTracker()
@@ -555,20 +512,83 @@ function laneKindIcon(entry)
     return entry.isGeneral ? 'fas fa-globe la-rx-kind--general' : 'fas fa-eye la-rx-kind--item';
 }
 
-function laneStripHtml(row, attrs, extra = 0)
+function laneSubLine(row)
 {
     const { entry } = row;
+    const custom = entry.triggerData?.reminderLine || localize(entry.reaction?.reminderLine);
+    if (custom)
+        return [entry.token.name, custom].join(' · ');
+
     const source = !entry.isGeneral && entry.reactionName !== entry.itemName ? entry.itemName : '';
     const trigger = (row.triggerType ?? '').replace('on', '').toUpperCase();
-    const sub = [entry.token.name, source, trigger].filter(Boolean).map(escapeHtml).join(' · ');
-    const count = extra ? ` <em class="la-rx-count">+${extra}</em>` : '';
-    const selected = !extra && row.key === selectedAutomationKey ? ' la-rx-strip--selected' : '';
-    const action = localize(extra ? 'LA.reaction.lane.open' : 'LA.reaction.lane.use');
-
-    return `<div class="la-rx-strip${selected}" ${attrs}><img src="${escapeHtml(entry.token.document.texture.src)}" alt="" data-rx-pan><span class="la-rx-text"><b><i class="${laneKindIcon(entry)}"></i> ${escapeHtml(entry.reactionName)}${count}</b><small>${sub}</small></span><span class="la-rx-use" data-rx-use>${action}</span><span class="la-rx-x" data-rx-dismiss data-tooltip="${localize('LA.reaction.lane.dismiss')}"><i class="fas fa-times"></i></span></div>`;
+    return [entry.token.name, source, trigger].filter(Boolean).join(' · ');
 }
 
-const laneRowHtml = index => laneStripHtml(laneRows[index], `data-rx-index="${index}"`);
+const laneColor = entry => TAPE_COLORS[tapeType(declaredActionType(entry.reaction), '')] ?? TAPE_COLORS.other;
+
+/**
+ * @param {any} row
+ * @param {{ index?: number, tokenId?: string }} [slot]
+ * @param {number} [extra]
+ */
+function laneStripHtml(row, { index, tokenId } = {}, extra = 0)
+{
+    const { entry } = row;
+    const button = String(entry.reaction?.reminderButton ?? '').trim();
+    const now = performance.now();
+    const fresh = now - (row.arrived ?? -Infinity) < LANE_ARRIVAL_MS;
+    const growing = now - (row.openedAt ?? -Infinity) < LANE_GROW_MS;
+
+    return renderLATemplateSync('activations/reminder-lane-strip.html', {
+        selected: !extra && row.key === selectedAutomationKey,
+        fresh,
+        grown: growing && !fresh,
+        since: fresh || growing ? Math.max(row.arrived, row.openedAt ?? -Infinity) : null,
+        index,
+        tokenId,
+        color: laneColor(entry),
+        img: entry.token.document.texture.src,
+        icon: laneKindIcon(entry),
+        name: entry.reactionName,
+        extra,
+        subline: laneSubLine(row),
+        action: extra ? localize('LA.reaction.lane.open') : (button ? localize(button) : localize('LA.reaction.lane.use')),
+        dismiss: localize('LA.reaction.lane.dismiss'),
+    }).trim();
+}
+
+/**
+ * @param {any} row
+ * @param {{ index?: number, tokenId?: string }} [slot]
+ * @param {number} [extra]
+ */
+function laneTileHtml(row, { index, tokenId } = {}, extra = 0)
+{
+    const fresh = performance.now() - (row.shrunkAt ?? -Infinity) < LANE_TILE_MS;
+
+    return renderLATemplateSync('activations/reminder-lane-tile.html', {
+        selected: !extra && row.key === selectedAutomationKey,
+        fresh,
+        since: fresh ? row.shrunkAt : null,
+        index,
+        tokenId,
+        color: laneColor(row.entry),
+        img: row.entry.token.document.texture.src,
+        extra,
+    }).trim();
+}
+
+const laneRowItem = (row, target, extra = 0) => ({ tile: !!row.tile, html: (row.tile ? laneTileHtml : laneStripHtml)(row, target, extra) });
+
+const laneItem = index => laneRowItem(laneRows[index], { index });
+
+function laneBodyHtml(items)
+{
+    const tiles = items.filter(item => item.tile).map(item => item.html).join('');
+    const strips = items.filter(item => !item.tile).map(item => item.html).join('');
+
+    return tiles ? `${strips}<div class="la-rx-tiles">${tiles}</div>` : strips;
+}
 
 function laneGroups()
 {
@@ -585,12 +605,12 @@ function laneGroups()
     return [...groups].map(([tokenId, indexes]) => ({ tokenId, indexes }));
 }
 
-function laneGroupHtml(group)
+function laneGroupItems(group)
 {
     if (group.indexes.length === 1 || group.tokenId === laneOpen)
-        return group.indexes.map(laneRowHtml).join('');
+        return group.indexes.map(index => laneItem(index));
 
-    return laneStripHtml(laneRows[group.indexes[0]], `data-rx-token="${group.tokenId}"`, group.indexes.length - 1);
+    return [laneRowItem(laneRows[group.indexes[0]], { tokenId: group.tokenId }, group.indexes.length - 1)];
 }
 
 function laneMoreHtml(rest)
@@ -609,14 +629,17 @@ function laneHeadHtml(count = laneRows.length, open = laneOpen)
     if (count < 2)
         return '';
 
-    const fold = open ? `<span data-rx-fold>${localize('LA.reaction.lane.fold')}</span>` : '';
-    return `<div class="la-rx-head"><b>${localizeFormat('LA.reaction.lane.count', { count })}</b><span class="la-rx-head-links">${fold}<span data-rx-clear>${localize('LA.reaction.lane.clearAll')}</span></span></div>`;
+    return renderLATemplateSync('activations/reminder-lane-head.html', {
+        count: localizeFormat('LA.reaction.lane.count', { count }),
+        fold: open ? localize('LA.reaction.lane.fold') : '',
+        clear: localize('LA.reaction.lane.clearAll'),
+    }).trim();
 }
 
 export function automationLanePreview(rows)
 {
     const lane = htmlToElement(`<div id="${LANE_ID}" class="la-rx-lane"></div>`);
-    lane.innerHTML = laneHeadHtml(rows.length, null) + rows.map((row, index) => laneStripHtml(row, `data-rx-index="${index}"`)).join('');
+    lane.innerHTML = laneHeadHtml(rows.length, null) + rows.map((row, index) => laneStripHtml(row, { index })).join('');
     return lane;
 }
 
@@ -653,14 +676,55 @@ function laneRoom()
 
 function paintLane(body)
 {
-    laneEl.innerHTML = laneHeadHtml() + body;
+    const html = laneHeadHtml() + body;
+
+    if (html !== lanePainted)
+    {
+        laneEl.innerHTML = html;
+        lanePainted = html;
+
+        for (const animated of laneEl.querySelectorAll('[data-rx-since]'))
+            animated.style.setProperty('--rx-age', `${performance.now() - Number(animated.dataset.rxSince)}ms`);
+    }
+
     return laneEl.offsetHeight <= laneRoom() + 1;
+}
+
+function refreshLaneTiles()
+{
+    const delay = Number(getModuleSetting('reminderShrinkDelay', '15')) * 1000;
+    const now = performance.now();
+    let next = Infinity;
+
+    clearTimeout(laneTimer);
+
+    for (const row of laneRows)
+    {
+        if (row.key === selectedAutomationKey)
+            continue;
+
+        const due = (row.openedAt ?? row.arrived) + delay;
+        const tile = delay > 0 && now >= due;
+
+        if (tile && !row.tile)
+            row.shrunkAt = now;
+        row.tile = tile;
+
+        if (delay > 0 && !tile)
+            next = Math.min(next, due);
+    }
+
+    if (next < Infinity)
+        laneTimer = setTimeout(scheduleLaneFit, next - now + 20);
 }
 
 function fitLane()
 {
+    refreshLaneTiles();
+
     const groups = laneGroups();
-    const allRows = laneRows.map((_row, index) => laneRowHtml(index)).join('');
+    const allRows = laneBodyHtml(laneRows.map((_row, index) => laneItem(index)));
+    const groupedRows = shownGroups => laneBodyHtml(shownGroups.flatMap(group => laneGroupItems(group)));
     const sides = document.getElementById(UPLINK_ID) ? [false, true] : [false];
 
     laneEl.style.removeProperty('max-height');
@@ -680,7 +744,7 @@ function fitLane()
     if (laneOpen)
     {
         laneEl.classList.add('la-rx-lane--open');
-        paintLane(laneOpen === 'more' ? allRows : groups.map(laneGroupHtml).join(''));
+        paintLane(laneOpen === 'more' ? allRows : groupedRows(groups));
 
         if (laneRoom() < LANE_MIN_OPEN && sides.length > 1)
             laneEl.classList.add('la-rx-lane--side');
@@ -689,10 +753,10 @@ function fitLane()
         return;
     }
 
-    const forms = [groups.map(laneGroupHtml).join('')];
+    const forms = [groupedRows(groups)];
 
     for (let shown = groups.length - 1; shown >= 1; shown--)
-        forms.push(groups.slice(0, shown).map(laneGroupHtml).join('') + laneMoreHtml(groups.slice(shown)));
+        forms.push(groupedRows(groups.slice(0, shown)) + laneMoreHtml(groups.slice(shown)));
 
     for (const side of sides)
     {
@@ -771,6 +835,7 @@ function renderLane()
 
     if (!laneRows.length)
     {
+        clearTimeout(laneTimer);
         unwatchLaneRoom();
         unwatchReactionTracker();
         laneEl?.remove();
@@ -783,6 +848,7 @@ function renderLane()
     {
         unwatchLaneRoom();
         laneEl = htmlToElement(`<div id="${LANE_ID}" class="la-rx-lane"></div>`);
+        lanePainted = '';
         laneEl.addEventListener('click', onLaneClick);
         laneEl.addEventListener('contextmenu', onLaneContext);
         getCornerStack().prepend(laneEl);
@@ -835,7 +901,7 @@ function onLaneClick(event)
         return;
     }
 
-    const strip = target.closest('.la-rx-strip');
+    const strip = target.closest('.la-rx-strip, .la-rx-tile');
     const tokenId = strip?.dataset.rxToken;
     const row = strip && !tokenId ? laneRows[Number(strip.dataset.rxIndex)] : null;
     const token = row?.entry.token ?? laneRows.find(other => other.entry.token.id === tokenId)?.entry.token;
@@ -852,25 +918,28 @@ function onLaneClick(event)
         laneOpen = tokenId;
         renderLane();
     }
+    else if (row.tile)
+    {
+        row.openedAt = performance.now();
+        renderLane();
+    }
     else if (target.closest('[data-rx-use]'))
     {
         closeDetailPanel();
         useReminder(row);
     }
-    else
-        showDetailPanel(row, strip);
 }
 
 function onLaneContext(event)
 {
-    const strip = event.target.closest('.la-rx-strip[data-rx-index]');
+    const strip = event.target.closest('.la-rx-strip[data-rx-index], .la-rx-tile[data-rx-index]');
     const row = strip ? laneRows[Number(strip.dataset.rxIndex)] : null;
     if (!row)
         return;
 
     event.preventDefault();
-    if (!row.entry.isGeneral)
-        row.entry.item?.sheet?.render(true);
+    playUiSound('details');
+    showDetailPanel(row, strip);
 }
 
 Hooks.on('updateCombat', (combat, changed) =>
@@ -884,3 +953,9 @@ Hooks.on('updateCombat', (combat, changed) =>
 
 Hooks.on('deleteCombat', () => clearLane());
 Hooks.on('canvasReady', () => clearLane());
+
+Hooks.on('lancer-automations.refreshReminderLane', () =>
+{
+    if (laneEl?.isConnected)
+        renderLane();
+});

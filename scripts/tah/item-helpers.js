@@ -12,6 +12,7 @@ import { getPerRoundLimit, getPerTurnLimit, getPerSceneLimit, getPerMissionLimit
 import { openExtraConfigDialog } from '../interactive/extra-config-dialog.js';
 import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 export { getActivationIcon } from '../tools/misc-tools.js';
 
 const ICON_PROFILE = 'systems/lancer/assets/icons/weapon_profile.svg';
@@ -416,6 +417,18 @@ export function weaponSizeLevel(weapon)
     return null;
 }
 
+const WEAPON_SIZE_NAMES = ['Auxiliary', 'Main', 'Heavy', 'Superheavy'];
+
+/**
+ * Weapon size of a mech weapon (size) or NPC weapon (start of weapon_type), null when it has none.
+ * @param {Item} weapon
+ * @returns {string|null}
+ */
+export function getWeaponSize(weapon)
+{
+    return WEAPON_SIZE_NAMES[weaponSizeLevel(weapon)] ?? null;
+}
+
 const LA_WEAPON_ICONS = 'modules/lancer-automations/icons/weapon';
 
 const WEAPON_TYPE_ICON = {
@@ -611,25 +624,26 @@ export function laHudItemChildren(item, opts = {})
     return items;
 }
 
-const PIP_LABEL_STYLE = 'font-size:0.7em;color:#888;text-transform:uppercase;letter-spacing:0.05em;min-width:54px;flex-shrink:0;';
-const PIP_STYLE = 'cursor:pointer;font-size:1.3em;line-height:1;padding:0 2px;';
-const PIP_WRAP_STYLE = 'display:flex;flex-direction:column;gap:5px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #2a2a2a;';
-
 function pickPipValue(pipIdx, current, max)
 {
     return Math.max(0, Math.min(max, pipIdx === current ? pipIdx - 1 : pipIdx));
 }
 
+function pipRow(label, options = {})
+{
+    return $(htmlToElement(renderLATemplateSync('tah/item-pip-row.html', { label, ...options })));
+}
+
 function prependPipWrap(popup, cls = null)
 {
-    const wrap = $(htmlToElement(`<div${cls ? ` class="${cls}"` : ''} style="${PIP_WRAP_STYLE}"></div>`));
+    const wrap = $(htmlToElement(`<div class="la-item-pips${cls ? ` ${cls}` : ''}"></div>`));
     popup.children().last().prepend(wrap);
     return wrap;
 }
 
 function autoConsumeRow(item)
 {
-    const cfgRow = htmlToElement(`<div style="display:flex;justify-content:flex-end;margin-bottom:2px;"><span class="la-ec-open" title="Auto-consume settings" style="cursor:pointer;font-size:0.68em;color:#888;text-transform:uppercase;letter-spacing:0.05em;"><i class="fas fa-sliders"></i> Auto-consume</span></div>`);
+    const cfgRow = htmlToElement(renderLATemplateSync('tah/auto-consume-row.html'));
     cfgRow.querySelector('.la-ec-open').addEventListener('click', () => openExtraConfigDialog(item));
     return cfgRow;
 }
@@ -657,27 +671,27 @@ function appendResourcePips(wrap, state, { hasLoading, hasRecharge, hasLimited, 
     if (hasLoading)
     {
         const loaded = state.loaded !== false;
-        const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${loaded ? '#3a9e6e' : '#c33'};">${loaded ? '⬢' : '⬡'}</span>`));
+        const pip = $(htmlToElement(`<span class="la-item-pip" style="color:${loaded ? '#3a9e6e' : '#c33'};">${loaded ? '⬢' : '⬡'}</span>`));
         pip.on('click', async () =>
         {
             playUiSound('toggle');
             await patch({ loaded: !loaded });
             rebuild();
         });
-        wrap.append($(htmlToElement(`<div style="display:flex;align-items:center;gap:6px;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Loading${suffix}</span>`), pip));
+        wrap.append(pipRow(`Loading${suffix}`).append(pip));
     }
 
     if (hasRecharge)
     {
         const charged = state.charged !== false;
-        const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${charged ? '#3a9e6e' : '#c33'};font-size:1em;">${rechargeIcon(charged)}</span>`));
+        const pip = $(htmlToElement(`<span class="la-item-pip la-item-pip--recharge" style="color:${charged ? '#3a9e6e' : '#c33'};">${rechargeIcon(charged)}</span>`));
         pip.on('click', async () =>
         {
             playUiSound('toggle');
             await patch({ charged: !charged });
             rebuild();
         });
-        wrap.append($(htmlToElement(`<div style="display:flex;align-items:center;gap:6px;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Charged${suffix}</span>`), pip));
+        wrap.append(pipRow(`Charged${suffix}`).append(pip));
     }
 
     if (!hasLimited || state.uses == null)
@@ -690,11 +704,11 @@ function appendResourcePips(wrap, state, { hasLoading, hasRecharge, hasLimited, 
     if (!(max > 0))
         return;
 
-    const usesRow = $(htmlToElement(`<div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Uses${suffix}</span>`));
+    const usesRow = pipRow(`Uses${suffix}`, { uses: true });
 
     for (let pipIdx = 1; pipIdx <= max; pipIdx++)
     {
-        const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${pipIdx <= current ? '#3a9e6e' : '#444'};">${pipIdx <= current ? '⬢' : '⬡'}</span>`));
+        const pip = $(htmlToElement(`<span class="la-item-pip" style="color:${pipIdx <= current ? '#3a9e6e' : '#444'};">${pipIdx <= current ? '⬢' : '⬡'}</span>`));
         pip.on('click', async () =>
         {
             playUiSound('toggle');
@@ -801,12 +815,12 @@ export function appendItemPips(item, popup, depthCallbacks)
 
         const renderFreqRow = (label, max, used, fieldKey, iconReady, iconConsumed, dim) =>
         {
-            const usesRow = $(htmlToElement(`<div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;${dim ? 'opacity:0.5;' : ''}"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">${label}</span>`));
+            const usesRow = pipRow(label, { uses: true, dim });
 
             for (let pipIdx = 1; pipIdx <= max; pipIdx++)
             {
                 const consumed = pipIdx <= used;
-                const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${consumed ? '#c33' : '#3a9e6e'};"><span class="mdi ${consumed ? iconConsumed : iconReady}"></span></span>`));
+                const pip = $(htmlToElement(`<span class="la-item-pip" style="color:${consumed ? '#c33' : '#3a9e6e'};"><span class="mdi ${consumed ? iconConsumed : iconReady}"></span></span>`));
                 pip.on('click', async () =>
                 {
                     playUiSound('toggle');
@@ -832,8 +846,8 @@ export function appendItemPips(item, popup, depthCallbacks)
         {
             const actor = item.parent ?? item.actor;
             const charged = corePowerState(actor).charged;
-            const row = $(htmlToElement(`<div style="display:flex;align-items:center;gap:6px;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Core Power</span>`));
-            const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${charged ? '#3a9e6e' : '#c33'};"><i class="mdi ${charged ? 'mdi-battery' : 'mdi-battery-off'}"></i></span>`));
+            const row = pipRow('Core Power');
+            const pip = $(htmlToElement(`<span class="la-item-pip" style="color:${charged ? '#3a9e6e' : '#c33'};"><i class="mdi ${charged ? 'mdi-battery' : 'mdi-battery-off'}"></i></span>`));
             pip.on('click', async (ev) =>
             {
                 ev.stopPropagation();
@@ -891,9 +905,8 @@ export function appendItemPips(item, popup, depthCallbacks)
             const extraActionEntry = (getLAFlag(item,'extraActions') || []).find(entry => entry.name === extraAction.name);
             const charged = extraActionEntry ? extraActionEntry.charged !== false : extraAction.charged !== false;
             extraActionWrap.find('.la-ea-recharge-row').remove();
-            const row = $(htmlToElement(`<div class="la-ea-recharge-row" style="display:flex;align-items:center;gap:6px;"></div>`));
-            row.append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Charged</span>`));
-            const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${charged ? '#3a9e6e' : '#c33'};font-size:1em;">${rechargeIcon(charged)}</span>`));
+            const row = pipRow('Charged', { cls: 'la-ea-recharge-row' });
+            const pip = $(htmlToElement(`<span class="la-item-pip la-item-pip--recharge" style="color:${charged ? '#3a9e6e' : '#c33'};">${rechargeIcon(charged)}</span>`));
             pip.on('click', async () =>
             {
                 playUiSound('toggle');
@@ -924,7 +937,6 @@ export function appendBondPowerPips(bond, powerIdx, popup)
     if (!power?.uses || !(power.uses.max > 0))
         return;
 
-    const bondPipStyle = 'cursor:pointer;font-size:1.15em;line-height:1;padding:0 2px;';
     const wrap = prependPipWrap(popup);
     const pipHolder = $(document.createElement('div'));
     wrap.append(pipHolder);
@@ -933,12 +945,12 @@ export function appendBondPowerPips(bond, powerIdx, popup)
     const rebuild = (/** @type {number} */ value) =>
     {
         pipHolder.empty();
-        const row = $(htmlToElement(`<div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">${escapeHtml(power.frequency || 'Uses')}</span>`));
+        const row = pipRow(escapeHtml(power.frequency || 'Uses'), { uses: true });
 
         for (let slot = 1; slot <= max; slot++)
         {
             const filled = slot <= value;
-            const pip = $(htmlToElement(`<span style="${bondPipStyle}color:${filled ? '#3a9e6e' : '#444'};"><i class="mdi ${filled ? 'mdi-calendar-today' : 'mdi-calendar-blank'}"></i></span>`));
+            const pip = $(htmlToElement(`<span class="la-item-pip la-item-pip--bond" style="color:${filled ? '#3a9e6e' : '#444'};"><i class="mdi ${filled ? 'mdi-calendar-today' : 'mdi-calendar-blank'}"></i></span>`));
             const pipIdx = slot;
             pip.on('click', async () =>
             {
@@ -972,13 +984,13 @@ export function appendReservePips(group, popup)
     {
         pipHolder.empty();
         const available = group.filter(copy => !copy.system?.used).length;
-        const row = $(htmlToElement(`<div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;"></div>`)).append(htmlToElement(`<span style="${PIP_LABEL_STYLE}">Uses</span>`));
+        const row = pipRow('Uses', { uses: true });
 
         for (let slot = 1; slot <= total; slot++)
         {
             const pipIdx = slot;
             const filled = pipIdx <= available;
-            const pip = $(htmlToElement(`<span style="${PIP_STYLE}color:${filled ? '#3a9e6e' : '#444'};">${filled ? '⬢' : '⬡'}</span>`));
+            const pip = $(htmlToElement(`<span class="la-item-pip" style="color:${filled ? '#3a9e6e' : '#444'};">${filled ? '⬢' : '⬡'}</span>`));
             pip.on('click', async () =>
             {
                 playUiSound('toggle');

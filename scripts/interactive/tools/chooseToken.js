@@ -16,15 +16,18 @@ import {
 import {
     pointerToWorld, addGraphicsBelowTokens, addGraphicsAboveTokens, suppressTokenInteraction, destroyGraphics,
     createPickerSession, createCursorPreview, drawRangeHighlight, isPulseLosEnabled,
-    _paintCells, _groupCellsByDistance, _makeRangePulseTick, gridLineWidth, makeText, TG, paintWithHalo, RANGE_GLOW, RANGE_PULSE_STYLE,
+    _groupCellsByDistance, _makeRangePulseTick, gridLineWidth, makeText, TG, paintWithHalo, RANGE_GLOW, RANGE_PULSE_STYLE,
+    usesArtOutline, paintArtOutline, clearArtOutline, tokenHitTest,
     _staticGridAlpha, resolveRangeGlow,
     suppressEvent, showOverlapStackPicker,
     teardownRangePulse,
 } from "../canvas-helpers.js";
-import { computeArea } from "../area-geometry.js";
-import { createShapePlacement, buildAreaLabels } from "../shape-placement-engine.js";
+import { computeArea, CONE_AIM_ARROWS, coneFirerElevation } from "../area-geometry.js";
+import { isoRangeReachActive, paintAreaShape } from "../iso-volume.js";
+import { createShapePlacement, buildAreaLabels, tiltLabelEntries } from "../shape-placement-engine.js";
 import { broadcastToolPresence, clearToolPresence } from "../presence.js";
 import { isFriendly, isHostile } from "../../combat/overwatch.js";
+import { hiddenFromActor } from "../../combat/hidden-targets.js";
 import { playUiSound, playTargetingMove } from "../../tah/sound.js";
 import { rangePulse, RANGE_PULSE_PRIORITY } from "../range-pulse-manager.js";
 
@@ -80,6 +83,7 @@ export function chooseToken(casterToken, options = {})
             size = 1,
             allowEmptyConfirm = false,
             autoConfirm = false,
+            warnHidden = true,
         } = /** @type {any} */ (options);
 
         const isBlastMode = pattern === 'blast';
@@ -116,7 +120,7 @@ export function chooseToken(casterToken, options = {})
         const selectedTokens = new Set();
         const selectionHighlights = [];
 
-        /** @type {Array<{id:number, center:{x:number,y:number}, graphics:any, candidates:Token[], included:Set<string>, ignoreFilter:boolean, elevation:number, elevationOffset:number, hostToken?:any, rotation?:number, tilt?:number}>} */
+        /** @type {Array<{id:number, center:{x:number,y:number}, graphics:any, candidates:Token[], included:Set<string>, ignoreFilter:boolean, elevation:number, elevationOffset:number, hostToken?:any, rotation?:number, tilt?:number, coneAim?:string|null, coneFirer?:any}>} */
         const placements = [];
         let placementSeq = 0;
         let areaController = null;
@@ -154,7 +158,8 @@ export function chooseToken(casterToken, options = {})
 
                     const hexesByDist = _groupCellsByDistance(
                         getOccupiedOffsets(casterToken),
-                        getInRangeOffsets(casterToken, range, { includeSelf: true })
+                        getInRangeOffsets(casterToken, range, { includeSelf: true }),
+                        isoRangeReachActive()
                     );
 
                     const wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, range, { originToken: casterToken, glowColor: pickerGlow, los: losOn });
@@ -186,9 +191,20 @@ export function chooseToken(casterToken, options = {})
         const hoverPulseTick = () =>
         {
             hoverPulseGraphic.clear();
-            if (!hoverPulseToken)
-                return;
 
+            if (!hoverPulseToken)
+            {
+                clearArtOutline(hoverPulseGraphic);
+                return;
+            }
+
+            if (usesArtOutline())
+            {
+                paintArtOutline(hoverPulseGraphic, hoverPulseToken, TG.inRange);
+                return;
+            }
+
+            clearArtOutline(hoverPulseGraphic);
             const alpha = 0.35 + 0.55 * Math.abs(Math.sin(performance.now() / 220));
             paintWithHalo(hoverPulseGraphic, target => footprintPath(target, hoverPulseToken),
                 { color: TG.inRange, lineWidth: 4, lineAlpha: alpha, fillAlpha: alpha * 0.25 });
@@ -200,6 +216,14 @@ export function chooseToken(casterToken, options = {})
         const paintSelectionHighlight = (token, highlight) =>
         {
             highlight.clear();
+
+            if (usesArtOutline())
+            {
+                paintArtOutline(highlight, token, TG.placed);
+                return;
+            }
+
+            clearArtOutline(highlight);
             paintWithHalo(highlight, target => footprintPath(target, token),
                 { color: TG.placed, lineWidth: 4, lineAlpha: 0.85, fillAlpha: 0.22 });
         };
@@ -226,7 +250,7 @@ export function chooseToken(casterToken, options = {})
             {
                 if (!entry.graphics)
                     continue;
-                entry.graphics.alpha = alpha;
+                entry.graphics.alpha = usesArtOutline() ? 1 : alpha;
                 const token = canvas.tokens.get(entry.tokenId);
                 if (token)
                     paintSelectionHighlight(token, entry.graphics);
@@ -336,6 +360,9 @@ export function chooseToken(casterToken, options = {})
 
             if (filter && !filter(token))
                 msgs.push(filterWarning ?? 'Invalid target');
+
+            if (warnHidden && !isAreaMode && hiddenFromActor(casterToken, token))
+                msgs.push(localize('LA.hide.cardWarning'));
             return msgs;
         };
 
@@ -393,7 +420,7 @@ export function chooseToken(casterToken, options = {})
             computeArea({ pattern: 'burst', hostToken, areaRange: radius }, aoeCtx());
 
         // caught/affected for a placement. tilt only matters for line; frozen placements pass theirs.
-        const computeAreaFor = (center, elevation, rotation, tilt = 0) => computeArea({
+        const computeAreaFor = (center, elevation, rotation, tilt = 0, coneAim = 'flat', coneFirer = null) => computeArea({
             pattern: isLineMode ? 'line' : isConeMode ? 'cone' : 'blast',
             centerPt: center,
             areaRange,
@@ -401,6 +428,8 @@ export function chooseToken(casterToken, options = {})
             rotation,
             areaElev: elevation,
             tilt,
+            coneAim,
+            coneFirer,
         }, aoeCtx());
 
         // One elevation: ↑ positive / ↓ negative / ↕ for 0.
@@ -411,10 +440,13 @@ export function chooseToken(casterToken, options = {})
         };
 
         // Center elevation arrow + ±areaRange band suffix (blast/cone/burst reach).
-        const bandStr = (elevation) =>
+        const bandStr = (elevation, coneAim = null) =>
         {
             const arrow = elevArrow(elevation);
             const extent = Math.round(areaRange);
+
+            if (coneAim)
+                return `${arrow}  ${CONE_AIM_ARROWS[coneAim] ?? ''}${extent}`;
             return extent > 0 ? `${arrow}  ±${extent}` : arrow;
         };
 
@@ -436,9 +468,9 @@ export function chooseToken(casterToken, options = {})
         };
 
         // Single centered arrow + ±extent band (blast/cone/burst), matching the cursor's bandStr.
-        const makeBandLabel = (elevation, center) =>
+        const makeBandLabel = (elevation, center, coneAim = null, text = null) =>
         {
-            const label = makeText(bandStr(elevation), {
+            const label = makeText(text ?? bandStr(elevation, coneAim), {
                 fontFamily: 'Arial',
                 fontSize: Math.max(14, canvas.grid.size * 0.22),
                 fill: 0xffffff,
@@ -484,27 +516,32 @@ export function chooseToken(casterToken, options = {})
             return elevations.some(elevation => elevation !== elevations[0]);
         };
 
-        const drawBlastHighlight = (affected, { color = TG.placed, fillAlpha = 0.22, lineAlpha = 0.7, elevation = null, center = null, elevByCell = null } = {}) =>
+        const drawBlastHighlight = (affected, { color = TG.placed, fillAlpha = 0.22, lineAlpha = 0.7, elevation = null, center = null, elevByCell = null, coneAim = null, rangeByCell = null, shape = null } = {}) =>
         {
             const container = new PIXI.Container();
             const gfx = new PIXI.Graphics();
-            paintWithHalo(gfx, target => _paintCells(target, affected), { color, lineWidth: 2, lineAlpha, fillAlpha });
-            container.addChild(gfx);
             const labelLayer = new PIXI.Container();
+            const above = new PIXI.Graphics();
+            paintAreaShape(gfx, shape ? { pattern, centerPt: center, elev: elevation, areaRange, ...shape, affected, elevAware: elevationAware } : { affected }, { color, lineWidth: 2, lineAlpha: Math.min(1, lineAlpha + 0.1), fillAlpha }, gfx, above);
+            container.addChild(gfx);
+            labelLayer.addChild(above);
 
             if (elevationAware && cellsAreTilted(elevByCell))
             {
-                for (const [key, cellElev] of elevByCell)
-                {
-                    const [col, row] = key.split(',').map(Number);
+                for (const { col, row, elevation: cellElev } of tiltLabelEntries(elevByCell, center))
                     labelLayer.addChild(makeCellNumber(cellElev, col, row));
-                }
+            }
+            else if (elevationAware && center && elevByCell && rangeByCell?.size)
+            {
+                const spans = [...rangeByCell.values()];
+                const text = `↑ ${Math.max(...spans.map(span => span.top)) - 1}\n↓ ${Math.min(...spans.map(span => span.bot))}`;
+                labelLayer.addChild(makeBandLabel(elevation, center, null, text));
             }
             else if (elevationAware && center)
             {
                 labelLayer.addChild(elevByCell
                     ? makeElevationLabel(elevation, center, canvas.grid.size)
-                    : makeBandLabel(elevation, center));
+                    : makeBandLabel(elevation, center, coneAim));
             }
 
             addGraphicsBelowTokens(container);
@@ -539,7 +576,7 @@ export function chooseToken(casterToken, options = {})
                 id: ++placementSeq,
                 center,
                 hostToken: result.hostToken,
-                graphics: drawBlastHighlight(result.affected, { elevation: result.elev, center, elevByCell: result.elevByCell }),
+                graphics: drawBlastHighlight(result.affected, { elevation: result.elev, center, elevByCell: result.elevByCell, coneAim: result.coneAim, rangeByCell: result.rangeByCell, shape: result }),
                 affectedKeys: [...result.affected],
                 candidates: result.caught,
                 included: new Set(),
@@ -548,6 +585,8 @@ export function chooseToken(casterToken, options = {})
                 elevationOffset: isBurstMode ? 0 : state.elevOffset,
                 rotation: state.rotation,
                 tilt: state.tilt,
+                coneAim: isConeMode ? (result.coneAim ?? 'flat') : null,
+                coneFirer: result.coneFirer ?? null,
             };
 
             for (const token of result.caught)
@@ -567,21 +606,25 @@ export function chooseToken(casterToken, options = {})
         {
             for (const placement of placements)
             {
-                let caught, affected, elevByCell;
+                let caught, affected, elevByCell, rangeByCell, shape;
 
                 if (placement.hostToken)
                 {
                     placement.elevation = Number(placement.hostToken.document?.elevation) || 0;
-                    ({ caught, affected } = tokensInBurst(placement.hostToken, areaRange));
+                    shape = tokensInBurst(placement.hostToken, areaRange);
+                    ({ caught, affected } = shape);
                 }
                 else
                 {
-                    placement.elevation = resolvePlacementElevation(placement);
-                    ({ caught, affected, elevByCell } = computeAreaFor(placement.center, placement.elevation, placement.rotation, placement.tilt));
+                    placement.elevation = placement.coneFirer
+                        ? coneFirerElevation(placement.coneFirer, autoElevation) + (Number(placement.elevationOffset) || 0)
+                        : resolvePlacementElevation(placement);
+                    shape = computeAreaFor(placement.center, placement.elevation, placement.rotation, placement.tilt, placement.coneAim ?? 'flat', placement.coneFirer);
+                    ({ caught, affected, elevByCell, rangeByCell } = shape);
                 }
 
                 destroyGraphics(placement.graphics);
-                placement.graphics = drawBlastHighlight(affected, { elevation: placement.elevation, center: placement.center, elevByCell });
+                placement.graphics = drawBlastHighlight(affected, { elevation: placement.elevation, center: placement.center, elevByCell, coneAim: placement.coneAim, rangeByCell, shape });
                 placement.affectedKeys = [...affected];
                 const oldIncluded = placement.included;
                 placement.candidates = caught;
@@ -829,9 +872,7 @@ export function chooseToken(casterToken, options = {})
             // Check for a token under cursor first: supports tokens partially overlapping the range
             let hoveredToken = allTokens.find(token =>
             {
-                const bounds = token.bounds;
-
-                if (tx >= bounds.left && tx <= bounds.right && ty >= bounds.top && ty <= bounds.bottom)
+                if (tokenHitTest(token, tx, ty))
                 {
                     if (!soft && range !== null && casterToken)
                         return isPositionInRange(casterToken, token, range);
@@ -847,26 +888,32 @@ export function chooseToken(casterToken, options = {})
             const color = outOfRange ? TG.outOfRange : (hoveredToken ? TG.target : TG.inRange);
             const gridSize = canvas.grid.size;
 
-            paintWithHalo(cursorPreview, target =>
+            if (hoveredToken && usesArtOutline())
+                paintArtOutline(cursorPreview, hoveredToken, color);
+            else
             {
-                if (hoveredToken)
+                clearArtOutline(cursorPreview);
+                paintWithHalo(cursorPreview, target =>
                 {
-                    if (isHexGrid())
+                    if (hoveredToken)
                     {
-                        for (const offset of getOccupiedOffsets(hoveredToken))
-                            drawHexAt(target, offset.col, offset.row);
+                        if (isHexGrid())
+                        {
+                            for (const offset of getOccupiedOffsets(hoveredToken))
+                                drawHexAt(target, offset.col, offset.row);
+                        }
+                        else
+                            target.drawRect(hoveredToken.document.x, hoveredToken.document.y, hoveredToken.document.width * gridSize, hoveredToken.document.height * gridSize);
                     }
+                    else if (isHexGrid())
+                        drawHexAt(target, cursorCell.col, cursorCell.row);
                     else
-                        target.drawRect(hoveredToken.document.x, hoveredToken.document.y, hoveredToken.document.width * gridSize, hoveredToken.document.height * gridSize);
-                }
-                else if (isHexGrid())
-                    drawHexAt(target, cursorCell.col, cursorCell.row);
-                else
-                {
-                    const center = getHexCenter(cursorCell.col, cursorCell.row);
-                    target.drawRect(center.x - gridSize / 2, center.y - gridSize / 2, gridSize, gridSize);
-                }
-            }, { color, lineWidth: hoveredToken ? 4 : 2, lineAlpha: 0.8, fillAlpha: hoveredToken ? 0.2 : 0.4 });
+                    {
+                        const center = getHexCenter(cursorCell.col, cursorCell.row);
+                        target.drawRect(center.x - gridSize / 2, center.y - gridSize / 2, gridSize, gridSize);
+                    }
+                }, { color, lineWidth: hoveredToken ? 4 : 2, lineAlpha: 0.8, fillAlpha: hoveredToken ? 0.2 : 0.4 });
+            }
 
             const selectedCells = [];
 
@@ -973,11 +1020,7 @@ export function chooseToken(casterToken, options = {})
         {
             const { x: tx, y: ty } = pointerToWorld(event);
 
-            const tokensHere = allTokens.filter(token =>
-            {
-                const bounds = token.bounds;
-                return tx >= bounds.left && tx <= bounds.right && ty >= bounds.top && ty <= bounds.bottom;
-            });
+            const tokensHere = allTokens.filter(token => tokenHitTest(token, tx, ty));
 
             if (tokensHere.length === 0)
                 return;

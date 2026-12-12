@@ -74,13 +74,15 @@ export function wrapRollDamageForNoBonusDmg(flowSteps)
  * the way a weapon's tags do on an attack. The player still sees and can change them.
  * @param {any} state
  */
-function applyStatRollPresets(state)
+export function applyStatRollPresets(state)
 {
+    const base = state.data.acc_diff?.base;
+    if (Number(base?.flatBonus))
+        state.data.bonus = (state.data.bonus || 0) + Number(base.flatBonus);
+
     const extra = state.la_extraData;
     if (!extra)
         return;
-
-    const base = state.data.acc_diff?.base;
 
     if (base)
     {
@@ -438,7 +440,7 @@ export function wrapRollReliable(flowSteps)
     });
 }
 
-function getHeatMitigation(actor)
+export function getHeatMitigation(actor)
 {
     let enabled = true;
     enabled = !!getModuleSetting('resistSelfHeat', true);
@@ -599,9 +601,9 @@ export function wrapFreeUseCard(flowSteps)
     flowSteps.set('printActionUseCard', async function wrappedPrintActionUseCard(state, options)
     {
         const action = state?.data?.action;
-        if (!action || !(state.la_extraData?.freeUse || state.la_extraData?.asReaction))
+        if (!action || !(state.la_extraData?.freeUse || state.la_extraData?.asReaction || state.la_extraData?.costActivation))
             return orig.call(this, state, options);
-        state.data.action = { ...action, activation: state.la_extraData.freeUse ? 'Free' : 'Reaction' };
+        state.data.action = { ...action, activation: state.la_extraData.freeUse ? 'Free' : state.la_extraData.asReaction ? 'Reaction' : state.la_extraData.costActivation };
 
         try
         {

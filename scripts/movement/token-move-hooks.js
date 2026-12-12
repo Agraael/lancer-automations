@@ -6,7 +6,7 @@ import { getOriginalMovePath, trimPathToPosition } from "./path-replay.js";
 import {
     _moveHasForcedAction, _moveHasTeleportAction, _computeMoveData, _rulerMove,
     _handleMovementCapExceeded, _handleLineBlocked, handleTokenMove, _involuntaryMoveData,
-    _isActiveMoveStackFor, _wipeMoveStack, _moveHistoryCache, isPositionChange
+    _isActiveMoveStackFor, _wipeMoveStack, _moveHistoryCache, isPositionChange, takePostMove
 } from "./move-tracking.js";
 import { getMovementPathHexes, drawDebugPath } from "../combat/grid-helpers.js";
 import { cancelRulerDrag, getActiveGMId, drawMovementTrace, startChoiceCard } from "../interactive/index.js";
@@ -17,7 +17,7 @@ import { handleTrigger } from "../activations/automation-engine.js";
 const _replayOptionCache = new Map();
 
 const _REPLAY_OPTION_KEYS = ['isDrag', 'ignoreMovementCap', '_skipBoostOffer', '_cancelledBy', 'lancerLineBlockChecked',
-    'IgnorePreMove', 'IgnoreOnMove', 'isModified', 'teleport', 'lancerFreeMovement',
+    'IgnorePreMove', 'IgnoreOnMove', 'isModified', 'teleport', 'lancerFreeMovement', 'lancerDisengage',
     'lancerInvoluntarySourceId', 'lancerInvoluntaryActionName', 'lancerInvoluntaryItemUuid'];
 
 const _debugMoveChains = new Set();
@@ -115,6 +115,7 @@ Hooks.on('preUpdateToken', (document, change, options, userId) =>
         const moveInfo = {
             isInvoluntary: !isDrag,
             isTeleport,
+            isDisengaged: !!options['lancerDisengage'],
             isUndo: options.isUndo,
             isModified: options.isModified,
             pathHexes: getMovementPathHexes(token, change, options.movement?.[document.id]?.waypoints)
@@ -344,7 +345,7 @@ Hooks.on('preUpdateToken', (document, change, options, userId) =>
     return true;
 });
 
-Hooks.on('updateToken', async function(document, change, options, userId)
+Hooks.on('updateToken', async function(document, change, /** @type {any} */ options, userId)
 {
     if (game.user.id !== userId)
         return;
@@ -380,7 +381,8 @@ Hooks.on('updateToken', async function(document, change, options, userId)
     if (options.lancerDebugMovement)
         return;
 
-    if (options.rulerSegment && !options.lastRulerSegment)
+    const postMove = takePostMove(options);
+    if (options.rulerSegment && !options.lastRulerSegment && !postMove)
         return;
 
     const token = canvas.tokens.get(document.id);
@@ -391,6 +393,13 @@ Hooks.on('updateToken', async function(document, change, options, userId)
     const animPromise = token.movementAnimationPromise;
     if (animPromise)
         await animPromise;
+
+    if (postMove)
+        await handleTrigger(postMove.trigger, postMove.data);
+
+    if (options.rulerSegment && !options.lastRulerSegment)
+        return;
+
     await handleTrigger("onUpdate", { triggeringToken: token, document, change, options });
 });
 

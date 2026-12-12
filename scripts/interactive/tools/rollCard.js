@@ -72,8 +72,8 @@ export function rollCard(options = {})
 
             if (!formula || !Roll.validate(formula))
             {
-                input.css('border-color', '#c33');
-                setTimeout(() => input.css('border-color', ''), 800);
+                input.addClass('la-card-roll-formula--bad');
+                setTimeout(() => input.removeClass('la-card-roll-formula--bad'), 800);
                 return;
             }
 

@@ -14,6 +14,7 @@ import { MODULE_ID } from '../tools/constants.js';
 import { carouselPreview, fitCarouselPreview } from '../carousel/carousel.js';
 import { automationLanePreview } from '../activations/automation-ui.js';
 import { pickPrepared } from '../activations/prepare-flow.js';
+import { hideCardOptions } from '../combat/hide-check.js';
 import { FALLBACK_ART, cssColor, unitOf, worldUnits, sampleUnits, ownUnit, subjectToken, corners, hexPoints, wait } from './tour-samples.js';
 import { artSvg } from './tour-board.js';
 import { attackWindowDemo, attackBoardDemo, damageWindowDemo } from './tour-attack-demo.js';
@@ -349,7 +350,10 @@ const DEMOS = {
     'board': { place: 'void', build: boardDemo },
     'uplink': { place: 'cornerTop', hides: 'la-tour-hide-uplink', build: uplinkDemo },
     'lane': { place: 'cornerTop', hides: 'la-tour-hide-lane', build: () => laneDemo() },
+    'lane-hidden': { place: 'cornerTop', hides: 'la-tour-hide-lane', build: () => laneDemo(true) },
     'attack': { place: 'hud', hides: 'la-tour-hide-hud', build: () => attackWindowDemo('target') },
+    'attack-hidden': { place: 'hud', hides: 'la-tour-hide-hud', build: () => attackWindowDemo('hidden') },
+    'hidden-board': { place: 'void', build: () => attackBoardDemo('hidden') },
     'attack-area': { place: 'hud', hides: 'la-tour-hide-hud', build: () => attackWindowDemo('area') },
     'attack-strip': { place: 'hud', hides: 'la-tour-hide-hud', build: () => attackWindowDemo('strip') },
     'attack-chain': { place: 'hud', hides: 'la-tour-hide-hud', build: () => attackWindowDemo('chain') },
@@ -488,6 +492,15 @@ function boostCard()
     };
 }
 
+function hideCard()
+{
+    const token = subjectToken();
+    const [hostile] = sampleUnits();
+    const check = { engaged: false, engagedWith: [], losChecked: true, seenBy: [{ name: hostile.name, visible: true }], invisible: false, inZone: false, canHide: false };
+
+    return { ...hideCardOptions(token, check), origin: token?.name ?? ownUnit().name, helpTour: null };
+}
+
 function openPick(handle, options)
 {
     startPickCard({
@@ -598,18 +611,25 @@ const CARD_KINDS = {
     ask: { open: handle => openChoice(handle, askCard()) },
     invade: { open: openInvade },
     boost: { open: handle => openChoice(handle, boostCard()) },
+    hide: { open: handle => openPick(handle, hideCard()) },
 };
 
-function laneDemo()
+function laneDemo(hidden = false)
 {
     const [mechA, mechB] = worldUnits(actor => actor.type === 'mech' && actor.hasPlayerOwner, ['LA.tour.demo.mech', 'LA.tour.demo.mechB']);
-    const row = (key, unit, reactionName, triggerType) => ({
+    const row = (key, unit, reactionName, triggerType, extra = {}) => ({
         key,
         triggerType,
-        entry: { isGeneral: true, reaction: {}, reactionName, itemName: reactionName, token: { id: key, name: unit.name, document: { texture: { src: unit.img } } } },
+        entry: { isGeneral: true, reaction: {}, reactionName, itemName: reactionName, token: { id: key, name: unit.name, document: { texture: { src: unit.img } } }, ...extra },
+    });
+
+    const reveal = row('la-tour-rx-h', mechA, 'Reveal Hidden?', 'onAttack', {
+        reaction: { actionType: 'Automation', reminderButton: 'LA.hide.reveal' },
+        triggerData: { reminderLine: localizeFormat('LA.hide.cause.attack', { detail: localize('LA.tour.demo.weapon') }) },
     });
 
     return automationLanePreview([
+        ...(hidden ? [reveal] : []),
         row('la-tour-rx-a', mechA, localize('LA.tour.demo.overwatch'), 'onMove'),
         row('la-tour-rx-b', mechB, localize('LA.tour.demo.brace'), 'onPreDamage'),
     ]);

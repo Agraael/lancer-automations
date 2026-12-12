@@ -5,7 +5,7 @@
 
 import {
     isHexGrid, isColumnarHex, getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets, neighborKeys,
-    cubeRound, cubeDistance,
+    cubeRound, cubeDistance, getTokenCenterOffset, offsetDistance, _cellCorners,
 } from "../combat/grid-helpers.js";
 import { getHexGroundElevation } from "../combat/terrain-utils.js";
 import { isTokenVisible } from "../utils/lancer-token.js";
@@ -14,6 +14,36 @@ import { laTokenGameplayHeight } from "../tools/token-height.js";
 export const CONE_STEPS_PER_TURN = 12;
 export const CONE_STEP_DEG = 360 / CONE_STEPS_PER_TURN; // 30°
 export const CONE_HALF_SLOPE = 0.5; // tan(atan(1/2)); matches Foundry MeasuredTemplate cone
+export const CONE_AIM_CYCLE = ['flat', 'up', 'flat', 'down'];
+export const CONE_AIM_ARROWS = { down: '↓', flat: '→', up: '↑' };
+
+export const isVerticalConeAim = (aim) => aim === 'down' || aim === 'up';
+
+export function coneAimReach(reach, size, aim)
+{
+    return isVerticalConeAim(aim) ? Math.max(0, reach - Math.ceil(Math.max(1, Number(size) || 1) / 2)) : reach;
+}
+
+export function coneFirerAt(casterToken, point)
+{
+    if (!casterToken || !point)
+        return null;
+
+    const offset = pixelToOffset(point.x, point.y);
+    return getOccupiedOffsets(casterToken).some(cell => cell.col === offset.col && cell.row === offset.row) ? casterToken : null;
+}
+
+export function coneFirerElevation(firer, onTerrain)
+{
+    const elevation = Number(firer.document?.elevation) || 0;
+    const terrainAPI = globalThis.terrainHeightTools;
+
+    if (!onTerrain || !terrainAPI)
+        return elevation;
+
+    const apex = getTokenCenterOffset(firer);
+    return Math.max(elevation, Number(getHexGroundElevation(apex.col, apex.row, terrainAPI)) || 0);
+}
 
 // Rotation tick count: cone snaps to 12 facings; a line steps around its endpoint ring.
 export function rotationStepsFor(pattern, areaRange)
@@ -27,7 +57,9 @@ export function rotationStepsFor(pattern, areaRange)
     return CONE_STEPS_PER_TURN;
 }
 
-const verticalOverlap = (aBot, aTop, bBot, bTop) => aBot < bTop && bBot < aTop;
+export const verticalOverlap = (aBot, aTop, bBot, bTop) => aBot < bTop && bBot < aTop;
+
+export const oneHighBands = elevByCell => new Map([...elevByCell].map(([key, elevation]) => [key, { bot: elevation, top: elevation + 1 }]));
 
 // Hex line drawing (Red Blob Games): cube lerp + cube_round → a clean 1-wide path.
 function cubeLineDraw(a, b)
@@ -240,6 +272,9 @@ function makeCtxHelpers(ctx)
         includeHidden = false, visibleOnly = false, includeSelf = false, casterToken = null,
     } = ctx || {};
 
+    const footprint = new Set();
+    const lost = new Set();
+
     const keepConnected = (affected, seedKeys) =>
     {
         const result = new Set();
@@ -268,7 +303,23 @@ function makeCtxHelpers(ctx)
     };
 
     const propagate = (affected, seeds) =>
-        (elevationAware && propagation) ? keepConnected(affected, seeds) : affected;
+    {
+        for (const key of affected)
+            footprint.add(key);
+
+        if (!(elevationAware && propagation))
+            return affected;
+
+        const connected = keepConnected(affected, seeds);
+
+        for (const key of affected)
+        {
+            if (!connected.has(key))
+                lost.add(key);
+        }
+
+        return connected;
+    };
 
     const originSeed = (originPt) =>
     {
@@ -276,14 +327,16 @@ function makeCtxHelpers(ctx)
         return [`${originOff.col},${originOff.row}`];
     };
 
+    const groundAt = (col, row) =>
+    {
+        const terrainAPI = globalThis.terrainHeightTools;
+        return elevationAware && terrainAPI ? (Number(getHexGroundElevation(col, row, terrainAPI)) || 0) : 0;
+    };
+
     const terrainBlocks = (col, row, top) =>
     {
-        if (!elevationAware)
-            return false;
-
-        const terrainAPI = globalThis.terrainHeightTools;
-        const ground = terrainAPI ? (Number(getHexGroundElevation(col, row, terrainAPI)) || 0) : 0;
-        return ground >= top;
+        footprint.add(`${col},${row}`);
+        return elevationAware && top > 0 && groundAt(col, row) >= top;
     };
 
     const trimByTerrain = (affected, top) =>
@@ -296,6 +349,7 @@ function makeCtxHelpers(ctx)
         for (const key of affected)
         {
             const [col, row] = key.split(',').map(Number);
+            footprint.add(key);
             if (!terrainBlocks(col, row, top))
                 out.add(key);
         }
@@ -334,7 +388,11 @@ function makeCtxHelpers(ctx)
     };
 
     // catchTokens with a per-cell 1-tall band (tilted lines).
-    const catchTokensPerCell = (elevByCell, skipId = null) =>
+    const catchTokensPerCell = (elevByCell, skipId = null) => catchTokensByRange(elevationAware
+        ? oneHighBands(elevByCell)
+        : new Map([...elevByCell.keys()].map(key => [key, { bot: -Infinity, top: Infinity }])), skipId);
+
+    const catchTokensByRange = (rangeByCell, skipId = null) =>
     {
         const caught = [];
 
@@ -351,20 +409,12 @@ function makeCtxHelpers(ctx)
 
             const tokenElev = Number(token.document?.elevation) || 0;
             const tokenTop = tokenElev + laTokenGameplayHeight(token.document);
-            let hit = false;
 
-            for (const occOff of getOccupiedOffsets(token))
+            const hit = getOccupiedOffsets(token).some(occOff =>
             {
-                const cellElev = elevByCell.get(`${occOff.col},${occOff.row}`);
-                if (cellElev === undefined)
-                    continue;
-
-                if (!elevationAware || verticalOverlap(cellElev, cellElev + 1, tokenElev, tokenTop))
-                {
-                    hit = true;
-                    break;
-                }
-            }
+                const span = rangeByCell.get(`${occOff.col},${occOff.row}`);
+                return !!span && verticalOverlap(span.bot, span.top, tokenElev, tokenTop);
+            });
 
             if (hit)
                 caught.push(token);
@@ -373,7 +423,22 @@ function makeCtxHelpers(ctx)
         return caught;
     };
 
-    return { elevationAware, propagate, originSeed, terrainBlocks, trimByTerrain, catchTokens, catchTokensPerCell };
+    const reached = new Map();
+
+    const reach = (key, bot, top) =>
+    {
+        const span = reached.get(key);
+
+        if (span)
+        {
+            span.bot = Math.min(span.bot, bot);
+            span.top = Math.max(span.top, top);
+        }
+        else
+            reached.set(key, { bot, top });
+    };
+
+    return { elevationAware, propagate, originSeed, groundAt, terrainBlocks, trimByTerrain, catchTokens, catchTokensPerCell, catchTokensByRange, reach, reached, footprint, lost };
 }
 
 function blast(centerPt, radius, areaElev, ctxHelpers)
@@ -381,9 +446,14 @@ function blast(centerPt, radius, areaElev, ctxHelpers)
     const areaTop = areaElev + radius;
     const areaBot = areaElev - radius; // reach radius above and below, like burst
 
-    let affected = ctxHelpers.elevationAware
+    const flat = getInRangeOffsets(centerPt, radius, { includeSelf: true, elevationAware: false });
+
+    let affected = ctxHelpers.elevationAware && areaTop > 0
         ? getInRangeOffsets({ x: centerPt.x, y: centerPt.y, elevation: areaElev }, radius, { includeSelf: true, elevationAware: true })
-        : getInRangeOffsets(centerPt, radius, { includeSelf: true, elevationAware: false });
+        : flat;
+
+    for (const key of flat)
+        ctxHelpers.reach(key, areaBot, areaTop);
 
     affected = ctxHelpers.trimByTerrain(affected, areaTop);
     affected = ctxHelpers.propagate(affected, ctxHelpers.originSeed(centerPt));
@@ -395,17 +465,21 @@ function burst(hostToken, radius, ctxHelpers)
     const tokenElev = Number(hostToken?.document?.elevation) || 0;
     const burstTop = tokenElev + radius;
     const burstBot = tokenElev - radius;
-    let affected = getInRangeOffsets(hostToken, radius, { includeSelf: false, elevationAware: ctxHelpers.elevationAware });
+    const flat = getInRangeOffsets(hostToken, radius, { includeSelf: false, elevationAware: false });
+    let affected = ctxHelpers.elevationAware && burstTop > 0 ? getInRangeOffsets(hostToken, radius, { includeSelf: false, elevationAware: true }) : flat;
+
+    for (const key of flat)
+        ctxHelpers.reach(key, burstBot, burstTop);
+
     affected = ctxHelpers.trimByTerrain(affected, burstTop);
     affected = ctxHelpers.propagate(affected, getOccupiedOffsets(hostToken).map(occOff => `${occOff.col},${occOff.row}`));
     return { caught: ctxHelpers.catchTokens(affected, burstBot, burstTop, hostToken.id), affected, hostElev: tokenElev, elevBot: burstBot, elevTop: burstTop };
 }
 
-function cone(centerPt, radius, areaElev, rotation, ctxHelpers)
+function coneFootprint(centerPt, radius, areaElev, rotation, ctxHelpers, seen = null)
 {
     const areaTop = areaElev + radius;
-    const areaBot = areaElev - radius; // reach radius above and below, like burst
-    let affected = new Set();
+    const affected = new Set();
 
     if (isHexGrid())
     {
@@ -463,6 +537,7 @@ function cone(centerPt, radius, areaElev, rotation, ctxHelpers)
                 });
 
                 const cellCol = cellOff.j, cellRow = cellOff.i;
+                seen?.add(`${cellCol},${cellRow}`);
                 if (ctxHelpers.terrainBlocks(cellCol, cellRow, areaTop))
                     continue;
                 affected.add(`${cellCol},${cellRow}`);
@@ -475,16 +550,15 @@ function cone(centerPt, radius, areaElev, rotation, ctxHelpers)
         const HALF_ANGLE = Math.PI / 6;
         const rotRad = (Number(rotation) || 0) * (CONE_STEP_DEG * Math.PI / 180);
 
-        const inRange = ctxHelpers.elevationAware
-            ? getInRangeOffsets({ x: centerPt.x, y: centerPt.y, elevation: areaElev }, radius, { includeSelf: false, elevationAware: true })
-            : getInRangeOffsets({ x: centerPt.x, y: centerPt.y }, radius, { includeSelf: false, elevationAware: false });
+        const flat = getInRangeOffsets({ x: centerPt.x, y: centerPt.y }, radius, { includeSelf: false, elevationAware: false });
 
-        for (const key of inRange)
+        const inRange = ctxHelpers.elevationAware && areaTop > 0
+            ? getInRangeOffsets({ x: centerPt.x, y: centerPt.y, elevation: areaElev }, radius, { includeSelf: false, elevationAware: true })
+            : flat;
+
+        for (const key of flat)
         {
             const [col, row] = key.split(',').map(Number);
-            if (ctxHelpers.terrainBlocks(col, row, areaTop))
-                continue;
-
             const cellCenter = getHexCenter(col, row);
             const cellAngle = Math.atan2(cellCenter.y - centerPt.y, cellCenter.x - centerPt.x);
             let deltaAngle = (cellAngle - rotRad) % TAU;
@@ -495,12 +569,233 @@ function cone(centerPt, radius, areaElev, rotation, ctxHelpers)
                 deltaAngle += TAU;
             if (Math.abs(deltaAngle) > HALF_ANGLE)
                 continue;
+            seen?.add(key);
+            if (!inRange.has(key) || ctxHelpers.terrainBlocks(col, row, areaTop))
+                continue;
             affected.add(key);
         }
     }
 
-    affected = ctxHelpers.propagate(affected, ctxHelpers.originSeed(centerPt));
+    return affected;
+}
+
+function conePatch(width, apexCell, dir)
+{
+    const apexPt = getHexCenter(apexCell.col, apexCell.row);
+    const along = (point) => (point.x - apexPt.x) * dir.x + (point.y - apexPt.y) * dir.y;
+    const corners = _cellCorners(apexCell.col, apexCell.row);
+    const center = width % 2 ? apexPt : corners.reduce((best, point) => (along(point) > along(best) ? point : best), corners[0]);
+    const half = width / 2 + 1e-6;
+    const reach = Math.ceil(half) + 1;
+    const hex = isHexGrid();
+    const cells = [];
+
+    for (let dc = -reach; dc <= reach; dc++)
+    {
+        for (let dr = -reach; dr <= reach; dr++)
+        {
+            const col = apexCell.col + dc;
+            const row = apexCell.row + dr;
+            const point = getHexCenter(col, row);
+            const dx = (point.x - center.x) / canvas.grid.size;
+            const dy = (point.y - center.y) / canvas.grid.size;
+
+            if (hex ? Math.hypot(dx, dy) <= half : Math.max(Math.abs(dx), Math.abs(dy)) <= half)
+                cells.push(`${col},${row}`);
+        }
+    }
+
+    return cells;
+}
+
+function coneLevels(centerPt, radius, areaElev, rotation, ctxHelpers, aim, firer)
+{
+    const rangeByCell = new Map();
+    const angle = coneRestRad() + (Number(rotation) || 0) * CONE_STEP_DEG * Math.PI / 180;
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+
+    const addLevel = (key, level, live = true) =>
+    {
+        const [col, row] = key.split(',').map(Number);
+        ctxHelpers.reach(key, level, level + 1);
+
+        if (!live || level < ctxHelpers.groundAt(col, row))
+            return;
+
+        const span = rangeByCell.get(key);
+
+        if (span)
+        {
+            span.bot = Math.min(span.bot, level);
+            span.top = Math.max(span.top, level + 1);
+        }
+        else
+            rangeByCell.set(key, { bot: level, top: level + 1 });
+    };
+
+    if (isVerticalConeAim(aim))
+    {
+        const apexCell = firer ? getTokenCenterOffset(firer) : pixelToOffset(centerPt.x, centerPt.y);
+        const firerHeight = firer ? laTokenGameplayHeight(firer.document) : 0;
+
+        for (let distance = 1; distance <= radius; distance++)
+        {
+            let level = aim === 'down' ? areaElev - distance + 1 : areaElev + distance - 1;
+            if (firer)
+                level = aim === 'down' ? areaElev - distance : areaElev + firerHeight - 1 + distance;
+
+            for (const key of conePatch(distance, apexCell, dir))
+                addLevel(key, level);
+        }
+    }
+    else
+    {
+        const originCell = pixelToOffset(centerPt.x, centerPt.y);
+        const firstStep = isHexGrid() ? 1 : 0;
+        const seen = new Set();
+        const open = coneFootprint(centerPt, radius, areaElev, rotation, ctxHelpers, seen);
+
+        const levelsOf = (key) =>
+        {
+            const [col, row] = key.split(',').map(Number);
+            const distance = offsetDistance(originCell, { col, row }) + firstStep;
+            const below = Math.floor((distance - 1) / 2);
+            return { low: areaElev - below, high: areaElev + distance - 1 - below };
+        };
+
+        for (const key of seen)
+        {
+            if (levelsOf(key).high + 1 <= 0)
+                open.add(key);
+        }
+
+        const footprint = ctxHelpers.propagate(open, ctxHelpers.originSeed(centerPt));
+
+        for (const key of seen)
+        {
+            const { low, high } = levelsOf(key);
+
+            for (let level = low; level <= high; level++)
+                addLevel(key, level, footprint.has(key));
+        }
+    }
+
+    const spans = [...rangeByCell.values()];
+
+    return {
+        caught: ctxHelpers.catchTokensByRange(rangeByCell, firer?.id ?? null),
+        affected: new Set(rangeByCell.keys()),
+        rangeByCell,
+        elevBot: spans.length ? Math.min(...spans.map(span => span.bot)) : areaElev,
+        elevTop: spans.length ? Math.max(...spans.map(span => span.top)) : areaElev + 1,
+        coneAim: aim,
+        coneSize: radius,
+        coneFirer: firer,
+        coneDir: dir,
+    };
+}
+
+function cone(centerPt, radius, areaElev, rotation, ctxHelpers, aim = 'flat', firer = null)
+{
+    if (ctxHelpers.elevationAware)
+        return coneLevels(centerPt, radius, areaElev, rotation, ctxHelpers, aim, isVerticalConeAim(aim) ? firer : null);
+
+    const areaTop = areaElev + radius;
+    const areaBot = areaElev - radius;
+    const affected = ctxHelpers.propagate(coneFootprint(centerPt, radius, areaElev, rotation, ctxHelpers), ctxHelpers.originSeed(centerPt));
     return { caught: ctxHelpers.catchTokens(affected, areaBot, areaTop), affected, elevBot: areaBot, elevTop: areaTop };
+}
+
+function steepLine({ centerPt, srcOff, endOff, radius }, areaElev, size, ctxHelpers, tilt)
+{
+    const sign = Math.sign(tilt);
+    const base = Math.round(areaElev);
+    const fromPx = getHexCenter(srcOff.col, srcOff.row);
+    const fullPx = getHexCenter(endOff.col, endOff.row);
+    const shrink = (2 * radius - Math.abs(tilt)) / radius;
+    const shortOff = pixelToOffset(fromPx.x + (fullPx.x - fromPx.x) * shrink, fromPx.y + (fullPx.y - fromPx.y) * shrink);
+    const across = offsetDistance(srcOff, shortOff);
+    const toPx = getHexCenter(shortOff.col, shortOff.row);
+    const axisDx = toPx.x - fromPx.x;
+    const axisDy = toPx.y - fromPx.y;
+    const axisLenSqPx = (axisDx * axisDx + axisDy * axisDy) || 1;
+    const stepsByColumn = new Map();
+
+    for (let step = 0; step <= radius; step++)
+    {
+        const column = across ? Math.round(step * across / radius) : 0;
+        const steps = stepsByColumn.get(column);
+
+        if (steps)
+            steps.last = step;
+        else
+            stepsByColumn.set(column, { first: step, last: step });
+    }
+
+    let cells = [...lineCells(srcOff, shortOff, size)];
+
+    if (!across)
+    {
+        const fullLength = Math.hypot(fullPx.x - fromPx.x, fullPx.y - fromPx.y) || 1;
+        const perpX = -(fullPx.y - fromPx.y) / fullLength;
+        const perpY = (fullPx.x - fromPx.x) / fullLength;
+
+        cells = widthOffsets(Math.max(1, Math.round(size))).map(widthIdx =>
+        {
+            const cell = pixelToOffset(fromPx.x + perpX * widthIdx * canvas.grid.size, fromPx.y + perpY * widthIdx * canvas.grid.size);
+            return `${cell.col},${cell.row}`;
+        });
+    }
+
+    const rangeByCell = new Map();
+    const underground = new Set();
+
+    for (const key of cells)
+    {
+        const [col, row] = key.split(',').map(Number);
+        const cellCenter = getHexCenter(col, row);
+        const axisFrac = Math.min(1, Math.max(0, ((cellCenter.x - fromPx.x) * axisDx + (cellCenter.y - fromPx.y) * axisDy) / axisLenSqPx));
+        const steps = stepsByColumn.get(Math.round(axisFrac * across));
+
+        if (!steps)
+            continue;
+
+        const low = base + Math.min(sign * steps.first, sign * steps.last);
+        const high = base + Math.max(sign * steps.first, sign * steps.last);
+        let bot = low;
+        ctxHelpers.reach(key, low, high + 1);
+
+        while (bot <= high && ctxHelpers.groundAt(col, row) >= bot + 1)
+            bot++;
+
+        if (bot <= high)
+            rangeByCell.set(key, { bot, top: high + 1 });
+        else if (high + 1 <= 0)
+            underground.add(key);
+    }
+
+    const connected = ctxHelpers.propagate(new Set([...rangeByCell.keys(), ...underground]), ctxHelpers.originSeed(centerPt));
+    const affected = new Set([...connected].filter(key => rangeByCell.has(key)));
+
+    for (const key of rangeByCell.keys())
+    {
+        if (!affected.has(key))
+            rangeByCell.delete(key);
+    }
+
+    const elevByCell = new Map([...rangeByCell].map(([key, span]) => [key, sign > 0 ? span.top - 1 : span.bot]));
+    const spans = [...rangeByCell.values()];
+    const fullLength = Math.hypot(fullPx.x - fromPx.x, fullPx.y - fromPx.y) || 1;
+
+    return {
+        caught: ctxHelpers.catchTokensByRange(rangeByCell),
+        affected,
+        elevByCell,
+        rangeByCell,
+        lineDir: { x: (fullPx.x - fromPx.x) / fullLength, y: (fullPx.y - fromPx.y) / fullLength },
+        elevBot: spans.length ? Math.min(...spans.map(span => span.bot)) : base,
+        elevTop: spans.length ? Math.max(...spans.map(span => span.top)) - 1 : base,
+    };
 }
 
 function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
@@ -515,6 +810,7 @@ function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
         const originKey = `${srcOff.col},${srcOff.row}`;
         const elev = Math.round(areaElev);
         let affected = new Set();
+        ctxHelpers.reach(originKey, elev, elev + 1);
 
         if (!ctxHelpers.terrainBlocks(srcOff.col, srcOff.row, elev + 1))
             affected.add(originKey);
@@ -533,6 +829,11 @@ function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
 
     const ring = restOrderedRing(srcOff, radius);
     const endOff = ring[((Math.round(rotation) % ring.length) + ring.length) % ring.length];
+    const steepTilt = Math.max(-2 * radius, Math.min(2 * radius, Math.round(tilt)));
+
+    if (ctxHelpers.elevationAware && Math.abs(steepTilt) > radius)
+        return steepLine({ centerPt, srcOff, endOff, radius }, areaElev, size, ctxHelpers, steepTilt);
+
     // Each cell's elevation = areaElev..areaElev+tilt by its fraction along the origin->end axis.
     const fromPx = getHexCenter(srcOff.col, srcOff.row);
     const toPx = getHexCenter(endOff.col, endOff.row);
@@ -547,6 +848,7 @@ function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
         const cellCenter = getHexCenter(col, row);
         const axisFrac = Math.min(1, Math.max(0, ((cellCenter.x - fromPx.x) * axisDx + (cellCenter.y - fromPx.y) * axisDy) / axisLenSqPx));
         const elev = Math.round(areaElev + tilt * axisFrac);
+        ctxHelpers.reach(key, elev, elev + 1);
 
         if (ctxHelpers.terrainBlocks(col, row, elev + 1))
             continue;
@@ -562,10 +864,13 @@ function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
             elevByCell.delete(key);
     }
 
+    const axisLength = Math.sqrt(axisLenSqPx);
+
     return {
         caught: ctxHelpers.catchTokensPerCell(elevByCell),
         affected,
         elevByCell,
+        lineDir: { x: axisDx / axisLength, y: axisDy / axisLength },
         elevBot: Math.min(areaElev, areaElev + tilt),
         elevTop: Math.max(areaElev, areaElev + tilt),
     };
@@ -573,21 +878,29 @@ function line(centerPt, length, areaElev, rotation, size, ctxHelpers, tilt = 0)
 
 /**
  * Compute an AoE's affected cells + caught tokens. elevBot/elevTop are the vertical band it covers.
- * @param {{pattern:string, centerPt?:{x:number,y:number}, hostToken?:any, areaRange:number, size?:number, rotation?:number, areaElev?:number, tilt?:number}} opts
+ * @param {{pattern:string, centerPt?:{x:number,y:number}, hostToken?:any, areaRange:number, size?:number, rotation?:number, areaElev?:number, tilt?:number, coneAim?:string, coneFirer?:any}} opts
  * @param {{elevationAware?:boolean, propagation?:boolean, includeHidden?:boolean, visibleOnly?:boolean, includeSelf?:boolean, casterToken?:any}} [ctx]
- * @returns {{caught:any[], affected:Set<string>, hostElev?:number, elevBot:number, elevTop:number, elevByCell?:Map<string,number>}}
+ * @returns {{caught:any[], affected:Set<string>, hostElev?:number, elevBot:number, elevTop:number, elevByCell?:Map<string,number>, rangeByCell?:Map<string,{bot:number,top:number}>, dropped?:Map<string,{bot:number,top:number}>, coneAim?:string, coneSize?:number, coneFirer?:any, coneDir?:{x:number,y:number}, lineDir?:{x:number,y:number}}}
  */
 export function computeArea(opts, ctx = {})
 {
-    const { pattern, centerPt, hostToken = null, areaRange, size = 1, rotation = 0, areaElev = 0, tilt = 0 } = opts;
+    const { pattern, centerPt, hostToken = null, areaRange, size = 1, rotation = 0, areaElev = 0, tilt = 0, coneAim = 'flat', coneFirer = null } = opts;
     const ctxHelpers = makeCtxHelpers(ctx);
 
-    switch (pattern)
+    const result = (() =>
     {
-        case 'burst': return burst(hostToken, areaRange, ctxHelpers);
-        case 'cone':  return cone(centerPt, areaRange, areaElev, rotation, ctxHelpers);
-        case 'line':  return line(centerPt, areaRange, areaElev, rotation, size, ctxHelpers, tilt);
-        case 'blast':
-        default:      return blast(centerPt, areaRange, areaElev, ctxHelpers);
-    }
+        switch (pattern)
+        {
+            case 'burst': return burst(hostToken, areaRange, ctxHelpers);
+            case 'cone':  return cone(centerPt, areaRange, areaElev, rotation, ctxHelpers, coneAim, coneFirer);
+            case 'line':  return line(centerPt, areaRange, areaElev, rotation, size, ctxHelpers, tilt);
+            case 'blast':
+            default:      return blast(centerPt, areaRange, areaElev, ctxHelpers);
+        }
+    })();
+
+    result.footprint = ctxHelpers.footprint;
+    result.lost = ctxHelpers.lost;
+    result.dropped = new Map([...ctxHelpers.reached].filter(([key]) => !result.affected.has(key)));
+    return result;
 }

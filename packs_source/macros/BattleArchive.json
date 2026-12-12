@@ -1,0 +1,6 @@
+{
+    "name": "L.A - Battle Archive",
+    "type": "script",
+    "img": "icons/svg/book.svg",
+    "command_source": "BattleArchive.js"
+}

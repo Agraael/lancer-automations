@@ -1,0 +1,11 @@
+<div class="la-blc-card is-{{tone}}">
+    <div class="la-blc-kicker">BATTLE LOG : ARCHIVED</div>
+    <div class="la-blc-title"><span>{{name}}</span>{{{stamp}}}</div>
+    <div class="la-blc-meta">{{date}} · {{rounds}} ROUNDS · {{kills}} / {{hostiles}} DESTROYED{{#if mvp}} · MVP {{mvp}}{{/if}}</div>
+    <div class="la-blc-faces">
+        {{#each squad}}
+        <span class="la-bla-face{{#if kia}} is-kia{{/if}}{{#if mvp}} is-mvp{{/if}}" style="--face-accent:{{accent}};"><img src="{{img}}" alt="{{callsign}}"></span>
+        {{/each}}
+    </div>
+    <button type="button" data-la-archive-open="open"><i class="fas fa-folder-open"></i> OPEN BATTLE LOG</button>
+</div>

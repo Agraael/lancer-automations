@@ -1,6 +1,6 @@
 import { laRenderModBody, laRenderCoreBonusBody, laRenderCoreSystemBody, laFormatDetailHtml, laRenderActionDetail, laRenderActions, laPopupSectionLabel, laRenderDeployables, laRenderTags, stripDeployOwner } from '../interactive/detail-renderers.js';
 import { weaponSkirmishable, executeSkirmish, executeBarrage, executeFight, executeImprovisedAttack, executeSimpleActivation, executeItemActivation, executeBasicAttack, executeDamageRoll, executeTechAttack, executeInvade, getInvadeOptions, executeReactorMeltdown, executeReactorExplosion, executeFall, executeStandingUp, executeTeleport, getActorActionItems, coreGrantedActions, coreActivationAction, hasReactionAvailable, getWeaponProfiles_WithBonus, getActorMaxThreat } from '../tools/misc-tools.js';
-import { FREQ_SPECS, rankSubKey, traitSubKey, getSubUsed, actionSubKey, actionWithFrequency, actorActionSubKey } from '../combat/per-frequency-tags.js';
+import { FREQ_SPECS, rankSubKey, traitSubKey, getSubUsed, actionSubKey, actionWithFrequency, actorActionSubKey, subHasLimits } from '../combat/per-frequency-tags.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, setLAFlag, unsetLAFlag, getLAFlags } from '../tools/flag-utils.js';
 import { corePowerState, resolvePilot, shortOverchargeTerm, rankParts, mountLabel } from '../utils/lancer-token.js';
@@ -8,8 +8,10 @@ import { MODULE_ID, BOOST_DETAIL, BASIC_DETAIL } from '../tools/constants.js';
 import { openThrowMenu, clearMovementHistory, revertMovement, openChoiceMenu } from '../interactive/combat.js';
 import { pickUpThrownWeapon, removeDeployableToken, recallThroughOwner, openDeployableMenu, recallDeployable, getItemDeployables, getActorDeployables, deployDeployable, reloadOneWeapon, resolveDeployable, getDeployableInfoSync, endItemActivation, promptLinkOrUnlinkActor, linkTierGate, gateActions, getHeldActions, resolveGrant, resolveDeployRangeCount, isPrimaryActionHidden } from '../interactive/deployables.js';
 import { applyActionOverlays } from '../interactive/action-overlays.js';
+import { hasRootAutomation, rootActivationHidden } from '../interactive/root-activation.js';
 import { billingActor } from '../interactive/deployable-owner.js';
 import { activationSpendKinds } from '../tools/action-economy.js';
+import { chooseOvercharge } from '../tools/overcharge-choice.js';
 import { runActorAction, runExtraAction, nativeActionPath } from '../activations/run-action.js';
 import { openExtrasDialog } from '../interactive/extras-dialog.js';
 import { openClocksDialog, pilotHasBond, getCounters, setCounterValue, deleteCounter } from '../tools/pilot-clocks.js';
@@ -36,20 +38,26 @@ import {
 } from '../interactive/tools/advancedMeasure.js';
 import { getActorMaxReach_WithBonus, getSensorRange_WithBonus } from '../tools/weapon-bonus-utils.js';
 import { isLancerRulerActive } from '../movement/cost-rules.js';
+import { getWaitingBoostExtra, getNextBoostParts } from '../movement/move-tracking.js';
 import { resurrect } from '../tools/wreck.js';
 import { noteRowIcon, TAPE_COLORS } from './action-tape.js';
-import { isFreeUseArmed } from './tape-changes.js';
+import { ACTIVATION_GLYPHS } from './tape-colors.js';
+import { isFreeUseArmed, armCostOption, peekCostOption, sameActionName } from './tape-changes.js';
+import { getActionCostOptions, getCostOptionsByCost } from '../combat/action-costs.js';
+import { costUsageHtml, insertAfterTags } from './cost-options-ui.js';
 import { openCursorMenu } from './cursor-menu.js';
-import { openRowActionsPopup, toggleDetailPopup, v3ActionPath, invadePopupOptions } from './hud-popups.js';
+import { openRowActionsPopup, toggleDetailPopup, v3ActionPath, invadePopupOptions, hasPathAutomation } from './hud-popups.js';
 import { weaponPopupOptions } from './weapon-popup.js';
 import { executeGenerateScan } from '../tools/scan.js';
 import { _resolveExtraBarValues, updateExtraBarValue } from './tokenStatBar.js';
 import { localize, localizeFormat, escapeHtml, signedNumber } from '../tools/string-utils.js';
 import { cancelButton } from '../tools/dialog-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { corePowerOn, corePowerOff } from '../fx/statusFX.js';
 import { getPrepared, usePrepared } from '../activations/prepare-flow.js';
 import { isGrappled, isGrappling } from '../combat/grapple-state.js';
+import { LADialog } from '../tools/la-dialog.js';
 
 const UTILITY_TOOLS = {
     effectManager: { name: 'Effect Manager', labelKey: 'LA.tokenHud.label.effectManager', detailKey: 'LA.tokenHud.detail.effectManager', icon: 'mdi mdi-cogs', run: (api) => (api?.executeEffectManager ? api.executeEffectManager() : /** @type {any} */ (ui.notifications).error('Lancer Automations API not found or outdated.')) },
@@ -126,32 +134,56 @@ function genericFavKey(name)
  * Category shape: { label, colLabel, icon?, getItems: () => Item[] }
  * Item shape:     { label, childColLabel?, getChildren?: () => Item[], onClick?: () => void, onRightClick?: (rowEl) => void }
  */
-const ACTIVATION_GLYPHS = { protocol: 'cci cci-protocol', quick: 'mdi mdi-hexagon-slice-3' };
+export { ACTIVATION_GLYPHS };
 let _activationPick = null;
 
-async function chooseActivation(actor, action, { anchor = null, onEnter = null, onLeave = null, dismissMs = (getModuleSetting('tah.hoverCloseDelay') ?? 2) * 1000 } = {})
+const costKey = activation => String(activation ?? '').toLowerCase().replaceAll(/\s+/g, '');
+const costGlyph = key => `<i class="${ACTIVATION_GLYPHS[key]}" style="color:${TAPE_COLORS[key]};font-size:14px;"></i>`;
+
+function costLabel(activation)
+{
+    const key = `LA.actionEconomy.${costKey(activation)}`;
+    return game.i18n?.has?.(key) ? localize(key) : escapeHtml(activation);
+}
+
+async function chooseCost(actor, action, options, { anchor = null, onEnter = null, onLeave = null, dismissMs = (getModuleSetting('tah.hoverCloseDelay') ?? 2) * 1000 } = {})
 {
     const choices = String(action.activation).split('/');
-    if (isFreeUseArmed(actor))
-        return { ...action, activation: choices.at(-1) };
-    _activationPick ??= openCursorMenu({
-        head: escapeHtml(action.name),
-        rows: choices.map((choice) =>
-        {
-            const key = choice.toLowerCase();
-            return { value: choice, label: localize(`LA.actionEconomy.${key}`), glyph: `<i class="${ACTIVATION_GLYPHS[key]}" style="color:${TAPE_COLORS[key]};font-size:14px;"></i>` };
-        }),
-        anchor,
-        dismissMs,
-        onEnter,
-        onLeave
-    }).finally(() =>
+    const armed = peekCostOption(actor, action.name);
+    if (isFreeUseArmed(actor) || armed)
+        return { activation: armed?.cost ?? choices.at(-1), option: armed };
+
+    const baseRows = choices.map((choice) =>
+    {
+        return { value: { activation: choice, option: null }, label: costLabel(choice), glyph: costGlyph(costKey(choice)) };
+    });
+    const optionRows = options.map(option => ({
+        value: { activation: option.cost, option },
+        label: `${escapeHtml(option.cost)} · ${escapeHtml(option.source)}${costUsageHtml(option)}`,
+        glyph: costGlyph(costKey(option.cost)),
+        disabled: !option.available,
+    }));
+
+    _activationPick ??= openCursorMenu({ head: escapeHtml(action.name), rows: [...baseRows, ...optionRows], anchor, dismissMs, onEnter, onLeave }).finally(() =>
     {
         _activationPick = null;
     });
+    return await _activationPick;
+}
 
-    const activation = await _activationPick;
-    return activation ? { ...action, activation } : null;
+function addedCostOptions(actor, actionName, activation)
+{
+    return getActionCostOptions(actor, actionName, activation).filter(option => option.mode === 'add');
+}
+
+async function chooseActivation(actor, action, context = {})
+{
+    const options = addedCostOptions(actor, action.name, action.activation);
+    const picked = await chooseCost(actor, action, options.some(option => option.available) ? options : [], context);
+    if (!picked)
+        return null;
+    armCostOption(actor, isFreeUseArmed(actor) || !picked.option ? null : { ...picked.option, names: [action.name] });
+    return { ...action, activation: picked.activation };
 }
 
 export class HudCategories
@@ -249,7 +281,7 @@ export class HudCategories
     _bodyHtml(/** @type {any} */ sys)
     {
         const text = sys?.effect || sys?.description || '';
-        const effect = text ? `<div class="la-popup-effect" style="font-size:0.82em;color:#bbb;line-height:1.4;margin-bottom:4px;">${laFormatDetailHtml(text)}</div>` : '';
+        const effect = text ? `<div class="la-popup-effect la-dp-body has-gap">${laFormatDetailHtml(text)}</div>` : '';
         return laRenderTags(sys?.tags ?? []) + effect;
     }
 
@@ -281,15 +313,55 @@ export class HudCategories
         }, action.name, action.activation);
     }
 
+    _boostItem()
+    {
+        const row = this._simpleItem('Boost', 'modules/lancer-automations/icons/speedometer.svg', { name: 'Boost', activation: 'Quick' }, BOOST_DETAIL);
+        const waiting = getWaitingBoostExtra(this._token);
+        if (!waiting)
+            return row;
+
+        const extra = `<span class="mdi mdi-run-fast"></span>${signedNumber(waiting)}`;
+        return { ...row, badge: [row.badge, extra].filter(Boolean).join(' '), badgeTone: row.badgeTone ?? 'ok' };
+    }
+
+    _nextBoostHtml()
+    {
+        const next = getNextBoostParts(this._token);
+        if (!next?.extras.length)
+            return '';
+
+        const merged = [];
+        for (const part of next.extras)
+        {
+            const same = merged.find(entry => entry.label === part.label && entry.waiting === part.waiting);
+            if (same)
+                same.value += part.value;
+            else
+                merged.push({ ...part });
+        }
+
+        const waitingText = localize('LA.tokenHud.waiting');
+        const parts = [{ label: localize('LA.ownEconomy.speed'), value: next.speed }, ...merged]
+            .map(part => `${escapeHtml(part.label || localize('LA.tokenHud.col.extra'))} ${part.value}${part.waiting ? ` (${waitingText})` : ''}`)
+            .join(' + ');
+        return `<div class="la-dp-section">${laPopupSectionLabel(localize('LA.tokenHud.nextBoost').toUpperCase(), '#7a5c00')}<div class="la-dp-text">${localizeFormat('LA.tokenHud.nextBoostSpaces', { total: next.total, parts })}</div></div>`;
+    }
+
+    _hasOpenCost(row, blocked)
+    {
+        return !!row?.costOptions?.().some(option => option.mode === 'add' && option.available && !activationSpendKinds(option.cost).some(kind => blocked.has(kind)));
+    }
+
     _lockCat(row, field)
     {
-        if (!getStatusLockedFields(this._actor).has(field) || isFieldLockExempt(this._actor, row.lockName, field))
+        const locked = getStatusLockedFields(this._actor);
+        if (!locked.has(field) || isFieldLockExempt(this._actor, row.lockName, field) || this._hasOpenCost(row, locked))
             return row;
         row.statusKind = 'unavailable';
 
         const markChildren = (items) => (items ?? []).map(child =>
         {
-            if (child?.isSectionLabel || child?.lockExempt)
+            if (child?.isSectionLabel || child?.lockExempt || this._hasOpenCost(child, locked))
                 return child;
 
             const marked = { ...child };
@@ -330,17 +402,115 @@ export class HudCategories
         else if (info.itemLocks.length || info.sources.length)
             item.softDisabled = true;
 
-        item.onClick = (...args) =>
+        const guard = fn => (...args) =>
         {
             const now = getActionLockInfo(this._actor, actionName, activation);
             if (isActionDisabledByStatus(this._actor, actionName) || now.itemLocks.some(/** @param {any} lock */ lock => !lock.ordnance) || now.sources.length)
                 ui.notifications.warn(localizeFormat('LA.notify.actionLockedFiringAnyway', { action: actionName, name: this._actor.name }));
-            return origClick?.(...args);
+            return fn?.(...args);
         };
+
+        const guarded = guard(origClick);
+        item.onClick = guarded;
+        if (item.onAltClick)
+            item.onAltClick = guard(item.onAltClick);
 
         if (origBroadcast)
             item.broadcastFn = origBroadcast;
+        return activation && origClick ? this._withCostOptions(item, actionName, activation, guarded) : item;
+    }
+
+    _withCostOptions(item, actionName, activation, run)
+    {
+        const actor = this._actor;
+        const options = getActionCostOptions(actor, actionName, activation);
+        if (!options.length)
+            return item;
+
+        const replaced = options.find(option => option.mode === 'replace' && option.available) ?? null;
+        const added = options.filter(option => option.mode === 'add');
+        const names = [actionName, item.hoverData?.action?.name, item.hoverData?.item?.name].filter(Boolean);
+        const armFor = option => armCostOption(actor, isFreeUseArmed(actor) || !option ? null : { ...option, names });
+
+        item.costOptions = () => getActionCostOptions(actor, actionName, activation);
+        item.costRun = (option = null, ...args) =>
+        {
+            armFor(option ?? replaced);
+            return run(...args);
+        };
+
+        if (replaced)
+        {
+            item.spendActivation = replaced.cost;
+            item.costReplace = replaced.cost;
+        }
+
+        if (!added.length)
+        {
+            if (replaced)
+                item.onClick = (context) => item.costRun(null, context);
+            return item;
+        }
+
+        item.costMark = { cost: (added.find(option => option.available) ?? added[0]).cost, spent: !added.some(option => option.available) };
+        item.costCueKinds = [...new Set(added.filter(option => option.available).flatMap(option => activationSpendKinds(option.cost)))];
+        if (item.choosesFirst)
+            return item;
+
+        item.choosesFirst = true;
+        item.onClick = async (context) =>
+        {
+            const fresh = addedCostOptions(actor, actionName, activation);
+            if (!fresh.some(option => option.available))
+            {
+                context?.onChosen?.();
+                return item.costRun();
+            }
+
+            const picked = await chooseCost(actor, { name: actionName, activation: replaced?.cost ?? activation }, fresh, context);
+            if (!picked)
+                return null;
+            context?.onChosen?.();
+            return item.costRun(picked.option);
+        };
         return item;
+    }
+
+    _costSorted(quickRows, fullRows)
+    {
+        const moved = (rows, cost) => rows.filter(row => row.costReplace === cost);
+        const kept = (rows, cost) => rows.filter(row => !row.costReplace || row.costReplace === cost);
+        return { quick: [...kept(quickRows, 'Quick'), ...moved(fullRows, 'Quick')], full: [...kept(fullRows, 'Full'), ...moved(quickRows, 'Full')] };
+    }
+
+    _costFreeRows()
+    {
+        const actor = this._actor;
+        const free = getCostOptionsByCost(actor, 'Free');
+        if (!free.length)
+            return [];
+
+        const sources = actor.type === 'pilot' ? [] : [...this._basicQuickRows(), ...this._basicFullRows(), ...this._catAttacks().getItems()];
+        return free.map((option) =>
+        {
+            const name = option.action;
+            const row = sources.find(candidate => candidate.costRun && sameActionName(candidate.lockName, name));
+            const runFallback = () =>
+            {
+                armCostOption(actor, option);
+                return executeSimpleActivation(actor, { title: name, action: { name, activation: 'Free' }, detail: '' });
+            };
+            return {
+                label: `${row?.label ?? name} · ${option.source}`,
+                icon: row?.icon ?? getActivationIcon('Free'),
+                badge: costUsageHtml(option) || null,
+                badgeTone: 'ok',
+                spendActivation: 'Free',
+                onClick: () => (row ? row.costRun(option) : runFallback()),
+                onRightClick: row?.onRightClick,
+                hoverData: row?.hoverData,
+            };
+        });
     }
 
     _lockableAttack(actionRow, weaponName)
@@ -386,7 +556,7 @@ export class HudCategories
     _pendingBlockHtml()
     {
         const reason = this._pendingBlockReason;
-        return reason ? `<p class="la-hud-action-locked-reason" style="margin:0 0 6px 0;padding:4px 6px;background:rgba(160,119,68,0.18);border-left:3px solid #a07744;font-size:0.85em;color:#e0c8a0;"><strong>Blocked:</strong> ${reason}</p>` : '';
+        return reason ? renderLATemplateSync('tah/locked-reason.html', { label: 'Blocked:', reason }) : '';
     }
 
     // Category / item builders
@@ -452,12 +622,18 @@ export class HudCategories
                     childColLabel: localize(actor.type === 'mech' ? 'LA.tokenHud.col.action' : 'LA.tokenHud.label.quick'),
                     getChildren: () => [
                         ...(actor.type === 'mech' ? [
-                            this._lockable({ label: localize('LA.tokenHud.label.overcharge'), icon: 'systems/lancer/assets/icons/overcharge.svg', onClick: () => /** @type {any} */ (actor.beginOverchargeFlow()), broadcastFn: (_t, a) => /** @type {any} */ (a).beginOverchargeFlow(), onRightClick: this._actionPopup({ name: 'Overcharge', activation: 'Free', detail: 'Once per turn, you can OVERCHARGE your mech, allowing you to make any quick action as a free action, even actions you have already taken this turn.\n\nThe first time you OVERCHARGE, take 1 heat.\nThe second time, take 1d3 heat.\nThe third time, take 1d6 heat.\nEach time after, take 1d6+4 heat.\n\nA FULL REPAIR resets this counter.' }) }, 'Overcharge'),
+                            this._lockable({ label: localize('LA.tokenHud.label.overcharge'), icon: 'systems/lancer/assets/icons/overcharge.svg', onClick: () => /** @type {any} */ (actor.beginOverchargeFlow()), onAltClick: () => chooseOvercharge(actor), altMark: localize('LA.tokenHud.pickMark'), altIcon: 'fas fa-dice', altTitle: localize('LA.tokenHud.pickRoll'), broadcastFn: (_t, a) => /** @type {any} */ (a).beginOverchargeFlow(), onRightClick: this._actionPopup({ name: 'Overcharge', activation: 'Free', detail: 'Once per turn, you can OVERCHARGE your mech, allowing you to make any quick action as a free action, even actions you have already taken this turn.\n\nThe first time you OVERCHARGE, take 1 heat.\nThe second time, take 1d3 heat.\nThe third time, take 1d6 heat.\nEach time after, take 1d6+4 heat.\n\nA FULL REPAIR resets this counter.' }) }, 'Overcharge'),
                             { isSectionLabel: true, label: localize('LA.tokenHud.label.quick') },
                         ] : []),
-                        ...this._lockRows(this._basicQuickRows(), 'quick'),
-                        { isSectionLabel: true, label: localize('LA.tokenHud.label.full') },
-                        ...this._lockRows(this._basicFullRows(), 'full'),
+                        ...(() =>
+                        {
+                            const sorted = this._costSorted(this._basicQuickRows(), this._basicFullRows());
+                            return [
+                                ...this._lockRows(sorted.quick, 'quick'),
+                                { isSectionLabel: true, label: localize('LA.tokenHud.label.full') },
+                                ...this._lockRows(sorted.full, 'full'),
+                            ];
+                        })(),
                     ],
                 },
                 { label: localize('LA.tokenHud.label.attacks'), childColLabel: localize('LA.tokenHud.label.attacks'), icon: 'systems/lancer/assets/icons/role_striker.svg', getChildren: () => this._catAttacks().getItems() },
@@ -569,10 +745,15 @@ export class HudCategories
         if (sys.activation)
         {
             const deployAction = applyActionOverlays(actor, [{ name: actor.name, activation: sys.activation, detail: sys.detail ?? '' }])[0];
+
+            const mineRange = sys.type === 'Mine'
+                ? (deployAction.range?.length ? deployAction.range : [{ type: 'Burst', val: Number(getLAFlag(actor, 'mineDetectionRadius') ?? 1) || 1 }])
+                : null;
+
             items.push({
                 label: localize('LA.tokenHud.label.activation'),
                 icon: getActivationIcon(deployAction),
-                hoverData: { actor, item: null, action: deployAction, category: 'Actions' },
+                hoverData: { actor, item: null, action: mineRange ? { ...deployAction, range: mineRange, ignoresLineOfSight: true } : deployAction, category: 'Actions' },
                 onClick: () => executeSimpleActivation(actor, { title: actor.name, action: deployAction, detail: sys.detail ?? '' }),
                 onRightClick: this._actionPopup(deployAction),
             });
@@ -670,6 +851,7 @@ export class HudCategories
     {
         const payer = billingActor(this._token);
         const locked = payer && payer !== this._actor ? getStatusLockedFields(payer) : null;
+
         if (!locked?.size)
             return rows;
 
@@ -698,8 +880,8 @@ export class HudCategories
         const showAHIS = getModuleSetting('tah.showAidHandleInteractSqueeze') ?? false;
 
         const basicQuick = () => [
-            this._simpleItem('Boost',    'modules/lancer-automations/icons/speedometer.svg', { name: 'Boost',    activation: 'Quick'          }, BOOST_DETAIL),
-            this._simpleItem('Hide',     'systems/lancer/assets/icons/status_hidden.svg',    { name: 'Hide',     activation: 'Quick'          }, BASIC_DETAIL.hidePilot),
+            this._boostItem(),
+            { ...this._simpleItem('Hide', 'systems/lancer/assets/icons/status_hidden.svg', { name: 'Hide', activation: 'Quick' }, BASIC_DETAIL.hidePilot), hoverData: { actor, item: null, action: { name: 'Hide' }, category: 'Actions' } },
             this._simpleItem('Search',   'modules/lancer-automations/icons/search.svg',      { name: 'Search',   activation: 'Quick'          }, BASIC_DETAIL.searchPilot),
             ...(showAHIS ? [this._simpleItem('Interact', 'mdi mdi-gesture-tap',       { name: 'Interact', activation: 'Protocol/Quick' }, 'Manipulate an object in some way, such as pushing a button, knocking it over, or ripping out wires. You may only Interact 1/turn. If no hostile characters are adjacent to the object, you automatically succeed. Otherwise, make a contested skill check.')] : []),
             this._simpleItem('Prepare',  'mdi mdi-lightbulb-outline',  { name: 'Prepare',  activation: 'Quick'          }, 'Prepare any other Quick Action and specify a valid trigger in the form "When X then Y". Until the start of your next turn, when it is triggered, you can take this action as a Reaction. While holding a Prepared Action, you may not move or perform any other actions or Reactions. You can\'t prepare an action you already took this turn.'),
@@ -722,11 +904,15 @@ export class HudCategories
                     text: localize('LA.tokenHud.label.basic'),
                     icon: 'mdi mdi-hexagon-outline',
                     childColLabel: localize('LA.tokenHud.label.quick'),
-                    getChildren: () => [
-                        ...this._lockRows(basicQuick(), 'quick'),
-                        { isSectionLabel: true, label: localize('LA.tokenHud.label.full') },
-                        ...this._lockRows(basicFull(), 'full'),
-                    ],
+                    getChildren: () =>
+                    {
+                        const sorted = this._costSorted(basicQuick(), basicFull());
+                        return [
+                            ...this._lockRows(sorted.quick, 'quick'),
+                            { isSectionLabel: true, label: localize('LA.tokenHud.label.full') },
+                            ...this._lockRows(sorted.full, 'full'),
+                        ];
+                    },
                 },
                 { label: localize('LA.tokenHud.label.attacks'), childColLabel: localize('LA.tokenHud.label.attacks'), icon: 'systems/lancer/assets/icons/role_striker.svg', getChildren: () => this._catAttacks().getItems() },
                 this._lockCat({ label: localize('LA.tokenHud.label.quickActions'), childColLabel: localize('LA.tokenHud.label.quickActions'), icon: getActivationIcon('Quick'), keepPlace: true, getChildren: () => this._withDeployRows(this._getActionsByActivation(actor, 'Quick', 'Actions'), actor, 'Quick') }, 'quick'),
@@ -1007,7 +1193,7 @@ export class HudCategories
         const basicChildren = () =>
         {
             const items = [
-                this._simpleItem('Boost',     'modules/lancer-automations/icons/speedometer.svg',  { name: 'Boost',     activation: 'Quick'          }, BOOST_DETAIL),
+                this._boostItem(),
                 ...(showAHIS && actor.type !== 'npc' ? [this._simpleItem('Aid', 'modules/lancer-automations/icons/medical-pack.svg', { name: 'Aid', activation: 'Quick' }, 'You assist a mech so it can Stabilize more easily. Choose an adjacent character. On their next turn, they may Stabilize as a quick action. They can choose to take this action even if they normally would not be able to take actions (for example, by being affected by the Stunned condition).')] : []),
                 this._simpleItem('Hide',      'systems/lancer/assets/icons/status_hidden.svg',     { name: 'Hide',      activation: 'Quick'          }, BASIC_DETAIL.hide),
                 this._simpleItem('Search',    'modules/lancer-automations/icons/search.svg',       { name: 'Search',    activation: 'Quick'          }, BASIC_DETAIL.search),
@@ -1087,9 +1273,10 @@ export class HudCategories
 
                 if (!reactionAvail)
                 {
+                    const blocked = new Set(['reaction', ...getStatusLockedFields(actor)]);
                     items.forEach(item =>
                     {
-                        if (!item.statusKind && !item.isSectionLabel && !item.lockExempt)
+                        if (!item.statusKind && !item.isSectionLabel && !item.lockExempt && !this._hasOpenCost(item, blocked))
                             item.statusKind = prepared ? 'unavailable' : 'spent';
                     });
                 }
@@ -1122,6 +1309,7 @@ export class HudCategories
                 ...(actor.type === 'deployable' ? [] : [this._simpleItem(localize('LA.tokenHud.label.pickupWeapon'), 'modules/lancer-automations/icons/pickup.svg', { name: 'Pickup Weapon', activation: 'Free' }, PICKUP_WEAPON_DETAIL)]),
                 ...(showAHIS && actor.type !== 'deployable' ? [this._simpleItem('Squeeze', 'modules/lancer-automations/icons/contract.svg', { name: 'Squeeze', activation: 'Free' }, 'A character may squeeze as a free action, treating themselves as one Size smaller for the purposes of movement. While squeezing, the character is additionally treated as Prone. The character may stop squeezing as a free action while in a space able to accommodate their normal Size.')] : []),
                 ...this._getActionsByActivation(actor, 'Free', 'Actions'),
+                ...this._costFreeRows(),
             ], actor, 'Free'), { actor, category: 'Actions' }),
         };
     }
@@ -1129,9 +1317,35 @@ export class HudCategories
     _activationRows()
     {
         const systems = this._actor.type === 'npc' ? this._catNpcSystems() : this._catSystems();
-        return systems.getItems()
+        const systemRows = systems.getItems()
             .flatMap(/** @type {any} */ row => row.getChildren?.() ?? [])
             .filter(/** @type {any} */ row => row.hoverData?.action?.activation === 'Activation');
+        const traitRows = this._activatableTraitRows();
+        const rankRows = this._activatableRankRows();
+        if (!traitRows.length && !rankRows.length)
+            return systemRows;
+
+        const section = (key, rows) => (rows.length ? [{ isSectionLabel: true, label: localize(key) }, ...rows] : []);
+        return [...section('LA.tokenHud.label.systems', systemRows), ...section('LA.tokenHud.label.traits', traitRows), ...section('LA.tokenHud.label.talents', rankRows)];
+    }
+
+    _activatableTraitRows()
+    {
+        const frame = this._actor?.system?.loadout?.frame?.value;
+        const traits = frame?.system?.traits ?? [];
+        if (!traits.length)
+            return [];
+        return this._frameTraitItems(frame, this._actor)
+            .filter((/** @type {any} */ row, /** @type {number} */ traitIdx) => row.hasAutomation || subHasLimits(traits[traitIdx], { item: frame, key: traitSubKey(traitIdx) }));
+    }
+
+    _activatableRankRows()
+    {
+        const pilot = resolvePilot(this._actor) ?? this._actor;
+        const talents = [...(pilot?.items?.values() ?? [])].filter(item => item.type === 'talent');
+        return talents.flatMap(talent => this._talentRankItems(talent)
+            .filter((/** @type {any} */ row) => row.rankIndex !== undefined
+                && (row.hasAutomation || subHasLimits(talent.system.ranks?.[row.rankIndex], { item: talent, key: rankSubKey(row.rankIndex) }))));
     }
 
     _catSkills()
@@ -1177,7 +1391,7 @@ export class HudCategories
                 dataValue: 'Other Skill',
                 title: localize('LA.tokenHud.label.otherSkill'),
                 subtitle: localize('LA.tokenHud.detail.untrainedTrigger0'),
-                bodyHtml: `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${localize('LA.tokenHud.detail.otherSkillBody')}</div>`,
+                bodyHtml: `<div class="la-dp-body">${localize('LA.tokenHud.detail.otherSkillBody')}</div>`,
                 theme: 'system',
                 item: null,
                 row,
@@ -1215,8 +1429,12 @@ export class HudCategories
                         dataValue: skill.id,
                         title: skill.name,
                         subtitle: localizeFormat('LA.tokenHud.detail.triggerBonus', { bonus }),
-                        bodyHtml: (skill.system?.description ? `<div style="margin-bottom:6px;">${laPopupSectionLabel('DESCRIPTION', '#1565c0')}<div style="font-size:0.82em;color:#bbb;line-height:1.4;margin-top:2px;">${laFormatDetailHtml(skill.system.description)}</div></div>` : '')
-                            + (skill.system?.detail ? `<div>${laPopupSectionLabel('DETAIL', '#e65100')}<div style="font-size:0.82em;color:#bbb;line-height:1.4;margin-top:2px;">${laFormatDetailHtml(skill.system.detail)}</div></div>` : ''),
+                        bodyHtml: renderLATemplateSync('tah/skill-popup-body.html', {
+                            descriptionLabel: laPopupSectionLabel('DESCRIPTION', '#1565c0'),
+                            description: skill.system?.description ? laFormatDetailHtml(skill.system.description) : '',
+                            detailLabel: laPopupSectionLabel('DETAIL', '#e65100'),
+                            detail: skill.system?.detail ? laFormatDetailHtml(skill.system.detail) : '',
+                        }),
                         theme: 'system',
                         item: skill,
                         row,
@@ -1412,7 +1630,7 @@ export class HudCategories
                         return;
                     }
 
-                    const ok = await Dialog.confirm({
+                    const ok = await LADialog.confirm({
                         title: localize('LA.dialogTitle.fullRepair'),
                         content: localizeFormat('LA.tokenHud.confirmFullRepair', { count: actors.length, names: actors.map(repairActor => escapeHtml(repairActor.name)).join(', ') }),
                     });
@@ -1672,27 +1890,21 @@ export class HudCategories
                         getChildren: () => this._systemChildren(item, actor),
                         onRightClick: (row) =>
                         {
-                            const actionsHtml = (sys.actions ?? []).map(/** @type {any} */ action =>
-                            {
-                                const det = action.detail ? `<div style="font-size:0.77em;color:#bbb;margin-top:2px;">${laFormatDetailHtml(action.detail)}</div>` : '';
-                                const cost = Number(action.cost) || 1;
-                                return `<div style="margin-top:6px;padding:4px;background:rgba(255,255,255,0.04);border-radius:3px;"><div style="font-size:0.78em;font-weight:bold;color:#e8a020;">[${escapeHtml(action.activation)}] ${escapeHtml(action.name)} <span style="color:#888;font-weight:normal;">Cost: ${cost}</span></div>${det}</div>`;
-                            }).join('');
+                            const actionsHtml = renderLATemplateSync('tah/system-actions.html', {
+                                actions: (sys.actions ?? []).map(/** @type {any} */ action => ({
+                                    activation: action.activation,
+                                    name: action.name,
+                                    cost: Number(action.cost) || 1,
+                                    detail: action.detail ? laFormatDetailHtml(action.detail) : '',
+                                })),
+                            });
 
                             const depLids = getItemDeployables(item, actor);
                             const depActors = depLids.map(lid => getDeployableInfoSync(lid, actor)).filter(Boolean);
                             const deployablesHtml = depActors.length ? laRenderDeployables(depActors) : '';
 
-                            const ammoHtml = (sys.ammo ?? []).filter(ammo => ammo.name).map(ammo =>
-                            {
-                                const cost = ammo.cost ?? 1;
-                                return `<div style="margin-top:4px;padding:3px 4px;background:rgba(255,255,255,0.04);border-radius:3px;">
-                                    <div style="font-size:0.78em;font-weight:bold;color:#1a8a3a;">${escapeHtml(ammo.name)} <span style="color:#888;font-weight:normal;">Cost: ${cost}</span></div>
-                                    ${ammo.description ? `<div style="font-size:0.75em;color:#bbb;margin-top:1px;">${ammo.description}</div>` : ''}
-                                </div>`;
-                            }).join('');
-
-                            const ammoSection = ammoHtml ? `<div style="margin-top:4px;"><div style="font-size:0.72em;font-weight:bold;color:#888;text-transform:uppercase;margin-bottom:2px;">Ammo</div>${ammoHtml}</div>` : '';
+                            const ammo = (sys.ammo ?? []).filter(entry => entry.name).map(entry => ({ name: entry.name, cost: entry.cost ?? 1, description: entry.description }));
+                            const ammoSection = ammo.length ? renderLATemplateSync('tah/system-ammo.html', { ammo }) : '';
                             const bodyHtml = this._bodyHtml(sys) + actionsHtml + deployablesHtml + ammoSection;
                             const subtitle = this._joinSubtitle(sys.type, sys.license ? `${sys.manufacturer} ${sys.license_level}` : null);
                             this._showItemPopup({ cssClass: 'la-hud-popup la-hud-system-popup', dataKey: 'system-id', dataValue: item.id, title: item.name, subtitle, bodyHtml, theme: 'system', item, row });
@@ -1711,8 +1923,9 @@ export class HudCategories
         const activationTag = (sys.tags ?? []).find(/** @type {any} */ tag => ACTIVATION_TAGS.includes(tag.lid));
         const sysActions = sys.actions ?? [];
         const hidePrimary = isPrimaryActionHidden(item);
+        const showRoot = !sysActions.length && !rootActivationHidden(item);
 
-        if (!hidePrimary && sysActions.length <= 1)
+        if (showRoot || (!hidePrimary && sysActions.length === 1))
         {
             const single = sysActions[0] ?? null;
             const actStr = single?.activation ?? (activationTag ? activationTag.lid.replace('tg_', '').replace('_action', ' action') : 'Activation');
@@ -1721,6 +1934,7 @@ export class HudCategories
                 label: singleName,
                 action: single ?? { name: item.name, activation: actStr },
                 category: 'Systems',
+                ...(single ? {} : { hasAutomation: hasRootAutomation(item) }),
                 icon: single ? getActivationIcon(single) : (activationTag ? getActivationIcon(actStr) : 'systems/lancer/assets/icons/activate.svg'),
                 onClick: single ? () => /** @type {any} */ (item).beginActivationFlow('system.actions.0') : () => /** @type {any} */ (item).beginSystemFlow(),
                 onRightClick: single ? ap(single)
@@ -1796,8 +2010,7 @@ export class HudCategories
                 const sizeTags = _ammoTagsHtml(ammo.allowed_sizes);
                 const typeTags = _ammoTagsHtml(ammo.allowed_types);
 
-                const bodyHtml = `${ammo.description ? `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${ammo.description}</div>` : ''}
-                    <div style="font-size:0.75em;color:#888;margin-top:4px;">Cost: ${cost}${sizeTags}${typeTags}</div>`;
+                const bodyHtml = renderLATemplateSync('tah/ammo-popup-body.html', { description: ammo.description, cost, sizeTags, typeTags });
 
                 this._showItemPopup({ cssClass: 'la-hud-popup la-hud-ammo-popup', dataKey: 'ammo-idx', dataValue: `${sysItem.id}-${idx}`, title: ammo.name, subtitle, bodyHtml, theme: 'system', item: sysItem, row, v3Scope: false });
             },
@@ -1837,7 +2050,7 @@ export class HudCategories
                     return acc;
                 }, {});
 
-                const mountsHtml = Object.keys(mountCounts).length ? `<div style="font-size:0.8em;color:#888;margin-top:2px;border-top:1px solid #2a2a2a;padding-top:5px;">${Object.entries(mountCounts).map(([m, n]) => `${n > 1 ? n + '× ' : ''}${m}`).join(' · ')}</div>` : '';
+                const mountsHtml = Object.keys(mountCounts).length ? `<div class="la-dp-mounts">${Object.entries(mountCounts).map(([m, n]) => `${n > 1 ? n + '× ' : ''}${m}`).join(' · ')}</div>` : '';
                 const baseStats = sys.stats ? statsGrids.base : '';
 
                 const rows = /** @type {any[]} */ ([
@@ -2048,7 +2261,7 @@ export class HudCategories
 
                 const currentStats = statsGrids.current;
 
-                const haseRow = `<div style="margin-top:6px;border-top:1px solid #2a2a2a;padding-top:4px;">${this._statsGrids([
+                const haseRow = `<div class="la-dp-divider">${this._statsGrids([
                     ['HULL', actorSys.hull],
                     ['AGI',  actorSys.agi],
                     ['SYS',  actorSys.sys],
@@ -2061,8 +2274,8 @@ export class HudCategories
                 const pilotSubtitle = this._joinSubtitle(actorSys.callsign, actorSys.player_name, actorSys.level != null ? `LL${actorSys.level}` : null);
 
                 const armorBody = armor
-                    ? (laRenderTags(armor.system?.tags ?? []) + (armor.system?.description ? `<div style="margin-bottom:8px;font-size:0.82em;line-height:1.5;color:#bbb;">${laFormatDetailHtml(armor.system.description)}</div>` : '') + (armor.system?.effect ? `<div style="margin-top:6px;border-top:1px solid #2a2a2a;padding-top:4px;font-size:0.82em;line-height:1.5;color:#bbb;">${laFormatDetailHtml(armor.system.effect)}</div>` : '') + laRenderActions(armor.system?.actions ?? []))
-                    : '<div style="font-size:0.82em;color:#bbb;line-height:1.5;">The pilot wears no armor.</div>';
+                    ? (laRenderTags(armor.system?.tags ?? []) + (armor.system?.description ? `<div class="la-dp-body is-lead">${laFormatDetailHtml(armor.system.description)}</div>` : '') + (armor.system?.effect ? `<div class="la-dp-divider la-dp-body is-loose">${laFormatDetailHtml(armor.system.effect)}</div>` : '') + laRenderActions(armor.system?.actions ?? []))
+                    : '<div class="la-dp-body is-loose">The pilot wears no armor.</div>';
 
                 return [
                     {
@@ -2278,11 +2491,11 @@ export class HudCategories
                     const desc = laFormatDetailHtml(power.description ?? '');
 
                     const prereq = power.prerequisite
-                        ? `<div style="margin-top:6px;border-top:1px solid #2a2a2a;padding-top:4px;font-size:0.78em;color:#888;">${laFormatDetailHtml(power.prerequisite)}</div>`
+                        ? `<div class="la-dp-divider la-dp-note">${laFormatDetailHtml(power.prerequisite)}</div>`
                         : '';
 
-                    const bodyHtml = ((desc ? `<div style="font-size:0.82em;line-height:1.5;color:#bbb;">${desc}</div>` : '') + prereq)
-                        || '<div style="font-size:0.82em;color:#888;">No description.</div>';
+                    const bodyHtml = ((desc ? `<div class="la-dp-body is-loose">${desc}</div>` : '') + prereq)
+                        || '<div class="la-dp-empty">No description.</div>';
 
                     this._showItemPopup({
                         cssClass: 'la-hud-popup la-hud-talent-popup',
@@ -2321,32 +2534,27 @@ export class HudCategories
             return;
         }
 
-        const entriesHtml = locked.map(entry =>
+        const entries = locked.map(entry =>
         {
-            const rank = entry.power.master ? ' <span style="color:#b8860b;font-size:0.8em;">[Master]</span>'
-                : entry.power.veteran ? ' <span style="color:#4682b4;font-size:0.8em;">[Veteran]</span>'
-                    : ' <span style="color:#888;font-size:0.8em;">[Power]</span>';
+            let rank = 'power';
 
-            const prereq = entry.power.prerequisite
-                ? `<div style="font-size:0.8em;color:#888;margin-top:2px;">${entry.power.prerequisite}</div>`
-                : '';
+            if (entry.power.master)
+                rank = 'master';
+            else if (entry.power.veteran)
+                rank = 'veteran';
 
-            return `<div class="lancer-item-card la-bond-unlock-entry" data-idx="${entry.powerIdx}" style="margin-bottom:6px;padding:8px;cursor:pointer;">
-                <div class="lancer-item-content" style="flex:1;min-width:0;">
-                    <div class="lancer-item-name">${escapeHtml(entry.power.name)}${rank}</div>
-                    ${prereq}
-                </div>
-            </div>`;
-        }).join('');
+            return {
+                idx: entry.powerIdx,
+                name: entry.power.name,
+                rank,
+                rankLabel: rank.charAt(0).toUpperCase() + rank.slice(1),
+                prerequisite: entry.power.prerequisite,
+            };
+        });
 
-        const dialog = new Dialog({
+        const dialog = new LADialog({
             title: localize('LA.dialogTitle.unlockPower'),
-            content: `
-                <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                    <div class="lancer-dialog-title">UNLOCK POWER</div>
-                    <div class="lancer-dialog-subtitle">${escapeHtml(bond.name)}</div>
-                </div>
-                <div style="max-height:400px;overflow-y:auto;">${entriesHtml}</div>`,
+            content: renderLATemplateSync('tah/unlock-power.html', { bond: bond.name, entries }),
             buttons: {
                 cancel: cancelButton(),
             },
@@ -2518,7 +2726,7 @@ export class HudCategories
             onRightClick: (/** @type {any} */ row) =>
             {
                 const desc = tmpl.system?.description
-                    ? `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${laFormatDetailHtml(tmpl.system.description)}</div>` : '';
+                    ? `<div class="la-dp-body">${laFormatDetailHtml(tmpl.system.description)}</div>` : '';
 
                 if (!desc)
                     return;
@@ -2557,7 +2765,7 @@ export class HudCategories
                 onRightClick: (/** @type {any} */ row) =>
                 {
                     const tagsHtml = laRenderTags(sys.tags ?? []);
-                    const effect   = sys.effect ? `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${laFormatDetailHtml(sys.effect)}</div>` : '';
+                    const effect   = sys.effect ? `<div class="la-dp-body">${laFormatDetailHtml(sys.effect)}</div>` : '';
                     const bodyHtml = tagsHtml + effect;
 
                     if (!bodyHtml)
@@ -2620,11 +2828,11 @@ export class HudCategories
 
                     const npcRightClick = (/** @type {any} */ row) =>
                     {
-                        const trigger = sys.trigger ? `<div style="font-size:0.8em;color:#888;margin-bottom:4px;"><b>Trigger:</b> ${laFormatDetailHtml(sys.trigger)}</div>` : '';
-                        const effect  = sys.effect  ? `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${laFormatDetailHtml(sys.effect)}</div>` : '';
+                        const trigger = sys.trigger ? `<div class="la-dp-meta"><b>Trigger:</b> ${laFormatDetailHtml(sys.trigger)}</div>` : '';
+                        const effect  = sys.effect  ? `<div class="la-dp-body">${laFormatDetailHtml(sys.effect)}</div>` : '';
                         const npcAction = /** @type {any} */ ((sys.actions ?? []).find(/** @type {any} */ candidate => Number(candidate?.cost) > 0)) ?? null;
                         const cost = Number(npcAction?.cost) || 1;
-                        const costLine = `<div style="font-size:0.8em;color:#888;margin-bottom:4px;"><b>Cost:</b> ${cost}</div>`;
+                        const costLine = `<div class="la-dp-meta"><b>Cost:</b> ${cost}</div>`;
                         const bodyHtml = laRenderTags(sys.tags ?? []) + costLine + trigger + effect;
                         this._showItemPopup({ cssClass: 'la-hud-popup la-hud-npcsys-popup', dataKey: 'npcsys-id', dataValue: item.id, title: item.name, subtitle: this._joinSubtitle(actLabel ?? sys.type, origin), bodyHtml, theme: activation ? activationTheme(activation) : 'system', item, row });
                     };
@@ -2726,7 +2934,7 @@ export class HudCategories
         const self = this;
 
         const rows = /** @type {any[]} */ ([
-            { label: localize('LA.tokenHud.label.activation'), isSectionLabel: true },
+            { label: coreSystem?.name || localize('LA.tokenHud.label.activation'), isSectionLabel: true },
             {
                 label: coreName,
                 icon: getActivationIcon(coreActivation),
@@ -2785,6 +2993,7 @@ export class HudCategories
             rows.push(this._blockIf({
                 label: name,
                 icon: 'systems/lancer/assets/icons/core_bonus.svg',
+                hasAutomation: false,
                 ...this._frameFreqBadge(frame, synergy),
                 hoverData: { actor, item: frame, action: { name, activation: 'Free' }, category: 'Actions' },
                 onClick: () => executeSimpleActivation(actor, { title: name, action: { name, activation: 'Free' }, detail }, { item: frame }),
@@ -2803,7 +3012,7 @@ export class HudCategories
                     icon: 'mdi mdi-circle-expand',
                     hoverData: { actor, item: frame, action: { name: passiveName, activation: 'Passive' }, category: 'Frame' },
                     onClick: () => executeSimpleActivation(actor, { title: passiveName, action: { name: passiveName, activation: 'Passive' }, detail: coreSystem?.passive_effect ?? '' }, { item: frame }),
-                    onRightClick: (/** @type {any} */ row) => this._showItemPopup({ cssClass: 'la-hud-popup la-hud-frame-popup', dataKey: 'core-passive', dataValue: frame.id, title: passiveName, subtitle: `${frame.name} · Core Passive`, bodyHtml: `<div class="la-popup-effect" style="font-size:0.82em;color:#bbb;line-height:1.4;">${laFormatDetailHtml(coreSystem?.passive_effect ?? '')}</div>${laRenderActions(coreSystem?.passive_actions ?? [])}`, theme: 'frame', item: frame, row, v3Scope: { type: 'core', passive: true } }),
+                    onRightClick: (/** @type {any} */ row) => this._showItemPopup({ cssClass: 'la-hud-popup la-hud-frame-popup', dataKey: 'core-passive', dataValue: frame.id, title: passiveName, subtitle: `${frame.name} · Core Passive`, bodyHtml: `<div class="la-popup-effect la-dp-body">${laFormatDetailHtml(coreSystem?.passive_effect ?? '')}</div>${laRenderActions(coreSystem?.passive_actions ?? [])}`, theme: 'frame', item: frame, row, skipExtras: true, v3Scope: { type: 'core', passive: true } }),
                 });
             }
 
@@ -2840,6 +3049,7 @@ export class HudCategories
             return ({
                 label: trait.name,
                 icon: 'systems/lancer/assets/icons/trait.svg',
+                hasAutomation: hasPathAutomation(frame, `traits.${traitIdx}`),
                 ...this._frameFreqBadge(frame, trait, traitCtx),
                 hoverData: { actor, item: trait, category: 'Frame Traits' },
                 onClick: () => executeSimpleActivation(actor, { title: trait.name, action: { name: trait.name, activation: 'Passive' }, detail: trait.description ?? '' }, { item: frame, traitIndex: traitIdx }),
@@ -2885,10 +3095,10 @@ export class HudCategories
                 onRightClick: (/** @type {any} */ row) =>
                 {
                     const bodyHtml = trait.description
-                        ? `<div style="font-size:0.82em;color:#bbb;line-height:1.4;">${laFormatDetailHtml(trait.description)}</div>`
-                        : '<div style="font-size:0.82em;color:#888;">No description.</div>';
+                        ? `<div class="la-dp-body">${laFormatDetailHtml(trait.description)}</div>`
+                        : '<div class="la-dp-empty">No description.</div>';
 
-                    this._showItemPopup({ cssClass: 'la-hud-popup la-hud-trait-popup', dataKey: 'trait-name', dataValue: trait.name, title: trait.name, subtitle: `${frame.name} · Trait`, bodyHtml, theme: 'trait', item: frame, row, pipsArgs: { subData: trait, subKey: traitSubKey(traitIdx) }, v3Scope: { type: 'trait', index: traitIdx } });
+                    this._showItemPopup({ cssClass: 'la-hud-popup la-hud-trait-popup', dataKey: 'trait-name', dataValue: trait.name, title: trait.name, subtitle: `${frame.name} · Trait`, bodyHtml, theme: 'trait', item: frame, row, skipExtras: true, pipsArgs: { subData: trait, subKey: traitSubKey(traitIdx) }, v3Scope: { type: 'trait', index: traitIdx } });
                 },
             });
         });
@@ -2997,7 +3207,7 @@ export class HudCategories
             icons.push(`<i class="mdi ${ready ? `${spec.ready} is-ready` : `${spec.off} is-off`}"></i>`);
         }
 
-        return icons.length ? { badge: icons.join(' '), badgeTone: depleted ? 'bad' : 'ok' } : {};
+        return icons.length ? { badge: icons.join(' '), badgeTone: depleted ? 'bad' : 'ok', ...(depleted ? { statusKind: 'spent' } : {}) } : {};
     }
 
     _talentRankItems(talent)
@@ -3013,6 +3223,8 @@ export class HudCategories
 
             const rankRow = {
                 label: rankLabel,
+                rankIndex: i,
+                hasAutomation: hasPathAutomation(talent, `ranks.${i}`),
                 badge: freq?.badge ?? null,
                 badgeTone: freq?.badgeTone ?? null,
                 ...(freq ? this._statusColors(freq) : {}),
@@ -3022,19 +3234,19 @@ export class HudCategories
                 {
                     const key = `${talent.id}_${i}`;
                     const desc = laFormatDetailHtml(rank.description ?? '');
-                    const descHtml = desc ? `<div class="la-popup-effect" style="margin-bottom:8px;font-size:0.82em;line-height:1.5;color:#bbb;">${desc}</div>` : '';
+                    const descHtml = desc ? `<div class="la-popup-effect la-dp-body is-lead">${desc}</div>` : '';
                     const actionsHtml = laRenderActions(rank.actions ?? []);
                     const rankCounters = rank.counters ?? [];
 
                     const countersHtml = rankCounters.length
-                        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('RESOURCES', '#1a3a5c')}${rankCounters.map(counter =>
-                            `<div style="margin-top:4px;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:3px;display:flex;justify-content:space-between;align-items:center;">
-                                <span style="font-size:0.78em;font-weight:bold;color:#ccc;">${escapeHtml(counter.name)}</span>
-                                <span style="font-size:0.78em;color:#aaa;">${counter.value ?? 0} / ${counter.max ?? 0}</span>
-                            </div>`).join('')}</div>`
+                        ? renderLATemplateSync('detail/core-system.html', {
+                            blocks: [],
+                            countersLabel: laPopupSectionLabel('RESOURCES', '#1a3a5c'),
+                            counters: rankCounters.map(counter => ({ name: escapeHtml(counter.name), value: counter.value ?? 0, max: counter.max ?? 0 })),
+                        })
                         : '';
 
-                    const bodyHtml = (descHtml + actionsHtml + countersHtml) || '<div style="font-size:0.82em;color:#888;margin:0;">No description.</div>';
+                    const bodyHtml = (descHtml + actionsHtml + countersHtml) || '<div class="la-dp-empty">No description.</div>';
                     this._showItemPopup({ cssClass: 'la-hud-popup la-hud-talent-popup', dataKey: 'rank-key', dataValue: key, title: rankLabel, subtitle: `${talent.name} · Rank ${roman[i] ?? i + 1}`, bodyHtml, theme: 'talent', item: talent, pipsArgs: { subData: rank, subKey: rankSubKey(i) }, row, v3Scope: { type: 'rank', index: i } });
                 },
             };
@@ -3128,9 +3340,9 @@ export class HudCategories
                 {
                     const key = `${/** @type {any} */ (talent).id}_${rankIdx}_${cidx}`;
                     const desc = laFormatDetailHtml(rank.description ?? '');
-                    const descHtml = desc ? `<div class="la-popup-effect" style="margin-bottom:8px;font-size:0.82em;line-height:1.5;color:#bbb;">${desc}</div>` : '';
+                    const descHtml = desc ? `<div class="la-popup-effect la-dp-body is-lead">${desc}</div>` : '';
                     const actionsHtml = laRenderActions(rank.actions ?? []);
-                    const bodyHtml = (descHtml + actionsHtml) || '<div style="font-size:0.82em;color:#888;margin:0;">No description.</div>';
+                    const bodyHtml = (descHtml + actionsHtml) || '<div class="la-dp-empty">No description.</div>';
                     this._showItemPopup({ cssClass: 'la-hud-popup la-hud-talent-popup', dataKey: 'rank-key', dataValue: key, title: rankLabel, subtitle: `${/** @type {any} */ (talent).name} · Rank ${roman[rankIdx] ?? rankIdx + 1}`, bodyHtml, theme: 'talent', item: /** @type {any} */ (talent), pipsArgs: { subData: rank, subKey: rankSubKey(rankIdx) }, row, v3Scope: { type: 'rank', index: rankIdx } });
                 };
 
@@ -3377,34 +3589,10 @@ export class HudCategories
             .filter(macro => !known.has(macro.id))
             .sort((a, b) => a.name.localeCompare(b.name));
 
-        const rowsHtml = macros.length
-            ? macros.map(macro => `
-                <div class="la-tah-pick" data-id="${macro.id}" style="cursor:pointer;padding:4px 8px;display:flex;align-items:center;gap:8px;border-left:3px solid transparent;background:color-mix(in srgb, var(--la-plate), #000 6%);">
-                    ${this._macroIconHtml(macro.img, 22)}
-                    <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(macro.name)}</span>
-                </div>`).join('')
-            : '<div style="padding:12px;text-align:center;color:#888;font-size:0.85em;font-style:italic;">No macros available.</div>';
-
-        const content = `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">ADD MACRO</div>
-                <div class="lancer-dialog-subtitle">Pick from the list. Customize the icon and name before adding.</div>
-            </div>
-            <input type="text" class="la-tah-search" placeholder="Search..." style="margin-top:8px;width:100%;height:26px;padding:2px 6px;font-size:0.9em;">
-            <div class="la-tah-pick-list lancer-scroll" style="margin-top:4px;max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid #ccc;background:var(--la-plate, #e4dccd);">
-                ${rowsHtml}
-            </div>
-            <div class="la-tah-edit" style="margin-top:8px;display:flex;align-items:center;gap:8px;padding:6px;background:var(--la-plate);border:1px solid #cbd6e8;opacity:0.5;pointer-events:none;">
-                <span class="la-tah-edit-icon" title="Click to change icon" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid #ccc;background:#fff;flex-shrink:0;"></span>
-                <input type="text" class="la-tah-edit-name" placeholder="${localize('LA.tokenHud.selectMacro')}" style="flex:1;height:26px;padding:2px 6px;font-size:0.9em;">
-                <label class="la-tah-edit-invert-label" title="Invert SVG (white → black)" style="display:flex;align-items:center;gap:4px;font-size:0.78em;color:#666;opacity:0.4;">
-                    <input type="checkbox" class="la-tah-edit-invert" disabled>Invert
-                </label>
-            </div>
-            <div class="la-tah-macro-drop" style="margin-top:6px;padding:10px;border:1px dashed #888;text-align:center;font-size:0.85em;color:#888;">
-                Drop a macro here to add it.
-            </div>
-        `;
+        const content = renderLATemplateSync('tah/add-macro.html', {
+            macros: macros.map(macro => ({ id: macro.id, name: macro.name, icon: this._macroIconHtml(macro.img, 22) })),
+            namePlaceholder: localize('LA.tokenHud.selectMacro'),
+        });
 
         /** @type {{ id: string|null, name: string, img: string, iconOverride: string|null, invert: boolean }} */
         const state = { id: null, name: '', img: '', iconOverride: null, invert: false };
@@ -3429,7 +3617,7 @@ export class HudCategories
             await this._saveMacroList(cur);
         };
 
-        const dlg = new Dialog({
+        const dlg = new LADialog({
             title: localize('LA.dialogTitle.addMacro'),
             content,
             buttons: {
@@ -3453,7 +3641,7 @@ export class HudCategories
                     const isSvg = !!img && img.endsWith('.svg');
                     /** @type {HTMLInputElement} */ (editInvert[0]).disabled = !isSvg;
                     /** @type {HTMLInputElement} */ (editInvert[0]).checked = state.invert;
-                    editInvertLabel.css('opacity', isSvg ? 1 : 0.4);
+                    editInvertLabel.toggleClass('la-tah-invert-off', !isSvg);
                 };
 
                 const select = (id, name, img) =>
@@ -3465,9 +3653,9 @@ export class HudCategories
                     state.invert = isWhiteIcon(img);
                     refreshIconPreview();
                     editName.val(name);
-                    editEl.css({ opacity: 1, pointerEvents: 'all' });
-                    html.find('.la-tah-pick').css({ background: 'color-mix(in srgb, var(--la-plate), #000 6%)', borderLeftColor: 'transparent' });
-                    html.find(`.la-tah-pick[data-id="${id}"]`).css({ background: 'color-mix(in srgb, var(--la-plate), #000 16%)', borderLeftColor: 'var(--primary-color)' });
+                    editEl.removeClass('la-tah-edit-locked');
+                    html.find('.la-tah-pick').removeClass('la-tah-pick-selected');
+                    html.find(`.la-tah-pick[data-id="${id}"]`).addClass('la-tah-pick-selected');
                 };
 
                 html.find('.la-tah-pick').on('click', (ev) =>
@@ -3515,13 +3703,13 @@ export class HudCategories
                 const drop = html.find('.la-tah-macro-drop');
                 drop.on('dragover', (ev) =>
                 {
-                    ev.preventDefault(); drop.css('border-color', 'var(--primary-color)');
+                    ev.preventDefault(); drop.addClass('la-tah-drop-over');
                 });
-                drop.on('dragleave', () => drop.css('border-color', '#888'));
+                drop.on('dragleave', () => drop.removeClass('la-tah-drop-over'));
                 drop.on('drop', async (ev) =>
                 {
                     ev.preventDefault();
-                    drop.css('border-color', '#888');
+                    drop.removeClass('la-tah-drop-over');
 
                     try
                     {
@@ -3574,7 +3762,7 @@ export class HudCategories
                 {
                     const closeBtn = popup.find('.la-detail-close');
                     if (closeBtn.parent().find('.la-detail-subtitle').length)
-                        closeBtn.wrap('<div style="display:flex;align-items:center;gap:4px;"></div>');
+                        closeBtn.wrap('<div class="la-detail-tools"></div>');
 
                     const attackBtn = $(htmlToElement(`<span class="la-detail-attack" title="${escapeHtml(localize('LA.tokenHud.attack'))}"><i class="fas fa-crosshairs"></i></span>`));
                     attackBtn.on('click', (ev) =>
@@ -3592,11 +3780,15 @@ export class HudCategories
 
                 const options = weaponPopupOptions(weapon, modItem, this._actor);
 
-                this._showItemPopup({ ...options, bodyHtml: this._actionLockReasonHtml(weapon.name) + options.bodyHtml, row, pipsArgs: this._depthCallbacks(), postRender: (popup) =>
-                {
-                    options.postRender(popup);
-                    addAttackButton(popup);
-                } });
+                this._showItemPopup({ ...options,
+                    bodyHtml: this._actionLockReasonHtml(weapon.name) + options.bodyHtml,
+                    row,
+                    pipsArgs: this._depthCallbacks(),
+                    postRender: (popup) =>
+                    {
+                        options.postRender(popup);
+                        addAttackButton(popup);
+                    } });
             },
         });
 
@@ -3623,7 +3815,6 @@ export class HudCategories
 
     _weaponChildren(weapon, modItem, mount)
     {
-        const sys = weapon.system;
         const actor = this._actor;
 
         const addHover = children => children.map(child =>
@@ -3766,11 +3957,8 @@ export class HudCategories
             return buildPilot();
         }
 
-        // Mech: sys.size === "Superheavy". NPC weapons store it in sys.weapon_type ("Superheavy Rifle", etc.).
         // Re-read per build: a profile switch can flip a superheavy between BARRAGE and SKIRMISH (Leviathan HAC).
-        const isSuperHeavy = () => ((sys.size || sys.type || '').toLowerCase() === 'superheavy'
-            || String(sys.weapon_type || '').toLowerCase().startsWith('superheavy'))
-            && !weaponSkirmishable(weapon);
+        const isSuperHeavy = () => weaponSizeLevel(weapon) === 3 && !weaponSkirmishable(weapon);
 
         const bypassMount = mount ?? { slots: [{ weapon: { value: weapon } }] };
         const mounts = actor.system?.loadout?.weapon_mounts ?? [];
@@ -3793,7 +3981,7 @@ export class HudCategories
                             : 'modules/lancer-automations/icons/skirmish.svg',
                         onClick: () => superHeavy
                             ? executeBarrage(actor, bypassMount)
-                            : executeSkirmish(actor, bypassMount),
+                            : executeSkirmish(actor, bypassMount, null, null, { firstWeapon: weapon }),
                         broadcastFn: (_token, otherActor) =>
                         {
                             const otherMount = { slots: [{ weapon: { value: this._equivalentItem(otherActor, weapon) } }] };
@@ -3849,7 +4037,7 @@ export class HudCategories
                 favKey: `${weapon.uuid}|BARRAGE_WITH|${lead?.uuid ?? partnerIdx}`,
                 glowMounts: [mountIdx, partnerIdx],
                 hoverData: { actor, item: null, action: barrageAction, category: 'Weapons', weapons: firedWeapons },
-                onClick: () => executeBarrage(actor, [mount, partner]),
+                onClick: () => executeBarrage(actor, [mount, partner], null, { firstWeapon: weapon }),
                 onRightClick: this._actionPopup({ name: 'Barrage', activation: 'Full', detail: `Barrage with: ${fired}` }, null, 'weapon'),
             }, 'Barrage', 'Full'), 'full');
         };
@@ -3896,7 +4084,7 @@ export class HudCategories
             ...info.sources.map(lockEntryLabel)
         ].filter(Boolean);
 
-        return `<p class="la-hud-action-locked-reason" style="margin:0 0 6px 0;padding:4px 6px;background:rgba(160,119,68,0.18);border-left:3px solid #a07744;font-size:0.85em;color:#e0c8a0;"><strong>Locked by:</strong> ${parts.map(escapeHtml).join(', ')}</p>`;
+        return renderLATemplateSync('tah/locked-reason.html', { label: 'Locked by:', reason: parts.map(escapeHtml).join(', ') });
     }
 
     _actionPopup(action, source = null, themeOverride = null, extraPipsArgs = null)
@@ -3912,7 +4100,9 @@ export class HudCategories
             const blockHtml = this._pendingBlockHtml();
             const consumeHtml = source?.documentName === 'Item' ? renderConsumeStatusHtml(source, action) : '';
             const lockHtml = action._skipLockInfo ? '' : this._actionLockReasonHtml(action.name, ACTIVATION_FIELD[action.activation] ?? null, action.activation);
-            const bodyHtml = blockHtml + lockHtml + laRenderActionDetail(action, { tier }) + consumeHtml;
+            const itemTags = source?.documentName === 'Item' ? (source.system?.tags ?? []) : [];
+            const bodyHtml = blockHtml + lockHtml + laRenderActionDetail(action, { tier, itemTags }) + consumeHtml;
+            const nextBoostHtml = action.name === 'Boost' && !source ? this._nextBoostHtml() : '';
             const subtitleParts = [action.activation ?? ''];
 
             if (sourceName)
@@ -3945,14 +4135,14 @@ export class HudCategories
                 actionPipsItem = actorForExtra;
             else if (action.recharge)
                 actionPipsItem = null;
-            else if (action.frequency && actorForExtra?.type !== 'deployable')
+            else if (action.frequency)
             {
                 actionPipsItem = actorForExtra;
                 actorHeldKey = actorActionSubKey(action);
             }
             else
                 actionPips = false;
-            this._showItemPopup({ cssClass: 'la-hud-popup la-hud-action-popup', dataKey: 'action-key', dataValue: action.name, title: action.name, subtitle: this._joinSubtitle(...subtitleParts), bodyHtml, theme, item: sourceItem ?? action.name, skipExtras: true, row, pips: actionPips, pipsItem: actionPipsItem, pipsArgs: { action, ...(actorHeldKey ? { subKey: actorHeldKey } : {}), ...extraPipsArgs }, v3Scope: action._coreActive ? { type: 'core', passive: false } : { type: 'action', path: v3ActionPath(sourceItem, action) } });
+            this._showItemPopup({ cssClass: 'la-hud-popup la-hud-action-popup', dataKey: 'action-key', dataValue: action.name, title: action.name, subtitle: this._joinSubtitle(...subtitleParts), bodyHtml, theme, item: sourceItem ?? action.name, skipExtras: true, row, pips: actionPips, pipsItem: actionPipsItem, pipsArgs: { action, ...(actorHeldKey ? { subKey: actorHeldKey } : {}), ...extraPipsArgs }, v3Scope: action._coreActive ? { type: 'core', passive: false } : { type: 'action', path: v3ActionPath(sourceItem, action) }, postRender: nextBoostHtml ? popup => insertAfterTags(popup, $(htmlToElement(nextBoostHtml))) : null });
         };
 
         showPopup.favId = sourceUuid ? `${sourceUuid}|${action.name}` : genericFavKey(action.name);
@@ -4053,18 +4243,13 @@ export class HudCategories
 
     _statCell(/** @type {string} */ label, /** @type {any} */ val, /** @type {any} */ base = undefined)
     {
-        const delta = (val != null && base != null && val !== base)
-            ? (val > base
-                ? `<span style="position:absolute;bottom:2px;right:2px;color:#3a9e6e;font-size:0.55em;line-height:1;">▲</span>`
-                : `<span style="position:absolute;bottom:2px;right:2px;color:#c33;font-size:0.55em;line-height:1;">▼</span>`)
-            : '';
-
-        return `<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;">${delta}<span style="font-size:0.68em;color:#666;text-transform:uppercase;letter-spacing:0.05em;">${label}</span><span style="font-size:0.95em;color:#ccc;font-weight:bold;">${val ?? '—'}</span></div>`;
+        const delta = val != null && base != null && val !== base;
+        return renderLATemplateSync('tah/stat-cell.html', { delta, up: delta && val > base, label, value: val ?? '—' });
     }
 
     _statGrid(/** @type {number} */ cols, /** @type {string[]} */ ...cells)
     {
-        return `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:6px 4px;padding:4px 2px;">${cells.join('')}</div>`;
+        return renderLATemplateSync('tah/stat-grid.html', { cols, cells: cells.join('') });
     }
 
     _statsGrids(rows, cols, baseLabel = null)
@@ -4072,7 +4257,7 @@ export class HudCategories
         const cells = (baseOnly) => rows.map(row => (row ? this._statCell(row[0], baseOnly ? row[2] : row[1], baseOnly ? undefined : row[2]) : '<div></div>'));
         return {
             current: this._statGrid(cols, ...cells(false)),
-            base: `<details style="margin-top:6px;border-top:1px solid #2a2a2a;padding-top:4px;"><summary style="font-size:0.72em;color:#555;cursor:pointer;user-select:none;list-style:none;padding:2px 0;">▶ ${baseLabel}</summary>${this._statGrid(cols, ...cells(true))}</details>`,
+            base: renderLATemplateSync('tah/stat-base.html', { label: baseLabel, grid: this._statGrid(cols, ...cells(true)) }),
         };
     }
 

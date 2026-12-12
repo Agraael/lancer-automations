@@ -28,6 +28,7 @@ const JB2A_FALLBACKS = {
     'jb2a.static_electricity.03.green02':        { src: 'jb2a.static_electricity.03.blue', tint: 0x208030 },
     'jb2a.static_electricity.03.dark_red':       { src: 'jb2a.static_electricity.03.blue', tint: 0x802020 },
     'jb2a.greatsword.throw':                     { src: 'jb2a.dagger.throw' },
+    'jb2a.throwable.throw.grenade':              { src: 'jb2a.throwable.throw.bomb.01.black' },
 
     'jb2a.impact.003.yellow':  { src: 'jb2a.impact.003.blue', tint: 0xffcc33 },
     'jb2a.impact.004.orange':  { src: 'jb2a.impact.004.blue', tint: 0xff8800 },
@@ -40,6 +41,7 @@ const JB2A_FALLBACKS = {
     'jb2a.impact.earth.01.browngreen.0': { src: 'jb2a.impact_themed.ice_shard.blue', tint: 0x8b5a2b },
     'jb2a.impact.ground_crack.white.01': { src: 'jb2a.impact.ground_crack.orange.01' },
     'jb2a.shield.03.loop.white': { src: 'jb2a.shield.03.loop.white'},
+    'jb2a.wall_of_force.horizontal.blue': { src: 'jb2a.wall_of_force.horizontal.grey', tint: 0x4a9eff },
 
     'jb2a.template_circle.out_pulse.02.burst.greenorange': { src: 'jb2a.template_circle.out_pulse.02.burst.bluewhite', tint: 0xff8800 },
 

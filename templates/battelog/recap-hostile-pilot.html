@@ -1,0 +1,36 @@
+<div class="battelog-hcard-portrait">
+    <img class="battelog-hcard-portrait-img" src="{{img}}" alt="" onerror="this.style.display='none'"/>
+    <button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>MECH <i class="fas fa-rotate"></i></button>
+</div>
+<div class="battelog-hcard-main">
+    <div class="battelog-hcard-nameline">
+        <span class="battelog-hcard-name">{{name}}</span>
+        <span class="battelog-hcard-meta">SIZE <b>0.5</b></span>
+    </div>
+    <div class="battelog-hcard-tags">
+        <span class="battelog-pcol-ll">
+            <span class="battelog-pcol-ll-lbl">LL</span>
+            <span class="battelog-pcol-ll-num">{{ll}}</span>
+        </span>
+        <span class="battelog-hcard-tag frame">PILOT</span>
+    </div>
+    <div class="battelog-hcard-status">{{#if killed}}<div class="battelog-hcard-killers"><span class="battelog-hcard-killers-label"><span class="battelog-hcard-killers-icon battelog-icon-mask battelog-icon-destroyed"></span> KILLED</span></div>{{else}}<div class="battelog-hcard-notkilled"><i class="fas fa-person-running"></i> NOT DESTROYED</div>{{/if}}</div>
+</div>
+<div class="battelog-hcard-dmg">
+    <div class="battelog-hcard-dmg-cell dealt">
+        <span class="battelog-hcard-dmg-val">
+            <i class="fas fa-burst" title="Physical"></i><span class="phys">{{physDealt}}</span>
+            <span class="sep">/</span>
+            <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">{{heatDealt}}</span>
+        </span>
+        <span class="battelog-hcard-dmg-lbl">DMG DEALT</span>
+    </div>
+    <div class="battelog-hcard-dmg-cell taken">
+        <span class="battelog-hcard-dmg-val">
+            <i class="fas fa-burst" title="Physical"></i><span class="phys">{{physTaken}}</span>
+            <span class="sep">/</span>
+            <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">{{heatTaken}}</span>
+        </span>
+        <span class="battelog-hcard-dmg-lbl">DMG TAKEN</span>
+    </div>
+</div>

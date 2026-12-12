@@ -10,28 +10,29 @@ import { ownReactionCounts } from '../combat/per-frequency-tags.js';
 import { getDeployableIcon } from './item-helpers.js';
 import { htmlToElement } from '../tools/dom-utils.js';
 import { TAPE_COLORS, combatantFor, revertLastAction } from './action-tape.js';
+import { ACTIVATION_GLYPHS } from './tape-colors.js';
 import { getMovementUsage } from '../movement/move-tracking.js';
 import { actionCounts, actionExtrasUsed, extrasClearUpdate } from '../combat/action-extras.js';
 import { getStatusLockedFields } from '../combat/action-limits.js';
 import { getExternalSetting } from '../tools/settings-utils.js';
 
 const ACTION_DEFS = [
-    { key: 'protocol', icon: 'cci cci-protocol',                        label: 'LA.actionEconomy.protocol' },
+    { key: 'protocol', icon: ACTIVATION_GLYPHS.protocol,                        label: 'LA.actionEconomy.protocol' },
     { key: 'move',     icon: 'mdi mdi-arrow-right-bold-hexagon-outline', label: 'LA.actionEconomy.move',     isMove: true },
-    { key: 'full',     icon: 'mdi mdi-hexagon-slice-6',                  label: 'LA.actionEconomy.full' },
-    { key: 'quick',    icon: 'mdi mdi-hexagon-slice-3',                  label: 'LA.actionEconomy.quick' },
-    { key: 'reaction', icon: 'cci cci-reaction',                         label: 'LA.actionEconomy.reaction' },
-    { key: 'free',     icon: 'cci cci-free-action',                      label: 'LA.actionEconomy.free' },
+    { key: 'full',     icon: ACTIVATION_GLYPHS.full,                  label: 'LA.actionEconomy.full' },
+    { key: 'quick',    icon: ACTIVATION_GLYPHS.quick,                  label: 'LA.actionEconomy.quick' },
+    { key: 'reaction', icon: ACTIVATION_GLYPHS.reaction,                         label: 'LA.actionEconomy.reaction' },
+    { key: 'free',     icon: ACTIVATION_GLYPHS.free,                      label: 'LA.actionEconomy.free' },
 ];
 
 function toolBtn(icon, title, onClick, cls = '')
 {
-    const btn = $(htmlToElement(`<span${cls ? ` class="${cls}"` : ''} style="cursor:pointer;font-size:1.1em;line-height:1;display:flex;align-items:center;color:#888;transition:color 0.15s;" title="${title}"><i class="${icon}"></i></span>`));
+    const btn = $(htmlToElement(`<span class="la-bar-tool${cls ? ` ${cls}` : ''}" title="${title}"><i class="${icon}"></i></span>`));
     btn.on('mouseenter', () =>
     {
-        playUiSound('statusHover'); btn.css('color', '#fff');
+        playUiSound('statusHover'); btn.addClass('la-bar-hot');
     });
-    btn.on('mouseleave', () => btn.css('color', '#888'));
+    btn.on('mouseleave', () => btn.removeClass('la-bar-hot'));
     btn.on('click', onClick);
     return btn;
 }
@@ -83,12 +84,12 @@ function actionIconEl(def, ctx)
     const extraPip = extra > 0 ? `<span class="la-action-extra">+${extra}</span>` : '';
     const moveStarted = !!usage && usage.used > usage.legStart && moveLeft > 0;
     const moveFill = moveStarted ? `--la-move-left:${Math.round((moveLeft / (usage.cap - usage.legStart)) * 100)}%;` : '';
-    const icon = $(htmlToElement(`<span class="la-action-icon${moveStarted ? ' la-move-started' : ''}" data-action="${def.key}" style="cursor:${clickable ? 'pointer' : 'default'};font-size:1.3em;line-height:1;display:flex;align-items:center;color:${isAvailable ? TAPE_COLORS[def.key] : '#555'};opacity:${isAvailable ? 1 : 0.35};transition:filter 0.1s, opacity 0.15s;${moveFill}" title="${tooltip}"><i class="${def.icon}"></i>${countPip}${extraPip}</span>`));
+    const icon = $(htmlToElement(`<span class="la-action-icon${moveStarted ? ' la-move-started' : ''}${clickable ? ' la-action-icon--clickable' : ''}${isAvailable ? '' : ' la-action-icon--off'}" data-action="${def.key}" style="${isAvailable ? `color:${TAPE_COLORS[def.key]};` : ''}${moveFill}" title="${tooltip}"><i class="${def.icon}"></i>${countPip}${extraPip}</span>`));
     icon.on('mouseenter', () =>
     {
-        playUiSound('statusHover'); icon.css({ filter: 'brightness(1.6)', opacity: 1 });
+        playUiSound('statusHover'); icon.addClass('la-bar-hot');
     });
-    icon.on('mouseleave', () => icon.css({ filter: '', opacity: isAvailable ? 1 : 0.35 }));
+    icon.on('mouseleave', () => icon.removeClass('la-bar-hot'));
 
     if (clickable)
     {
@@ -114,12 +115,12 @@ function ownReactionIcon(token)
         return null;
 
     const { left, total } = reaction;
-    const icon = $(htmlToElement(`<span class="la-action-icon" data-action="reaction" style="cursor:default;font-size:1.3em;line-height:1;display:flex;align-items:center;color:${left ? TAPE_COLORS.reaction : '#555'};opacity:${left ? 1 : 0.35};transition:filter 0.1s, opacity 0.15s;" title="${escapeHtml(`${reaction.name}: ${left}/${total}`)}"><i class="cci cci-reaction"></i></span>`));
+    const icon = $(htmlToElement(`<span class="la-action-icon${left ? '' : ' la-action-icon--off'}" data-action="reaction" style="${left ? `color:${TAPE_COLORS.reaction};` : ''}" title="${escapeHtml(`${reaction.name}: ${left}/${total}`)}"><i class="cci cci-reaction"></i></span>`));
     icon.on('mouseenter', () =>
     {
-        playUiSound('statusHover'); icon.css({ filter: 'brightness(1.6)', opacity: 1 });
+        playUiSound('statusHover'); icon.addClass('la-bar-hot');
     });
-    icon.on('mouseleave', () => icon.css({ filter: '', opacity: left ? 1 : 0.35 }));
+    icon.on('mouseleave', () => icon.removeClass('la-bar-hot'));
     return icon;
 }
 
@@ -195,13 +196,13 @@ function buildOwnerBar(token)
 
     if (own.length)
     {
-        bar.append(htmlToElement(`<span style="border-left:1px solid #555;height:20px;margin:0 3px;"></span>`));
+        bar.append(htmlToElement(`<span class="la-bar-sep"></span>`));
         bar.append(...own);
     }
 
     if (canClick)
     {
-        bar.append(htmlToElement(`<span style="border-left:1px solid #555;height:20px;margin:0 3px;"></span>`));
+        bar.append(htmlToElement(`<span class="la-bar-sep"></span>`));
         bar.append(toolBtn('fas fa-step-backward', 'Revert Last Action', async () =>
         {
             await revertLastAction(ownerToken);
@@ -234,21 +235,6 @@ export function buildCombatBar(actor, token)
     const isMyTurn = game.combat.combatant?.id === combatant.id;
     const canClick = _canMod(actor);
 
-    if (!document.getElementById('la-combat-bar-styles'))
-    {
-        const style = document.createElement('style');
-        style.id = 'la-combat-bar-styles';
-        style.textContent = `
-            @keyframes la-end-turn-pulse {
-                0%, 100% { filter: brightness(1);   transform: scale(1);   }
-                50%      { filter: brightness(1.7); transform: scale(1.15); }
-            }
-            .la-end-turn { animation: la-end-turn-pulse 1.4s ease-in-out infinite; }
-            .la-end-turn:hover { animation: none; }
-        `;
-        document.head.appendChild(style);
-    }
-
     const bar = $(htmlToElement(`<div id="la-combat-bar"></div>`));
 
     // Activation diamonds + end turn
@@ -265,12 +251,12 @@ export function buildCombatBar(actor, token)
         if (!filled && isMyTurn && !endTurnPlaced)
         {
             endTurnPlaced = true;
-            const endBtn = $(htmlToElement(`<span class="la-end-turn" style="cursor:pointer;font-size:1.3em;line-height:1;color:var(--primary-color);transition:filter 0.15s;" title="End Turn"><i class="cci cci-deactivate"></i></span>`));
+            const endBtn = $(htmlToElement(`<span class="la-end-turn" title="End Turn"><i class="cci cci-deactivate"></i></span>`));
             endBtn.on('mouseenter', () =>
             {
-                playUiSound('statusHover'); endBtn.css('filter', 'brightness(1.6)');
+                playUiSound('statusHover'); endBtn.addClass('la-bar-hot');
             });
-            endBtn.on('mouseleave', () => endBtn.css('filter', ''));
+            endBtn.on('mouseleave', () => endBtn.removeClass('la-bar-hot'));
             endBtn.on('click', async () =>
             {
                 await deactivateCombatantSocket(game.combat, combatant);
@@ -285,12 +271,12 @@ export function buildCombatBar(actor, token)
             continue;
         }
 
-        const diamond = $(htmlToElement(`<span class="la-activation-pip" style="cursor:${canClick ? 'pointer' : 'default'};font-size:1.3em;line-height:1;color:${filled ? 'var(--primary-color)' : '#555'};opacity:${filled ? 1 : 0.4};transition:filter 0.1s, opacity 0.15s;" title="${filled ? 'Activate (start turn)' : 'Right-click to restore'}"><i class="cci cci-activate"></i></span>`));
+        const diamond = $(htmlToElement(`<span class="la-activation-pip${canClick ? ' la-activation-pip--clickable' : ''}${filled ? '' : ' la-activation-pip--empty'}" title="${filled ? 'Activate (start turn)' : 'Right-click to restore'}"><i class="cci cci-activate"></i></span>`));
         diamond.on('mouseenter', () =>
         {
-            playUiSound('statusHover'); diamond.css({ filter: 'brightness(1.6)', opacity: 1 });
+            playUiSound('statusHover'); diamond.addClass('la-bar-hot');
         });
-        diamond.on('mouseleave', () => diamond.css({ filter: '', opacity: filled ? 1 : 0.4 }));
+        diamond.on('mouseleave', () => diamond.removeClass('la-bar-hot'));
 
         if (canClick)
         {
@@ -313,7 +299,7 @@ export function buildCombatBar(actor, token)
     }
 
     // Separator
-    bar.append(htmlToElement(`<span style="border-left:1px solid #555;height:20px;margin:0 3px;"></span>`));
+    bar.append(htmlToElement(`<span class="la-bar-sep"></span>`));
 
     const iconContext = actionIconContext(actor, token, isMyTurn, canClick);
 
@@ -323,7 +309,7 @@ export function buildCombatBar(actor, token)
     // Reset button
     if (canClick)
     {
-        bar.append(htmlToElement(`<span style="border-left:1px solid #555;height:20px;margin:0 3px;"></span>`));
+        bar.append(htmlToElement(`<span class="la-bar-sep"></span>`));
         bar.append(toolBtn('mdi mdi-restore', 'Reset Actions', async () =>
         {
             const speed = actor.system?.speed ?? 0;

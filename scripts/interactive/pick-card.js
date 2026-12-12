@@ -1,57 +1,50 @@
 import { _queueCard, _createInfoCard, _removeInfoCard, _updatePendingBadge, isWhiteSvgIcon, claimCardEscape } from "./cards.js";
 import "./hover-pan.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
-function pickIconHtml(icon)
+function pickIcon(icon)
 {
     if (!icon)
-        return '';
-
-    if (/[./]/.test(icon))
-    {
-        const white = isWhiteSvgIcon(icon);
-        return `<img class="la-hud-icon--${white ? 'white' : 'dark'}" src="${icon}" style="width:18px;height:18px;object-fit:contain;border:none;margin-right:8px;flex-shrink:0;transform:scale(1.25);transform-origin:center;filter:${white ? 'invert(1)' : 'none'};">`;
-    }
-
-    return `<i class="${icon}" style="font-size:16px; margin-right:8px;"></i>`;
+        return null;
+    return /[./]/.test(icon) ? { src: icon, white: isWhiteSvgIcon(icon) } : { cls: icon };
 }
-
-const pickChipHtml = chip => `<span class="la-pick-chip"><i class="cci cci-${chip.type}${chip.damage ? ` damage--${chip.type}` : ''}"></i>${chip.val}</span>`;
 
 const pickTagClass = tag => `${tag.tone ? ` la-pick-tag--${tag.tone}` : ''}${tag.when ? ` la-pick-tag--${tag.when}` : ''}`;
 
-const pickTagHtml = (tag, fit = false) => `<span class="la-pick-tag${pickTagClass(tag)}">${fit ? (tag.short ?? tag.text) : tag.text}</span>`;
-
-const pickCornerHtml = tag => `<span class="la-pick-corner${pickTagClass(tag)}">${tag.text}</span>`;
-
 function pickRowBody(row, fit = false)
 {
-    const subText = fit ? `<span class="la-pick-sub la-pan-clip"><span>${row.sub}</span></span>` : `<span class="la-pick-sub">${row.sub}</span>`;
-    const sub = row.sub ? subText : '';
-    const chips = row.chips?.length ? `<span class="la-pick-chips">${row.chips.map(pickChipHtml).join('')}</span>` : '';
-    const line = sub || chips ? `<span class="la-pick-line">${sub}${chips}</span>` : '';
-    const lines = (row.lines ?? []).map(text => `<span class="la-pick-sub">${text}</span>`).join('');
-    const why = row.why ? `<span class="la-pick-sub la-pick-why">${row.why}</span>` : '';
-    const sideTags = (row.tags ?? []).filter(tag => !fit || !tag.corner);
-    const tags = sideTags.length ? `<span class="la-pick-tags">${sideTags.map(tag => pickTagHtml(tag, fit)).join('')}</span>` : '';
-
-    return `${pickIconHtml(row.icon)}<span class="la-choice-text"><span class="la-pick-name la-pan-clip"><span>${row.name}</span></span>${line}${lines}${why}</span>${tags}`;
+    return {
+        icon: pickIcon(row.icon),
+        name: row.name,
+        fit,
+        sub: row.sub,
+        chips: row.chips ?? [],
+        hasLine: !!(row.sub || row.chips?.length),
+        lines: row.lines ?? [],
+        why: row.why,
+        tags: (row.tags ?? []).filter(tag => !fit || !tag.corner).map(tag => ({ cls: pickTagClass(tag), text: fit ? (tag.short ?? tag.text) : tag.text })),
+    };
 }
 
 function pickRowHtml(row, idx, fit = false)
 {
-    const classes = ['la-choice-item', row.picked && !row.off && 'la-pick-row--picked', row.off && 'la-pick-row--off', row.done && 'la-choice-done', row.nested && 'la-pick-row--nested'].filter(Boolean).join(' ');
-    const badge = row.done ? '<span class="la-choice-status"><i class="fas fa-check"></i></span>' : (row.badge ? `<span class="la-choice-status la-pick-badge">${row.badge}</span>` : '');
-    const section = row.section ? `<h3 class="la-section-header lancer-border-primary">${row.section}</h3>` : '';
-    const group = row.group == null ? '' : ` data-pick-group="${row.group}"`;
-    const corner = fit ? (row.tags ?? []).filter(tag => tag.corner).map(pickCornerHtml).join('') : '';
-
-    return `${section}<div class="${classes}" data-pick-index="${idx}"${group}>${pickRowBody(row, fit)}${badge}${corner}</div>${row.inside ?? ''}`;
+    return renderLATemplateSync('interactive/pick-row.html', {
+        classes: ['la-choice-item', row.picked && !row.off && 'la-pick-row--picked', row.off && 'la-pick-row--off', row.done && 'la-choice-done', row.nested && 'la-pick-row--nested'].filter(Boolean).join(' '),
+        idx,
+        section: row.section,
+        hasGroup: row.group != null,
+        group: row.group,
+        body: pickRowBody(row, fit),
+        done: row.done,
+        badge: row.badge,
+        corners: fit ? (row.tags ?? []).filter(tag => tag.corner).map(tag => ({ cls: pickTagClass(tag), text: tag.text })) : [],
+        inside: row.inside ?? '',
+    });
 }
 
 export function pickRowsText(label, rows)
 {
-    const head = label ? `<span class="la-pick-group-label">${label}</span>` : '';
-    return head + rows.map(row => `<span class="la-pick-group-row">${pickRowBody(row)}</span>`).join('');
+    return renderLATemplateSync('interactive/pick-rows-text.html', { label, rows: rows.map(row => pickRowBody(row)) });
 }
 
 export function profileChips(profile)
@@ -77,6 +70,7 @@ export function profileChips(profile)
  * @param {string} [options.confirmIcon]
  * @param {string} [options.cancelText] - Label of the cancel button, "Cancel" by default
  * @param {string} [options.cancelIcon]
+ * @param {{id: string, step?: string}|null} [options.helpTour]
  * @param {boolean} [options.urgent=false]
  * @param {boolean} [options.fitRows=false] - One row height: short tags, corner tags in the row corner
  * @param {boolean} [options.tiles=false] - Rows two per line, name only
@@ -86,12 +80,13 @@ export function profileChips(profile)
  * @param {(row: any, card: any) => any} options.onPick
  * @param {(card: any) => any} [options.onConfirm]
  * @param {(row: any, card: any, element: HTMLElement) => any} [options.onContext] - element is the right-clicked row
+ * @param {(row: any, card: any, entering: boolean) => any} [options.onHover]
  * @param {(card: any) => any} [options.onReady] - Runs once the card is shown
  * @returns {Promise<any>} what the card finished with, null if cancelled
  */
 export function startPickCard(options)
 {
-    const { title, icon, origin, originToken = null, relatedToken = null, description = '', hint = '', foot = '', confirmText = '', confirmIcon, cancelText = '', cancelIcon, urgent = false, fitRows = false, tiles = false, getHead, onHeadClick, getRows, onPick, onConfirm, onContext, onReady } = options;
+    const { title, icon, origin, originToken = null, relatedToken = null, description = '', hint = '', foot = '', confirmText = '', confirmIcon, cancelText = '', cancelIcon, helpTour = null, urgent = false, fitRows = false, tiles = false, getHead, onHeadClick, getRows, onPick, onConfirm, onContext, onHover, onReady } = options;
 
     return _queueCard(() => new Promise((resolve) =>
     {
@@ -116,7 +111,19 @@ export function startPickCard(options)
         };
 
         card.element = _createInfoCard('pickCard', {
-            title, icon, origin, originToken, relatedToken, description, hint, foot, confirmText, confirmIcon, cancelText, cancelIcon,
+            title,
+            icon,
+            origin,
+            originToken,
+            relatedToken,
+            description,
+            hint,
+            foot,
+            confirmText,
+            confirmIcon,
+            cancelText,
+            cancelIcon,
+            helpTour,
             onConfirm: () => onConfirm?.(card),
             onCancel: () => card.finish(null),
         });
@@ -181,6 +188,16 @@ export function startPickCard(options)
             if (row)
                 onContext?.(row, card, this);
         });
+
+        if (onHover)
+        {
+            listEl.on('mouseenter mouseleave', '[data-pick-index]', function (event)
+            {
+                const row = rowOf(this);
+                if (row)
+                    onHover(row, card, event.type === 'mouseenter');
+            });
+        }
 
         listEl.on('mouseenter mouseleave', '[data-pick-group]', function (event)
         {

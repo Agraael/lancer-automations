@@ -40,12 +40,22 @@ export function getSpeedRanges(token)
     const colors = {
         'standard': () => getColor(COLOR_STANDARD, '#1e88e5'),
         'boost': () => getColor(COLOR_BOOST, '#ffc107'),
+        'boost-extra': () => Color.from('#ff7a1a'),
         'over-boost': () => getColor(COLOR_OVER_BOOST, '#d81b60')
     };
 
-    return getMovementBands(token)
-        .filter(band => band.size > 0)
-        .map(band => ({ name: band.name, color: colors[band.name]?.() ?? getColor(COLOR_STANDARD, '#1e88e5'), max: band.max, granted: band.granted }));
+    const ranges = [];
+
+    for (const band of getMovementBands(token).filter(entry => entry.size > 0))
+    {
+        const before = ranges.at(-1);
+        let color = colors[band.name]?.() ?? getColor(COLOR_STANDARD, '#1e88e5');
+        if (before?.name === band.name && Number(before.color) === Number(color))
+            color = Color.from(Number(color) ^ 1);
+        ranges.push({ name: band.name, color, max: band.max, granted: band.granted, icon: band.icon ?? null });
+    }
+
+    return ranges;
 }
 
 function registerSettings()

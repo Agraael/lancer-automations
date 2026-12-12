@@ -1,0 +1,67 @@
+
+        <div class="la-extra-bar-row{{#if collapsed}} collapsed{{/if}}" data-idx="{{{this.idx}}}" data-id="{{{id}}}">
+            <div class="la-extra-bar-header">
+                <span class="la-extra-bar-drag" draggable="true" title="Drag to reorder">≡</span>
+                <button type="button" class="la-extra-bar-toggle" title="{{#if collapsed}}Expand{{else}}Collapse{{/if}}">
+                    <i class="fas fa-chevron-{{#if collapsed}}right{{else}}down{{/if}}"></i>
+                </button>
+                <input type="text" class="la-extra-bar-label" data-field="label" value="{{label}}" placeholder="{{{labelPlaceholder}}}" maxlength="14">
+                <span class="la-extra-bar-summary" title="{{summary}}">{{summary}}</span>
+                <input type="number" data-field="widthPct" value="{{{widthPct}}}" min="1" max="100" step="1" title="Width %" class="la-extra-bar-width" style="{{#if overflow}}border-color:#c33;color:#c33;{{/if}}">
+                <span class="la-extra-bar-pct">%</span>
+                <select class="la-extra-bar-vis" data-field="visibility" title="Visibility: who sees this bar">
+                        <option value="owner" {{#if visOwner}}selected{{/if}}>Owner only</option>
+                        <option value="scanned" {{#if visScanned}}selected{{/if}}>Scanned</option>
+                        <option value="all" {{#if visAll}}selected{{/if}}>All</option>
+                    </select>
+                <button type="button" class="la-extra-bar-del" title="Delete"><i class="fas fa-trash"></i></button>
+            </div>
+            <div class="la-extra-bar-body" style="{{#if collapsed}}display:none;{{/if}}">
+                <div class="la-extra-bar-line">
+                    <span class="la-extra-bar-tag">Layout</span>
+                    <select data-field="layoutMode">
+                        <option value="newLine" {{#if layoutNewLine}}selected{{/if}}>New line</option>
+                        <option value="sameLine" {{#if layoutSameLine}}selected{{/if}}>Same line</option>
+                        <option value="strip" {{#if layoutStrip}}selected{{/if}}>Strip under the bars</option>
+                    </select>
+                </div>
+                <div class="la-extra-bar-line">
+                    <span class="la-extra-bar-tag">Value</span>
+                    <select data-field="valueSource.kind">
+                        <option value="path" {{#if valuePath}}selected{{/if}}>Path</option>
+                        <option value="manual" {{#if valueManual}}selected{{/if}}>Manual</option>
+                    </select>
+                    <input type="text" data-field="valueSource.path" value="{{valueSourcePath}}" placeholder="system.hp.value" class="la-extra-bar-grow" style="{{#unless valuePath}}display:none;{{/unless}}">
+                    <input type="number" data-field="valueSource.value" value="{{{valueSourceValue}}}" step="1" style="{{#unless valueManual}}display:none;{{/unless}}">
+                </div>
+                <div class="la-extra-bar-line">
+                    <span class="la-extra-bar-tag">Max</span>
+                    <select data-field="maxSource.kind">
+                        <option value="path" {{#if maxPath}}selected{{/if}}>Path</option>
+                        <option value="manual" {{#if maxManual}}selected{{/if}}>Manual</option>
+                    </select>
+                    <input type="text" data-field="maxSource.path" value="{{maxSourcePath}}" placeholder="system.hp.max" class="la-extra-bar-grow" style="{{#unless maxPath}}display:none;{{/unless}}">
+                    <input type="number" data-field="maxSource.value" value="{{{maxSourceValue}}}" step="1" style="{{#unless maxManual}}display:none;{{/unless}}">
+                </div>
+                <div class="la-extra-bar-line">
+                    <label class="la-extra-bar-cb" title="Display as discrete pips using the max value as the segment count."><input type="checkbox" data-field="segmented" {{#if segmented}}checked{{/if}}><span>Segmented</span></label>
+                    <span class="la-extra-bar-tag la-extra-bar-push">Color</span>
+                    <input type="color" data-field="color.stops.0" value="{{{color}}}">
+                </div>
+                <div class="la-extra-bar-line">
+                    <span class="la-extra-bar-tag">Icon</span>
+                    <img class="la-extra-bar-icon-preview" src="{{icon}}" alt="" onerror="this.classList.add('la-extra-bar-icon-broken');">
+                    <input type="text" data-field="icon" value="{{icon}}" placeholder="{{{defaultIcon}}}" class="la-extra-bar-grow">
+                    <button type="button" class="la-extra-bar-icon-pick" title="Browse files"><i class="fas fa-file-import"></i></button>
+                    <label class="la-extra-bar-cb" title="Show label next to the icon in the hover stat hint"><input type="checkbox" data-field="showLabelInHint" {{#if showLabelInHint}}checked{{/if}}><span>Show label in hint</span></label>
+                    <label class="la-extra-bar-cb" title="Float a +/- text over the token and play the generic_stat sound on value change"><input type="checkbox" data-field="audioTextFeedback" {{#if audioTextFeedback}}checked{{/if}}><span>Audio/Text Feedback</span></label>
+                </div>
+                {{#unless autoKey}}
+                <div class="la-extra-bar-line">
+                    <span class="la-extra-bar-tag" title="Right-click in TAH Resources opens this item's sheet.">Linked Item</span>
+                    <input type="text" data-field="linkedItemUuid" value="{{linkedItemUuid}}" placeholder="{{{uuidPlaceholder}}}" class="la-extra-bar-grow" readonly>
+                    <button type="button" class="la-extra-bar-item-pick" title="Pick an item from the actor"><i class="fas fa-link"></i></button>
+                    <button type="button" class="la-extra-bar-item-clear" title="Clear linked item"><i class="fas fa-times"></i></button>
+                </div>{{/unless}}
+            </div>
+        </div>

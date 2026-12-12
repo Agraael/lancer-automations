@@ -58,7 +58,7 @@
     <tbody>
         {{#each this.rows}}
         <tr>
-            <td class="la-table-label">{{this.label}}</td>
+            <td class="la-table-label">{{this.label}}{{#if this.hint}}<span class="la-table-hint">{{this.hint}}</span>{{/if}}</td>
             {{#each this.cells}}
             <td class="{{#if this.isLocked}}la-gm-locked{{/if}}">
                 {{#if this.isSelect}}
@@ -135,7 +135,7 @@
 {{#*inline "laBulk"}}
 <span class="la-bulk"><span class="la-chip lancer-action-btn" role="button" data-bulk="all">{{localize "LA.configUi.all"}}</span><span class="la-chip lancer-action-btn" role="button" data-bulk="none">{{localize "LA.configUi.none"}}</span></span>
 {{/inline}}
-<form class="lancer-dialog-base la-config-form" autocomplete="off">
+<div class="la-config-form lancer-dialog-base">
     <header class="lancer-dialog-header la-config-banner">
         <div class="la-banner-title">
             <div class="lancer-dialog-title">{{localize "LA.configUi.lancerAutomations"}}</div>
@@ -231,4 +231,521 @@
         {{#if fcsLegend}}<span class="la-footer-note la-fcs-legend">{{{fcsLegend}}}</span>{{/if}}
         <button type="submit" class="la-config-save lancer-action-btn la-primary"><i class="fas fa-save"></i> {{localize "LA.configUi.save"}}</button>
     </footer>
-</form>
+
+<style>
+    @layer variables.base {
+        body.game .application:where(#lancer-automations-config) {
+            --color-text-light-highlight: #f0f0e0;
+            --color-text-light-heading: #c9c7b8;
+            --color-text-light-primary: #b5b3a4;
+            --color-text-dark-primary: #191813;
+            --color-text-dark-secondary: #4b4a44;
+            --color-text-dark-header: #23221d;
+            --color-text-dark-inactive: #7a7971;
+            --color-text-selection: #f7f3e8;
+            --color-text-selection-bg: #777;
+            --color-text-primary: var(--color-text-dark-primary);
+            --color-text-emphatic: var(--color-text-dark-primary);
+            --color-text-light-0: #fff;
+            --color-text-light-1: #eee;
+            --color-text-light-2: #ddd;
+            --color-text-light-3: #ccc;
+            --color-text-light-4: #bbb;
+            --color-text-light-5: #aaa;
+            --color-text-light-6: #999;
+            --color-text-light-7: #888;
+            --color-text-dark-1: #111;
+            --color-text-dark-2: #222;
+            --color-text-dark-3: #444;
+            --color-text-dark-4: #555;
+            --color-text-dark-5: #666;
+            --color-text-dark-6: #777;
+            --color-border-light-1: #ddd;
+            --color-border-light-2: #999;
+            --color-border-dark-1: #111;
+            --color-border-dark-2: #222;
+            --color-border-dark-3: #333;
+            --color-border-dark-4: #444;
+            --color-border-dark-5: #666;
+            --color-shadow-dark: #000;
+            --color-underline-inactive: #7a7971;
+            --color-border-light-secondary: #c9c7b8;
+            --color-border-light-tertiary: #7a7971;
+            --color-border-dark: #000;
+            --color-border-dark-primary: #191813;
+            --color-border-dark-secondary: #23221d;
+            --color-border-dark-tertiary: #4b4a44;
+            --color-bg-btn-minor-inactive: #c9c7b8;
+            --color-bg-btn-minor-active: #b5b3a4;
+            --color-checkbox-checked: #666;
+            --sidebar-width: 300px;
+            --sidebar-header-height: 32px;
+            --sidebar-item-height: 48px;
+            --hotbar-width: 578px;
+            --macro-size: 50px;
+            --color-blind-bg: #f5eaf5;
+            --color-blind-border: #6b476b;
+            --color-emote-bg: #f3edde;
+            --color-emote-border: #887c5d;
+            --color-whisper-bg: #e8e8ef;
+            --color-whisper-border: #545469;
+            --form-field-height: 26px;
+            --font-primary: "Signika", sans-serif;
+            --line-height-12: 0.75rem;
+            --line-height-16: 1rem;
+            --line-height-20: 1.25rem;
+            --line-height-30: 1.875rem;
+            --background-parchment: url("/ui/parchment.jpg") repeat;
+        }
+    }
+
+    @layer applications {
+        #lancer-automations-config {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            max-height: 100%;
+            justify-content: flex-start;
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: none;
+            overflow: visible;
+        }
+
+        #lancer-automations-config .window-header {
+            cursor: var(--cursor-pointer);
+        }
+
+        #lancer-automations-config .window-content {
+            justify-content: flex-start;
+            overflow: hidden auto;
+            backdrop-filter: none;
+        }
+
+        #lancer-automations-config .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+
+    @layer compatibility.base {
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h1,
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h4 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h1 {
+            font-size: 2em;
+            border-bottom: 2px solid var(--color-underline-header);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) a {
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) a[href] {
+            color: var(--color-text-hyperlink);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) p {
+            margin: 0.5em 0px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table {
+            width: 100%;
+            border-collapse: collapse;
+            background: rgba(0, 0, 0, 0.05);
+            border-top: 1px solid var(--color-border-light-tertiary);
+            border-bottom: 1px solid var(--color-border-light-tertiary);
+            margin: 0.5em 0px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table thead {
+            background: rgba(0, 0, 0, 0.5);
+            color: var(--color-text-light-highlight);
+            text-shadow: 1px 1px var(--color-shadow-dark);
+            border-bottom: 1px solid var(--color-border-dark);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table tr:nth-child(2n) {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table td:first-child {
+            padding-left: 2px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table td,
+        body.game .application:where(#lancer-automations-config) :where(.window-content) table th {
+            padding: 0.25em 0px;
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) .form-group {
+            clear: both;
+            display: flex;
+            flex-flow: wrap;
+            margin: 3px 0px;
+            align-items: center;
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) .form-group > * {
+            flex: 3 1 0%;
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) .form-group > label {
+            flex: 2 1 0%;
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) .form-group label {
+            line-height: var(--form-field-height);
+            cursor: var(--cursor-default);
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) .notes {
+            flex: 0 0 100%;
+            font-size: var(--font-size-12);
+            line-height: var(--line-height-16);
+            color: var(--color-text-dark-secondary);
+            margin: 3px 0px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="text"],
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="number"] {
+            width: calc(100% - 2px);
+            min-width: 20px;
+            height: var(--form-field-height);
+            background: rgba(0, 0, 0, 0.05);
+            padding: 1px 3px;
+            margin: 0px;
+            color: var(--color-text-dark-primary);
+            font-family: inherit;
+            font-size: inherit;
+            text-align: inherit;
+            line-height: inherit;
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            user-select: text;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="number"]::-webkit-inner-spin-button,
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="number"]::-webkit-outer-spin-button {
+            appearance: none;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="checkbox"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) select {
+            height: calc(var(--form-field-height) + 1px);
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            padding: 0px 3px;
+            text-overflow: ellipsis;
+            font-family: inherit;
+            font-size: inherit;
+            color: inherit;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) option {
+            font-family: inherit;
+            background: var(--color-select-option-bg);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) button {
+            width: 100%;
+            margin: 0px 1px;
+            background: rgba(255, 255, 240, 0.8);
+            border: 1px solid var(--color-border-light-primary);
+            border-radius: 3px;
+            font-size: var(--font-size-14);
+            line-height: 28px;
+            font-family: var(--font-primary);
+            cursor: var(--cursor-pointer);
+            color: revert;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) button > i {
+            margin-right: 3px;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) button > * {
+            cursor: inherit;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) button:disabled {
+            color: var(--color-text-dark-secondary);
+            box-shadow: none;
+        }
+
+        body.game form.application:where(#lancer-automations-config) :where(.window-content) button {
+            background: rgba(0, 0, 0, 0.1);
+            border: 2px groove var(--color-border-light-highlight);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input:disabled {
+            border-width: medium;
+            border-style: none;
+            border-color: currentcolor;
+            border-image: none;
+            color: var(--color-text-dark-secondary);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="range"] {
+            appearance: none;
+            background: transparent;
+            height: 20px;
+            margin: 0px;
+            width: 100%;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: var(--cursor-pointer);
+            box-shadow: rgb(0, 0, 0) 1px 1px 1px, rgb(13, 13, 13) 0px 0px 1px;
+            background: rgb(153, 153, 153);
+            border-radius: 3px;
+            border: 1px solid rgb(17, 17, 17);
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="range"]::-webkit-slider-thumb {
+            box-shadow: rgb(0, 0, 0) 1px 1px 1px, rgb(13, 13, 13) 0px 0px 1px;
+            border: 1px solid var(--color-border-dark);
+            height: 12px;
+            width: 12px;
+            border-radius: 2px;
+            background: rgb(200, 80, 25);
+            cursor: var(--cursor-pointer);
+            appearance: none;
+            margin-top: -4px;
+        }
+
+        body.game .application:where(#lancer-automations-config) {
+            line-height: normal;
+            border-radius: 5px;
+        }
+
+        body.game .application.application:where(#lancer-automations-config) {
+            border: unset;
+        }
+
+        body.game .application.application:where(#lancer-automations-config) .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+
+        body.game .application.application:where(#lancer-automations-config) .window-content > * {
+            flex: 1 1 0%;
+        }
+
+        body.game .application.application:where(#lancer-automations-config) :where(.window-content) .flexrow {
+            align-items: initial;
+        }
+
+        body.game .application:where(#lancer-automations-config) .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+
+        body.game .application:where(#lancer-automations-config) .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h1,
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h4 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) h4 {
+            font-size: revert;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) button {
+            display: unset;
+            height: unset;
+            min-height: unset;
+            padding: revert;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="checkbox"] {
+            appearance: revert;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="checkbox"]::before,
+        body.game .application:where(#lancer-automations-config) :where(.window-content) input[type="checkbox"]::after {
+            content: unset;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) select {
+            width: auto;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) .tabs {
+            align-items: center;
+            display: flex;
+            flex-flow: row;
+            gap: 0px;
+            line-height: unset;
+            justify-content: space-around;
+        }
+
+        body.game .application:where(#lancer-automations-config) :where(.window-content) .tabs:not(.sheet-tabs) {
+            border-width: medium;
+            border-style: none;
+            border-color: currentcolor;
+            border-image: none;
+        }
+    }
+
+    @layer system.lancer.overrides {
+        .application:where(#lancer-automations-config) header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+
+    @layer modules {
+        body.crlngn-ui.game .application:where(#lancer-automations-config) {
+            --color-scrollbar-track: transparent;
+            --color-fieldset-border: var(--color-cool-4);
+            --color-ownership-none: var(--color-secondary);
+            --color-ownership-observer: #7a7971;
+            --color-ownership-owner: #b5b3a4;
+        }
+
+        body.crlngn-ui form.application:where(#lancer-automations-config):not(.default.sheet):not(.pokerole) :where(.window-content) button {
+            background-color: var(--crlngn-button-bg);
+            border: 1px solid transparent;
+            color: var(--color-text-primary);
+            margin: 2px 0px;
+        }
+
+        #lancer-automations-config .window-content {
+            font-family: inherit;
+        }
+
+        #lancer-automations-config.lancer-dialog-base {
+            background: var(--primary-color) !important;
+            color: var(--color-text-light-highlight);
+        }
+    }
+
+    #lancer-automations-config {
+        --background-parchment: url("/ui/parchment.jpg") repeat;
+        --color-bg-btn-minor-active: #b5b3a4;
+        --color-bg-btn-minor-inactive: #c9c7b8;
+        --color-blind-bg: #f5eaf5;
+        --color-blind-border: #6b476b;
+        --color-border-dark: #000;
+        --color-border-dark-1: #111;
+        --color-border-dark-2: #222;
+        --color-border-dark-3: #333;
+        --color-border-dark-4: #444;
+        --color-border-dark-5: #666;
+        --color-border-dark-primary: #191813;
+        --color-border-dark-secondary: #23221d;
+        --color-border-dark-tertiary: #4b4a44;
+        --color-border-highlight: rgba(68,147,173,1);
+        --color-border-highlight-alt: rgba(68,147,173,.9);
+        --color-border-light-1: #ddd;
+        --color-border-light-2: #999;
+        --color-border-light-highlight: rgba(68,147,173,1);
+        --color-border-light-primary: rgba(90,120,150,.5);
+        --color-border-light-secondary: #c9c7b8;
+        --color-border-light-tertiary: #7a7971;
+        --color-checkbox-checked: #666;
+        --color-emote-bg: #f3edde;
+        --color-emote-border: #887c5d;
+        --color-form-hint: #8e8e9e;
+        --color-form-hint-hover: #bbbbca;
+        --color-form-label: #bbbbca;
+        --color-form-label-hover: #e6e6ef;
+        --color-highlights: rgb(68,147,173);
+        --color-highlights-15: rgba(68,147,173,.15);
+        --color-highlights-25: rgba(68,147,173,.25);
+        --color-highlights-50: rgba(68,147,173,.5);
+        --color-highlights-75: rgba(68,147,173,.75);
+        --color-highlights-90: rgba(68,147,173,.9);
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-scrollbar-border: rgba(68,147,173,.75);
+        --color-select-option-bg: #dad8cc;
+        --color-shadow-dark: #000;
+        --color-shadow-highlight: rgba(90,120,150,.5);
+        --color-shadow-primary: rgba(68,147,173,.5);
+        --color-tabs-border: #8e8e9e;
+        --color-text-accent: rgb(68,147,173);
+        --color-text-dark-1: #111;
+        --color-text-dark-2: #222;
+        --color-text-dark-3: #444;
+        --color-text-dark-4: #555;
+        --color-text-dark-5: #666;
+        --color-text-dark-6: #777;
+        --color-text-dark-header: #23221d;
+        --color-text-dark-inactive: #7a7971;
+        --color-text-dark-primary: #191813;
+        --color-text-dark-secondary: #4b4a44;
+        --color-text-hyperlink: rgb(87,172,201);
+        --color-text-light-0: #fff;
+        --color-text-light-1: #eee;
+        --color-text-light-2: #ddd;
+        --color-text-light-3: #ccc;
+        --color-text-light-4: #bbb;
+        --color-text-light-5: #aaa;
+        --color-text-light-6: #999;
+        --color-text-light-7: #888;
+        --color-text-light-heading: #c9c7b8;
+        --color-text-light-highlight: #f0f0e0;
+        --color-text-light-primary: #b5b3a4;
+        --color-underline-active: rgba(68,147,173,1);
+        --color-underline-header: rgba(68,147,173,1);
+        --color-underline-inactive: #7a7971;
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --color-warm-3: rgb(60,120,146);
+        --color-whisper-bg: #e8e8ef;
+        --color-whisper-border: #545469;
+        --control-active-border-color: rgb(68,147,173);
+        --font-primary: "Signika", sans-serif;
+        --form-field-height: 26px;
+        --headerHeight: 30px;
+        --hotbar-width: 578px;
+        --line-height-12: 0.75rem;
+        --line-height-16: 1rem;
+        --line-height-20: 1.25rem;
+        --line-height-30: 1.875rem;
+        --macro-size: 50px;
+        --paddingX: 1.5rem;
+        --paddingY: 1rem;
+        --sidebar-header-height: 32px;
+        --sidebar-item-height: 48px;
+        --toggle-active-bg-color: rgba(68,147,173,.5);
+        --toggle-active-border-color: rgba(68,147,173,.75);
+    }
+</style>
+</div>

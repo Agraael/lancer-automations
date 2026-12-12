@@ -5,8 +5,13 @@ import { getModuleSetting, getExternalSetting } from '../tools/settings-utils.js
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { AutomationManager } from '../activations/automation-manager.js';
 import { isExecutorGM } from '../tools/misc-tools.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { addResizeIcon } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { lcpFixesPending, markLcpFixesReminded, repairLCPData } from './lancer-modif.js';
 
 import { MODULE_ID } from '../tools/constants.js';
+import { INTEL_PRESETS, INTEL_PRESET_KEY, INTEL_FRIENDLY_KEY, INTEL_CELL_KEYS, intelPresetCells } from '../tools/intel.js';
 const TEMPLATE = `modules/${MODULE_ID}/templates/settings-onboarding.html`;
 const SETTING_HOTBAR_SYNCED = 'systemHotbarHidden';
 const SETTING_GM_CLIENT_DEFAULTS = 'gmClientDefaults';
@@ -30,6 +35,7 @@ export function isFreshWorld()
  * @property {(yes:boolean|string)=>Record<string, any>} [apply]
  * @property {(yes:boolean|string)=>Record<string, any>} [extra]
  * @property {()=>boolean|string} [read]
+ * @property {(yes:boolean)=>Promise<void>} [run]
  * @property {()=>boolean} [condition]
  * @property {string} [needs]
  * @property {string} [warn]
@@ -135,39 +141,24 @@ const GROUPS = [
                 label: 'LA.onboarding.stat-privacy.label',
                 explain: 'LA.onboarding.stat-privacy.explain',
                 kind: 'choice',
-                keys: ['statBarVisibilityOutOfCombat', 'statBarVisibilityInCombat', 'tokenStatHintHideCurrentOnScan'],
-                choices: [
-                    { value: 'all', label: 'LA.onboarding.stat-privacy.choices.all' },
-                    { value: 'owner', label: 'LA.onboarding.stat-privacy.choices.owner' },
-                    { value: 'scanned', label: 'LA.onboarding.stat-privacy.choices.scanned' },
-                ],
+                keys: [INTEL_PRESET_KEY, ...INTEL_CELL_KEYS],
+                choices: Object.keys(INTEL_PRESETS).map(value => ({ value, label: `LA.settings.intelPreset.choices.${value}` })),
                 read: () =>
                 {
-                    const inCombat = getModuleSetting('statBarVisibilityInCombat');
-                    if (inCombat === 'scanned' || inCombat === 'all')
-                        return inCombat;
-                    return 'owner';
+                    const preset = getModuleSetting(INTEL_PRESET_KEY);
+                    return preset in INTEL_PRESETS ? preset : 'standard';
                 },
-                apply: (value) =>
-                {
-                    if (value === 'all')
-                        return { statBarVisibilityOutOfCombat: 'all', statBarVisibilityInCombat: 'all' };
-                    return value === 'scanned'
-                        ? { statBarVisibilityOutOfCombat: 'owner', statBarVisibilityInCombat: 'scanned', tokenStatHintHideCurrentOnScan: false }
-                        : { statBarVisibilityOutOfCombat: 'owner', statBarVisibilityInCombat: 'owner', tokenStatHintHideCurrentOnScan: true };
-                },
+                apply: (value) => ({ [INTEL_PRESET_KEY]: value, ...intelPresetCells()[value] }),
             },
             {
                 id: 'scan-reveal',
                 label: 'LA.onboarding.scan-reveal.label',
                 explain: 'LA.onboarding.scan-reveal.explain',
                 kind: 'choice',
-                keys: ['scanRevealMode'],
+                keys: [INTEL_FRIENDLY_KEY],
                 choices: [
-                    { value: 'nobody', label: 'LA.onboarding.scan-reveal.choices.nobody' },
-                    { value: 'players', label: 'LA.onboarding.scan-reveal.choices.players' },
-                    { value: 'allies', label: 'LA.onboarding.scan-reveal.choices.allies' },
-                    { value: 'everyone', label: 'LA.onboarding.scan-reveal.choices.everyone' },
+                    { value: 'players', label: 'LA.settings.intelFriendlyUnits.choices.players' },
+                    { value: 'allies', label: 'LA.settings.intelFriendlyUnits.choices.allies' },
                 ],
             },
             {
@@ -711,6 +702,20 @@ const GROUPS = [
         blurb: 'LA.onboarding.automation.blurb',
         questions: [
             {
+                id: 'lcp-fixes',
+                label: 'LA.onboarding.lcp-fixes.label',
+                explain: 'LA.onboarding.lcp-fixes.explain',
+                keys: [],
+                condition: () => lcpFixesPending(),
+                read: () => true,
+                run: async (yes) =>
+                {
+                    await markLcpFixesReminded();
+                    if (yes)
+                        await repairLCPData({ confirm: false });
+                },
+            },
+            {
                 id: 'reaction-notify',
                 label: 'LA.onboarding.reaction-notify.label',
                 explain: 'LA.onboarding.reaction-notify.explain',
@@ -939,6 +944,7 @@ const ESSENTIAL_IDS = new Set([
     'alt-struct',
     'lancer-los',
     'auto-token-height',
+    'lcp-fixes',
     'reaction-notify',
     'lasossis-items',
     'scan-source',
@@ -1171,15 +1177,29 @@ async function _applyAutomationToggles(toggles)
         await AutomationManager.saveGeneralAutomation(name, entry);
 }
 
-export class SettingsOnboarding extends FormApplication
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class SettingsOnboarding extends HandlebarsApplicationMixin(ApplicationV2)
 {
+    static DEFAULT_OPTIONS = {
+        id: 'lancer-automations-onboarding',
+        tag: 'form',
+        classes: ['form', 'lancer-dialog-base', 'lancer-no-title', 'themed', 'theme-light'],
+        window: { title: 'LA.onboarding.windowTitle', resizable: true },
+        position: { width: 720, height: 640 },
+        form: { handler: SettingsOnboarding.#onSubmitForm, closeOnSubmit: false },
+    };
+
+    static PARTS = { form: { template: TEMPLATE } };
+
     constructor(options = {})
     {
-        super({}, options);
+        super(options);
         this._page = 0;
         this._quickPages = null;
         this._needsReload = false;
         this._applied = false;
+        this._submitting = false;
         this._reloadPending = false;
         this._done = new Promise(resolve =>
         {
@@ -1187,22 +1207,43 @@ export class SettingsOnboarding extends FormApplication
         });
     }
 
-    static get defaultOptions()
+    async _renderFrame(options)
     {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            id: 'lancer-automations-onboarding',
-            title: localize('LA.onboarding.windowTitle'),
-            template: TEMPLATE,
-            width: 720,
-            height: 640,
-            resizable: true,
-            closeOnSubmit: true,
-            submitOnClose: false,
-            classes: [...super.defaultOptions.classes, 'lancer-dialog-base', 'lancer-no-title'],
-        });
+        const frame = await super._renderFrame(options);
+        addResizeIcon(frame);
+        return frame;
     }
 
-    getData()
+    async _onRender()
+    {
+        this.activateListeners($(this.element).find('.la-onboarding-form'));
+    }
+
+    /** @this {SettingsOnboarding} */
+    static async #onSubmitForm(event, form, formData)
+    {
+        if (this._submitting)
+            return;
+        this._submitting = true;
+
+        try
+        {
+            await this._updateObject(event, formData.object);
+        }
+        catch (error)
+        {
+            console.error(error);
+            return;
+        }
+        finally
+        {
+            this._submitting = false;
+        }
+
+        await this.close();
+    }
+
+    async _prepareContext()
     {
         const fcs = getFCSData();
         const pages = [];
@@ -1233,17 +1274,16 @@ export class SettingsOnboarding extends FormApplication
             page.index = index; page.hidden = index !== this._page;
         });
 
-        return {
+        return /** @type {any} */ ({
             pages,
             fcsActive: isFCSActive(),
-        };
+        });
     }
 
     activateListeners(html)
     {
-        super.activateListeners(html);
         const root = html[0] ?? html;
-        this.bringToTop?.();
+        this.bringToFront();
 
         const syncNeeds = () =>
         {
@@ -1288,19 +1328,19 @@ export class SettingsOnboarding extends FormApplication
 
     _goto(target)
     {
-        const root = this.element[0] ?? this.element;
-        const pages = root.querySelectorAll('.la-onb-page');
+        const root = this.element;
+        const pages = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.la-onb-page'));
         const clamped = Math.max(0, Math.min(target, pages.length - 1));
         this._page = clamped;
 
         if (this._quickPages && clamped === 0)
         {
             this._quickPages = null;
-            root.querySelectorAll('.la-onb-q').forEach(row =>
+            /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.la-onb-q')).forEach(row =>
             {
                 row.style.display = row.classList.contains('la-onb-adv') ? 'none' : '';
             });
-            root.querySelectorAll('.la-onb-more').forEach(button =>
+            /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('.la-onb-more')).forEach(button =>
             {
                 button.style.display = '';
                 button.dataset.expanded = '';
@@ -1352,7 +1392,6 @@ export class SettingsOnboarding extends FormApplication
         if (!list)
             return;
 
-        const rowStyle = 'padding:5px 0; border-bottom:1px solid color-mix(in srgb, var(--primary-color, #782e22) 12%, transparent);';
         const rows = [];
         const alsoOn = [];
         root.querySelectorAll('.la-onb-q[data-qid]').forEach(questionEl =>
@@ -1367,20 +1406,17 @@ export class SettingsOnboarding extends FormApplication
             if (current === undefined)
                 return;
             if (current !== original)
-                rows.push(`<div style="${rowStyle}">${questionEl.dataset.label} &nbsp;<b>${_valueLabel(questionEl, original)} &rarr; ${_valueLabel(questionEl, current)}</b></div>`);
+                rows.push({ label: questionEl.dataset.label, value: `${_valueLabel(questionEl, original)} &rarr; ${_valueLabel(questionEl, current)}` });
             else if (!select && current === 'yes' && ESSENTIAL_IDS.has(questionEl.dataset.qid))
-                alsoOn.push(`<div style="${rowStyle}">${questionEl.dataset.label} &nbsp;<b>${_valueLabel(questionEl, current)}</b></div>`);
+                alsoOn.push({ label: questionEl.dataset.label, value: _valueLabel(questionEl, current) });
         });
 
-        const changes = rows.length
-            ? rows.join('')
-            : `<p style="opacity:0.7;">${localize('LA.onboardingUi.noChanges')}</p>`;
-
-        const onBlock = alsoOn.length
-            ? `<h3 style="margin:14px 0 4px; font-size:0.95em; border-bottom:1px solid var(--la-edge);">${localize('LA.onboardingUi.alsoOn')}</h3>${alsoOn.join('')}`
-            : '';
-
-        list.innerHTML = changes + onBlock;
+        list.innerHTML = renderLATemplateSync('onboarding/summary.html', {
+            rows,
+            alsoOn,
+            empty: localize('LA.onboardingUi.noChanges'),
+            alsoOnTitle: localize('LA.onboardingUi.alsoOn'),
+        });
     }
 
     _applyRecommended(root)
@@ -1453,12 +1489,19 @@ export class SettingsOnboarding extends FormApplication
         const sfxDelta = {};
         const forceEntries = [];
         const automationToggles = [];
+        const runs = [];
 
         for (const question of _visibleQuestions())
         {
             const raw = formData[`q.${question.id}`];
             if (raw === undefined)
                 continue;
+
+            if (question.run)
+            {
+                runs.push(() => question.run(raw === 'yes'));
+                continue;
+            }
 
             if (raw !== _answerOf(question))
             {
@@ -1588,6 +1631,18 @@ export class SettingsOnboarding extends FormApplication
             }
         }
 
+        for (const run of runs)
+        {
+            try
+            {
+                await run();
+            }
+            catch (err)
+            {
+                console.warn(`${MODULE_ID} | onboarding action failed`, err);
+            }
+        }
+
         this._applied = true;
         ui.notifications.info(localize('LA.notify.lancerAutomationsSetupApplied'));
     }
@@ -1600,7 +1655,7 @@ export class SettingsOnboarding extends FormApplication
         {
             this._needsReload = false;
 
-            const reload = await Dialog.confirm({
+            const reload = await LADialog.confirm({
                 title: localize('LA.dialogTitle.reloadRequired'),
                 content: `<p>${localize('LA.onboarding.reloadPrompt')}</p>`,
                 yes: () => true,

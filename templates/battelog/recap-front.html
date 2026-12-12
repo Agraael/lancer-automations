@@ -1,0 +1,132 @@
+<div class="battelog-pcol-ribbon">
+    <span class="battelog-pcol-ribbon-icon">{{#each ribbonIcons}}<i class="fas {{this}}"></i>{{/each}}</span>
+    <span class="battelog-pcol-ribbon-text">{{pilot}}{{ribbonSuffix}}</span>
+</div>
+
+<div class="battelog-pcol-portrait">
+    <img class="battelog-pcol-portrait-img" src="{{img}}" alt="" onerror="this.style.display='none'"/>
+    {{#if dead}}<div class="battelog-pcol-portrait-tape"><span class="tape a"></span><span class="tape b"></span></div>{{/if}}
+    <div class="battelog-pcol-portrait-frame">{{mechName}}</div>
+    {{#if flipLabel}}<button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>{{flipLabel}} <i class="fas fa-rotate"></i></button>{{/if}}
+</div>
+
+<div class="battelog-pcol-name">
+    <div class="battelog-pcol-name-row">
+        <div class="battelog-pcol-callsign"><span class="battelog-pcol-frame-name{{#if statTip}} has-tip{{/if}}">{{frame}}{{{statTip}}}</span></div>
+        <span class="battelog-pcol-ll" title="License Level {{ll}}">
+            <span class="battelog-pcol-ll-lbl">LL</span>
+            <span class="battelog-pcol-ll-num">{{ll}}</span>
+        </span>
+    </div>
+    {{{medals}}}
+</div>
+
+{{{kills}}}
+
+<div class="battelog-pcol-activity">
+    <div class="battelog-pcol-activity-cell has-tip">
+        <div class="battelog-pcol-activity-top">
+            <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-activation"></span></span>
+            <span class="battelog-pcol-activity-value">{{skills}}</span>
+        </div>
+        <span class="battelog-pcol-activity-label">ACTIONS</span>
+        {{{tips.actions}}}
+    </div>
+    <div class="battelog-pcol-activity-cell has-tip">
+        <div class="battelog-pcol-activity-top">
+            <span class="battelog-pcol-activity-icon"><i class="fas fa-shoe-prints"></i></span>
+            <span class="battelog-pcol-activity-value">{{moves}}</span>
+        </div>
+        <span class="battelog-pcol-activity-label">MOVES</span>
+        {{{tips.moves}}}
+    </div>
+    <div class="battelog-pcol-activity-cell has-tip">
+        <div class="battelog-pcol-activity-top">
+            <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-repair"></span></span>
+            <span class="battelog-pcol-activity-value {{repairsTone}}">{{repairsLeft}}/{{repairsMax}}</span>
+        </div>
+        <span class="battelog-pcol-activity-label">REPAIRS</span>
+        {{{tips.repairs}}}
+    </div>
+    <div class="battelog-pcol-activity-cell">
+        <div class="battelog-pcol-activity-top">
+            <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-corepower"></span></span>
+            <span class="battelog-pcol-activity-value{{#if corePower}} used{{/if}}">{{#if corePower}}USED{{else}}HELD{{/if}}</span>
+        </div>
+        <span class="battelog-pcol-activity-label">CORE</span>
+    </div>
+</div>
+
+<div class="battelog-pcol-stats">
+    <div class="battelog-pcol-stat-cell has-tip">
+        {{{crowns.dmgDealt}}}
+        <div class="battelog-pcol-stat-value">{{dmgDealt}}<span class="heat-sub">{{heatDealt}} HEAT</span></div>
+        <div class="battelog-pcol-stat-label"><i class="fas fa-burst"></i> DEALT</div>
+        {{{tips.dealt}}}
+    </div>
+    <div class="battelog-pcol-stat-cell has-tip">
+        {{{crowns.dmgTaken}}}
+        <div class="battelog-pcol-stat-value">{{dmgTaken}}<span class="heat-sub">{{heatTaken}} HEAT</span></div>
+        <div class="battelog-pcol-stat-label"><i class="fas fa-heart-crack"></i> TAKEN</div>
+        {{{tips.taken}}}
+    </div>
+    {{{pairs.attacks}}}
+    {{{pairs.evasion}}}
+    <div class="battelog-pcol-stat-cell has-tip">
+        {{{crowns.accuracy}}}
+        <div class="battelog-pcol-stat-value">{{accuracy}}%{{{accuracySample}}}</div>
+        <div class="battelog-pcol-stat-label"><i class="fas fa-crosshairs"></i> ACCURACY</div>
+        {{{tips.accuracy}}}
+    </div>
+    <div class="battelog-pcol-stat-cell has-tip">
+        {{{crowns.hase}}}
+        <div class="battelog-pcol-stat-value">{{{haseValue}}}{{{haseSample}}}</div>
+        <div class="battelog-pcol-stat-label"><span class="battelog-icon-mask battelog-icon-save"></span> H.A.S.E</div>
+        {{{tips.hase}}}
+    </div>
+</div>
+
+<div class="battelog-pcol-survival">
+    <div class="battelog-pcol-survival-row">
+        <div class="battelog-pcol-pips-block leading">
+            <span class="battelog-pcol-pips-label">STRUCTURE</span>
+            <div class="battelog-pcol-pips">{{{structPips}}}</div>
+        </div>
+        <div class="battelog-pcol-meter">
+            <div class="battelog-pcol-meter-header">
+                <span class="battelog-pcol-meter-label">HP</span>
+                <span class="battelog-pcol-meter-value">{{hpEnd}}/{{hpMax}}</span>
+            </div>
+            <div class="battelog-pcol-meter-track"><div class="battelog-pcol-meter-fill is-hp" style="width:{{hpPct}}%;"></div></div>
+        </div>
+    </div>
+    <div class="battelog-pcol-survival-row">
+        <div class="battelog-pcol-pips-block leading">
+            <span class="battelog-pcol-pips-label">STRESS</span>
+            <div class="battelog-pcol-pips">{{{stressPips}}}</div>
+        </div>
+        <div class="battelog-pcol-meter">
+            <div class="battelog-pcol-meter-header">
+                <span class="battelog-pcol-meter-label">HEAT</span>
+                <span class="battelog-pcol-meter-value">{{heatEnd}}/{{heatMax}}</span>
+            </div>
+            <div class="battelog-pcol-meter-track"><div class="battelog-pcol-meter-fill is-heat" style="width:{{heatPct}}%;"></div></div>
+        </div>
+    </div>
+    {{{gearLost}}}
+</div>
+
+<div class="battelog-pcol-footer-strip">
+    <div class="battelog-pcol-fav has-tip">
+        <span class="battelog-icon-mask battelog-icon-weapon"></span>
+        <span class="battelog-pcol-fs-label">FAV WPN</span>
+        <span class="battelog-pcol-fs-value">{{favWeapon}}</span>
+        {{{tips.weapons}}}
+    </div>
+    <div class="battelog-pcol-topact has-tip">
+        <span class="battelog-icon-mask battelog-icon-activation"></span>
+        <span class="battelog-pcol-fs-label">TOP ACT</span>
+        <span class="battelog-pcol-fs-value">{{topAction}}</span>
+        {{{tips.topActions}}}
+    </div>
+</div>

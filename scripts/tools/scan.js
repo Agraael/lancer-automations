@@ -1,12 +1,14 @@
-/* global console, JournalEntry, ChatMessage, Folder, Dialog, game, ui, CONST, fromUuidSync, fromUuid, renderTemplate, Hooks, $ */
+/* global console, JournalEntry, ChatMessage, Folder, game, ui, CONST, fromUuidSync, fromUuid, Hooks, $ */
 
 import * as actionFX from '../fx/actionFX.js';
 import { getModuleSetting } from './settings-utils.js';
 import { localize, localizeFormat, signedNumber } from './string-utils.js';
 import { cancelButton } from './dialog-utils.js';
+import { LADialog } from './la-dialog.js';
 import { getLAFlags } from './flag-utils.js';
 import { MODULE_ID } from './constants.js';
 import { getStatIcon, getTierIcon } from './scan-icons.js';
+import { hiddenFromActor } from '../combat/hidden-targets.js';
 
 const TPL = {
     overview:  'modules/lancer-automations/templates/scan-overview.html',
@@ -21,15 +23,15 @@ const SECTION_COLORS = {
     weapon:   '#212121',
     tech:     '#802475',
     reaction: '#512DA8',
-    system:   '#58b434',
+    system:   '#1b5e20',
     trait:    'var(--primary-color, #991e2a)',
     template: '#105a5a',
     core:     '#7a2070',
-    feature:  '#58b434',
+    feature:  '#1b5e20',
     range:    '#1565c0',
     damage:   '#b71c1c',
     onHit:    '#6a1b9a',
-    effect:   '#e65100',
+    effect:   '#bf360c',
     trigger:  '#3a105c',
 };
 
@@ -598,6 +600,7 @@ function _buildScanData(target, customName = '', scanIndex = '')
     scanData.chatStats2 = [
         cell('Structure', actor.system.structure?.value, { max: cap(actor.system.structure) }),
         cell('Stress', actor.system.stress?.value, { max: cap(actor.system.stress) }),
+        cell('Evasion', actor.system.evasion),
     ];
 
     return scanData;
@@ -694,7 +697,7 @@ async function laPrintScanCard(state)
     const scanData = _buildScanData(state.data.target, customName);
     scanData.journalUuid = null;
 
-    const content = await renderTemplate(TPL.chat, scanData);
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.chat, scanData);
     await ChatMessage.create({
         author: game.user.id,
         content,
@@ -740,7 +743,7 @@ async function laPostProcessScanJournal(state)
     const scanIndex = nameMatch ? nameMatch[1] : '';
     const customName = state.data.la_customName || '';
     const scanData = _buildScanData(state.data.target, customName, scanIndex);
-    const html = await renderTemplate(TPL.overview, scanData);
+    const html = await foundry.applications.handlebars.renderTemplate(TPL.overview, scanData);
 
     const page = entry.pages.contents[0];
     if (page)
@@ -807,7 +810,7 @@ async function _createLAJournalEntry(target, customName = '', ownership = null)
     }
 
     const scanData = _buildScanData(target, customName, scanIndex);
-    const html = await renderTemplate(TPL.overview, scanData);
+    const html = await foundry.applications.handlebars.renderTemplate(TPL.overview, scanData);
 
     if (matching.length === 1)
     {
@@ -973,7 +976,7 @@ export async function performGMInputScan(targets, scanTitle, requestingUserName 
     const targetArray = Array.isArray(targets) ? targets : [targets];
     const targetNames = targetArray.map((target) => target.name).join(', ');
 
-    const content = await renderTemplate(TPL.gmInput, {
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.gmInput, {
         scanTitle,
         targetNames,
         targetCount: targetArray.length,
@@ -981,7 +984,7 @@ export async function performGMInputScan(targets, scanTitle, requestingUserName 
         isHidden: scanTitle === 'Hidden Information',
     });
 
-    new Dialog({
+    new LADialog({
         title: `${scanTitle} - ${targetNames}`,
         content,
         buttons: {
@@ -992,7 +995,7 @@ export async function performGMInputScan(targets, scanTitle, requestingUserName 
                 {
                     const gmNotes = String(html.find('[name="scan-info"]').val()).trim();
 
-                    const chat = await renderTemplate(TPL.chat, {
+                    const chat = await foundry.applications.handlebars.renderTemplate(TPL.chat, {
                         name: targetNames,
                         subtitle: scanTitle,
                         gmInputBody: gmNotes || null,
@@ -1042,7 +1045,7 @@ export async function showSystemScanDialog(targets)
 
     const defaultOwnership = _defaultOwnershipForScan(game.user, canvas.tokens?.controlled?.[0]);
 
-    const content = await renderTemplate(TPL.sysOpts, {
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.sysOpts, {
         targetNames,
         targetCount: targetArray.length,
         isMulti: targetArray.length > 1,
@@ -1050,7 +1053,7 @@ export async function showSystemScanDialog(targets)
         defaultOwnershipSummary: _ownershipSummary(defaultOwnership),
     });
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.systemScanOptions'),
         content,
         buttons: {
@@ -1193,6 +1196,10 @@ export async function executeScanOnActivation(reactorToken)
 {
     const api = game.modules.get(MODULE_ID)?.api;
     let targets = Array.from(game.user.targets);
+    const hiddenTargets = targets.filter(target => hiddenFromActor(reactorToken, target));
+
+    if (hiddenTargets.length)
+        ui.notifications.warn(localizeFormat('LA.hide.scanWarning', { names: hiddenTargets.map(target => target.name).join(', ') }));
 
     if (!targets.length && api?.chooseToken && reactorToken)
     {
@@ -1225,13 +1232,13 @@ export async function executeScanOnActivation(reactorToken)
             await actionFX.queueActionFx(() => actionFX.playScanFX(reactorToken, target), reactorToken, 'scan');
     }
 
-    const content = await renderTemplate(TPL.chooser, {
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.chooser, {
         targetNames,
         targetCount: targets.length,
         isMulti: targets.length > 1,
     });
 
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.scanAction'),
         content,
         buttons: {
@@ -1377,14 +1384,14 @@ export async function executeGenerateScan(targetsArg)
     const targetNames = targetArray.map((target) => target.name).join(', ');
     const defaultOwnership = _defaultOwnershipForScan(game.user, canvas.tokens?.controlled?.[0]);
 
-    const content = await renderTemplate(TPL.generate, {
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.generate, {
         targetNames,
         isMulti: targetArray.length > 1,
         ownerRows: _getOwnerRows(),
         defaultOwnershipSummary: _ownershipSummary(defaultOwnership),
     });
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.generateScan'),
         content,
         buttons: {
@@ -1514,7 +1521,7 @@ export async function regenerateScans(opts = {})
             const idxMatch = entry.name.match(/SCAN:\s*(\d+)/i);
             const scanIndex = idxMatch ? idxMatch[1] : (flag?.scanIndex ?? '');
             const scanData = _buildScanData(/** @type {any} */ ({ actor }), '', scanIndex);
-            const html = await renderTemplate(TPL.overview, scanData);
+            const html = await foundry.applications.handlebars.renderTemplate(TPL.overview, scanData);
 
             const pages = entry.pages.contents;
 

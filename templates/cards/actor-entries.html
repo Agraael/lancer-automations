@@ -1,0 +1,4 @@
+{{#each entries}}<div class="la-actor-entry{{#if active}} is-active{{/if}}" data-actor-index="{{@index}}" title="{{{name}}}">
+    {{#if img}}<img src="{{{img}}}" class="la-card-actor-img">{{else}}<i class="fas fa-user la-card-actor-icon"></i>{{/if}}
+    <span class="la-card-actor-name">{{{name}}}</span>
+</div>{{/each}}

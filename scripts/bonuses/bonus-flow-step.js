@@ -2,6 +2,7 @@ import { getLAFlag, getLAFlags } from "../tools/flag-utils.js";
 import { accDiffTargetToken } from "../combat/grid-helpers.js";
 import { linkTierGate } from "../interactive/deployables.js";
 import { htmlToElement } from "../tools/dom-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { laValueTag, laRowHtml, laGroupHtml, laCardSlot, laSyncInvisibility } from "./roll-card-rows.js";
 import { accDiffCardTokenId, resolveReactorToken, evaluateApplyToCondition, showBonusNotification, showDamageBonusNotification, _detectSvelteScope } from "./bonus-roll-hud.js";
 import { flattenBonuses, applyTagBonus, getFlowTags, isBonusApplicable, getGlobalBonuses, getConstantBonuses, bonusFrequencyFree, getV3DataBonuses } from "./genericBonuses.js";
@@ -631,7 +632,7 @@ function createGenericBonusStep(flowType)
                     {
                         const single = targets.length === 1 ? targets[0] : null;
                         const rowsHtml = sharedMods.map(mod => modRowHtml(mod, reach.get(mod), single, 'la-tmod-row la2-modrow')).join('');
-                        const $modSection = $(htmlToElement(`<div class="accdiff-grid accdiff-grid__section ${gridScope} la-target-modifier-section la2-modsec"><div class="accdiff-grid__column ${gridScope}">${laGroupHtml(rowsHtml)}</div></div>`));
+                        const $modSection = $(htmlToElement(renderLATemplateSync('roll-card/mod-section.html', { gridScope, group: laGroupHtml(rowsHtml) })));
                         const $anchor = $form.find('label[for="accdiff-manual-adjust"]').closest('.accdiff-grid.flexcol');
 
                         if ($anchor.length)
@@ -849,7 +850,7 @@ async function processBonusBatch(bonuses, flowType, tags, state, results)
 
     for (const bonus of bonuses)
     {
-        if (bonus.applyToTargetter || !(await isBonusApplicable(bonus, tags, state, { ignoreFrequency: true })) || bonus.type === 'stat' || bonus.type === 'range')
+        if ((bonus.applyToTargetter && bonus.applyToTargetter !== 'both') || !(await isBonusApplicable(bonus, tags, state, { ignoreFrequency: true })) || bonus.type === 'stat' || bonus.type === 'range')
             continue;
 
         const limitReached = !bonusFrequencyFree(bonus, state);

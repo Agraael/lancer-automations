@@ -240,6 +240,19 @@ if (!api.hasLineOfSight(reactorToken, targetToken)) return false;
 
 ---
 
+## Hidden
+
+| Function | Returns | Purpose |
+|:---------|:--------|:--------|
+| `hideCheck(token)` | `object` | The Hide rule check. `canHide` is true when no rule blocks it. |
+| `showHideCard(token, check)` | `Promise<boolean>` | Shows the Hide card. True on Hide / Hide anyway. |
+| `seenByHostiles(token)` | `Token[]` | Hostile characters that see the token. Empty if Invisible or in a cover zone. |
+| `hiddenFromActor(actorToken, target)` | `boolean` | True when `target` is HIDDEN and hostile to `actorToken`. |
+| `loseHiddenLine(token, cause, detail)` | `string \| false` | Reminder line, or `false` if not HIDDEN or a Keeps HIDDEN bonus covers `cause`. |
+| `revealHidden(token, source?)` | `Promise<void>` | Removes HIDDEN, with a chat line. |
+
+---
+
 ## Faction & Disposition
 
 <details id="isHostile">
@@ -456,7 +469,7 @@ await api.triggerDangerousZoneFlow(token, damageType, damageValue)
 
 Rolls an ENG check on the token's actor. On a result below 10 the token is targeted and a damage roll is performed. Dedupes to once per combat round per actor (uses an actor flag in the `lancer-automations` namespace). Outside combat, fires every call.
 
-If the actor is terrain-immune (the `terrain_immunity` status or a `terrain` immunity bonus), a "TERRAIN IMMUNITY" choice card goes to the GM first:
+If the actor is terrain-immune (the `terrain_immunity` status or a `terrain_immunity` movement bonus), a "TERRAIN IMMUNITY" choice card goes to the GM first:
 
 - Ignore the terrain. This consumes an immunity use when the immunity came from a bonus.
 - Apply the terrain anyway and run the check.

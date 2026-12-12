@@ -1,0 +1,14 @@
+<div class="battelog-telemetry-metrics">{{#each metrics}}
+    <button type="button" class="battelog-telemetry-metric{{#if on}} on{{/if}}" data-metric="{{key}}">
+        {{{icon}}}
+        <span class="battelog-telemetry-metric-label">{{label}}</span>
+    </button>
+{{/each}}</div>
+<div class="battelog-telemetry-panel">
+    <div class="battelog-telemetry-panel-head">
+        <span class="battelog-telemetry-panel-title"><i class="fas fa-chart-line"></i> {{title}}</span>
+        <span class="battelog-telemetry-panel-note">{{note}}</span>
+    </div>
+    <div class="battelog-telemetry-chart">{{{chart}}}</div>
+</div>
+<div class="battelog-telemetry-legend">{{{legend}}}</div>

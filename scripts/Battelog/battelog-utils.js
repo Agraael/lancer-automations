@@ -174,3 +174,13 @@ export async function handleRemoteBattlelogEvent({ combatId, entryId, event })
         return;
     await appendEvent(combat, entryId ?? event.byId, event);
 }
+
+export function actorScannedByAll(actor)
+{
+    if (getLAFlag(actor, 'scannedByAll'))
+        return true;
+
+    // Unlinked tokens carry the flag on their delta actor, not the base sheet recap reads.
+    const tokens = /** @type {any} */ (actor).getActiveTokens?.() ?? [];
+    return tokens.some((token) => getLAFlag(token?.actor, 'scannedByAll'));
+}

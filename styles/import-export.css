@@ -1,0 +1,106 @@
+.application .window-content .la-io-file {
+    width: 100%;
+}
+
+.application .window-content .la-io-intro {
+    margin-bottom: 8px;
+    font-size: 0.85em;
+    color: #666;
+}
+
+:root.la-dark .application .window-content .la-io-intro {
+    color: var(--la-ink-dim);
+}
+
+.application .window-content .la-io-intro.is-pack {
+    font-size: 0.9em;
+    color: inherit;
+}
+
+.application .window-content .la-io-bar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.application .window-content .la-io-bar-button {
+    font-size: 0.85em;
+    padding: 2px 8px;
+    cursor: pointer;
+}
+
+.application .window-content .lancer-scroll.io-scroll {
+    max-height: 60vh;
+    overflow-y: auto;
+    padding-right: 6px;
+}
+
+.application .window-content .lancer-scroll.io-scroll.is-pack {
+    max-height: 55vh;
+}
+
+.application .window-content .la-io-summary {
+    cursor: pointer;
+    font-weight: bold;
+    padding: 6px 8px;
+    background: color-mix(in srgb, var(--primary-color), transparent 85%);
+    border-radius: 4px;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.application .window-content .la-io-rows {
+    padding: 4px 0 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.application .window-content .la-io-empty {
+    font-style: italic;
+    color: var(--la-ink-dim);
+    font-size: 0.85em;
+}
+
+.application .window-content .la-io-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88em;
+}
+
+.application .window-content .la-io-row.is-setting {
+    font-size: 0.85em;
+}
+
+.application .window-content .la-io-row.is-dim,
+.application .window-content .la-io-row.is-dim :is(code, .la-io-values) {
+    color: var(--la-ink-dim);
+}
+
+.application .window-content .la-io-key {
+    font-size: 0.95em;
+}
+
+.application .window-content .la-io-values {
+    margin-left: auto;
+    color: var(--la-ink-dim);
+}
+
+.application .window-content .la-io-dim {
+    color: var(--la-ink-dim);
+}
+
+.application .window-content .form-group.la-io-name-group {
+    margin-bottom: 8px;
+}
+
+.application .window-content .la-io-name-label {
+    font-weight: bold;
+}
+
+.application .window-content .la-pack-name {
+    width: 100%;
+}

@@ -1,4 +1,4 @@
-import { appendEvent } from './telemetry-store.js';
+import { appendEvent, logBattleEvent } from './telemetry-store.js';
 import { findActiveCombatForToken, findTelemetryCombatForToken, resolveCreditTokenId, pilotTokenOf } from './battelog-utils.js';
 import { getIntentionalMoveData } from '../movement/move-tracking.js';
 import { isExecutorGM } from '../tools/misc-tools.js';
@@ -39,6 +39,31 @@ function _onTurnEnd(combat, prior)
     appendEvent(telemetryCombat, _bodyEntryId(tokenId), { type: 'move', round: telemetryCombat.round ?? 0, byId: tokenId, distance: moved, knockback: false });
 }
 
+function _onMovement(data)
+{
+    const tokenId = data?.tokenId;
+    const telemetryCombat = tokenId ? (findActiveCombatForToken(tokenId) ?? findTelemetryCombatForToken(tokenId)) : null;
+
+    if (!telemetryCombat || !data.event)
+        return;
+
+    const event = { type: 'movement', round: telemetryCombat.round ?? 0, turn: telemetryCombat.turn ?? null, byId: tokenId, ...data.event };
+    if (event.sourceId)
+        event.sourceId = resolveCreditTokenId(event.sourceId);
+    logBattleEvent(telemetryCombat, _bodyEntryId(tokenId), event);
+}
+
+function _onMovementUndo(data)
+{
+    const tokenId = data?.tokenId;
+    const telemetryCombat = tokenId ? (findActiveCombatForToken(tokenId) ?? findTelemetryCombatForToken(tokenId)) : null;
+
+    if (!telemetryCombat || !data.logIds?.length)
+        return;
+
+    logBattleEvent(telemetryCombat, _bodyEntryId(tokenId), { type: 'move-undo', round: telemetryCombat.round ?? 0, byId: tokenId, logIds: data.logIds });
+}
+
 function _onKnockbackSource(data)
 {
     if (data?.tokenId && data?.sourceId)
@@ -69,11 +94,7 @@ function _onInvoluntaryMove(data)
     if (sourceId)
         event.sourceId = sourceId;
 
-    const entryId = _bodyEntryId(tokenId);
-    if (isExecutorGM())
-        appendEvent(telemetryCombat, entryId, event);
-    else
-        game.socket.emit('module.lancer-automations', { action: 'battleLogEvent', payload: { combatId: telemetryCombat.id, entryId, event } });
+    logBattleEvent(telemetryCombat, _bodyEntryId(tokenId), event);
 }
 
 export function registerMoveCapture()
@@ -112,6 +133,28 @@ export function registerMoveCapture()
         catch (err)
         {
             console.error('lancer-automations | battle-log involuntary-move failed:', err);
+        }
+    });
+    Hooks.on('lancer-automations.battelog.move', (data) =>
+    {
+        try
+        {
+            _onMovement(data);
+        }
+        catch (err)
+        {
+            console.error('lancer-automations | battle-log movement failed:', err);
+        }
+    });
+    Hooks.on('lancer-automations.battelog.moveUndo', (data) =>
+    {
+        try
+        {
+            _onMovementUndo(data);
+        }
+        catch (err)
+        {
+            console.error('lancer-automations | battle-log movement undo failed:', err);
         }
     });
 }

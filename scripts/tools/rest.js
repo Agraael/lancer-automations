@@ -1,8 +1,13 @@
-/* global console, ChatMessage, Dialog, fromUuid, game, ui, renderTemplate, $ */
+/* global console, ChatMessage, fromUuid, game, ui, $ */
 
 import { socketRequestWithAck } from '../socket.js';
 import { localize } from './string-utils.js';
 import { cancelButton } from './dialog-utils.js';
+import { LADialog } from './la-dialog.js';
+import { getLAFlags } from './flag-utils.js';
+import { updateRouted, deleteRouted } from './routed-update.js';
+import { hasPermanentEntry } from '../bonuses/duration-clock.js';
+import { restoreWreckOf } from './wreck.js';
 
 const TPL = {
     menu:      'modules/lancer-automations/templates/rest-menu.html',
@@ -136,12 +141,32 @@ function _structureRepairRate(mech)
     return hasReplaceable ? 1 : base;
 }
 
+function _isRestClearable(effect)
+{
+    if (!effect?.statuses?.size)
+        return false;
+    return !(getLAFlags(effect) && hasPermanentEntry(effect));
+}
+
+function _pilotRestData(pilot)
+{
+    if (!pilot)
+        return null;
+
+    const max = pilot.system?.hp?.max ?? 0;
+    const value = pilot.system?.hp?.value ?? 0;
+    const heal = Math.max(0, Math.min(max - value, Math.ceil(max / 2)));
+    const downEffects = pilot.effects?.contents?.filter(effect => effect.statuses?.has('downandout')) ?? [];
+    return { name: pilot.name, callsign: pilot.system?.callsign ?? '', hp: { value, max }, heal, healTo: value + heal, downAndOut: downEffects.length > 0, downEffectIds: downEffects.map(effect => effect.id) };
+}
+
 function _snapshotMech(mech, pilot, allies)
 {
     const sys = mech.system;
+    const pilotRest = _pilotRestData(pilot);
 
     /** @type {any[]} */
-    const effects = mech.effects?.contents?.map((effect) => ({
+    const effects = mech.effects?.contents?.filter(_isRestClearable).map((effect) => ({
         id: effect.id,
         name: effect.name,
         img: effect.img || effect.icon || 'icons/svg/aura.svg',
@@ -180,7 +205,8 @@ function _snapshotMech(mech, pilot, allies)
             stress: { value: sys.stress?.value ?? 0, max: sys.stress?.max ?? 0 },
             repairs: { value: sys.repairs?.value ?? 0, max: sys.repairs?.max ?? 0 },
         },
-        pilot: pilot ? { name: pilot.name, callsign: pilot.system?.callsign ?? '' } : null,
+        pilot: pilotRest,
+        pilotRest: !!pilotRest && (pilotRest.heal > 0 || pilotRest.downAndOut),
         effects,
         hasEffects: effects.length > 0,
         hpDamaged: (sys.hp?.value ?? 0) < (sys.hp?.max ?? 0),
@@ -214,6 +240,18 @@ async function _postRestReport(mech, pilot, lines)
         content,
         speaker: { alias: pilot?.name ?? mech.name },
     });
+}
+
+async function _restoreMechWreck(mech)
+{
+    const sceneId = canvas.scene?.id;
+    if (!sceneId)
+        return;
+
+    if (game.user.isGM)
+        await restoreWreckOf(mech.id, sceneId);
+    else
+        await socketRequestWithAck('restoreWreck', { actorId: mech.id, sceneId }, { timeoutMs: 15000 });
 }
 
 async function _postReinitReport(mech, pilot)
@@ -343,9 +381,9 @@ async function _showEmergencyRest(mech, pilot)
         return { pulled, grant, contribution, total, required, canConfirm: total >= 4 };
     };
 
-    const content = await renderTemplate(TPL.emergency, data);
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.emergency, data);
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.emergencyRecovery'),
         content,
         buttons: {
@@ -367,6 +405,7 @@ async function _showEmergencyRest(mech, pilot)
                     const repairsValue = mech.system.repairs?.value ?? 0;
                     const fromPool = totalsData.contribution;
                     const fromSelf = Math.max(0, 4 - fromPool);
+                    await _restoreMechWreck(mech);
                     await mech.update({
                         'system.structure.value': 1,
                         'system.stress.value': 1,
@@ -392,7 +431,7 @@ async function _showEmergencyRest(mech, pilot)
         default: 'confirm',
         render: (html) =>
         {
-            const $app = html.closest('.app');
+            const $app = html.closest('.app, .application');
 
             const updateUi = () =>
             {
@@ -417,10 +456,11 @@ async function _showRegularRest(mech, pilot)
 {
     const allies = await _getAlliedMechs(mech);
     const data = _snapshotMech(mech, pilot, allies);
-    const content = await renderTemplate(TPL.menu, data);
+    const content = await foundry.applications.handlebars.renderTemplate(TPL.menu, data);
 
-    let resetHeat = false;
-    let clearEffects = false;
+    let resetHeat = data.heatNotZero;
+    let clearEffects = data.hasEffects;
+    let restPilot = data.pilotRest;
     let restoreHp = false;
     let structureRestore = 0;
     let stressRestore = 0;
@@ -446,7 +486,7 @@ async function _showRegularRest(mech, pilot)
 
     const pool = () => data.mech.repairs.value + _sumPulled(pulledByAlly) + gmGrantRef.value;
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.rest'),
         content,
         buttons: {
@@ -486,9 +526,22 @@ async function _showRegularRest(mech, pilot)
 
                     if (clearEffects && data.effects.length > 0)
                     {
-                        const ids = mech.effects.contents.map(/** @type {any} */ (e) => e.id);
+                        const ids = mech.effects.contents.filter(_isRestClearable).map(/** @type {any} */ (effect) => effect.id);
                         if (ids.length)
                             await mech.deleteEmbeddedDocuments('ActiveEffect', ids);
+                    }
+
+                    if (restPilot && pilot && data.pilot)
+                    {
+                        if (data.pilot.heal > 0)
+                            await updateRouted(pilot, { 'system.hp.value': data.pilot.healTo });
+
+                        for (const effectId of data.pilot.downEffectIds)
+                        {
+                            const effect = pilot.effects.get(effectId);
+                            if (effect)
+                                await deleteRouted(effect);
+                        }
                     }
 
                     /** @type {any[]} */
@@ -516,6 +569,10 @@ async function _showRegularRest(mech, pilot)
                         lines.push(`Repaired ${data.destroyedSystems[idx].name}`);
                     if (clearEffects && data.effects.length > 0)
                         lines.push(`Cleared ${data.effects.length} status effect(s)`);
+                    if (restPilot && data.pilot?.heal > 0)
+                        lines.push(`Restored ${data.pilot.heal} pilot HP`);
+                    if (restPilot && data.pilot?.downAndOut)
+                        lines.push('Cleared Down and Out');
                     lines.push(`Consumed ${costTotal} Repair${costTotal !== 1 ? 's' : ''}`);
                     for (const line of allyLines)
                         lines.push(line);
@@ -530,7 +587,7 @@ async function _showRegularRest(mech, pilot)
         default: 'confirm',
         render: (html) =>
         {
-            const $app = html.closest('.app');
+            const $app = html.closest('.app, .application');
 
             const updateUi = () =>
             {
@@ -575,6 +632,8 @@ async function _showRegularRest(mech, pilot)
                     resetHeat = next;
                 else if (action === 'clearEffects')
                     clearEffects = next;
+                else if (action === 'restPilot')
+                    restPilot = next;
                 else if (action === 'restoreHp')
                     restoreHp = next;
                 updateUi();

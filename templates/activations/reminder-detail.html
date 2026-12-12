@@ -1,0 +1,26 @@
+<div id="reaction-detail-panel" class="la-rx-detail">
+    <div class="la-rx-detail-head">
+        <span class="la-rx-detail-name">{{name}}</span>
+        <span class="detail-close la-rx-detail-close">&times; Close</span>
+    </div>
+    {{#if trigger}}
+    <div class="la-rx-detail-block">
+        <div class="la-rx-detail-tag">TRIGGER</div>
+        <div class="la-rx-detail-text">{{{trigger}}}</div>
+    </div>
+    {{/if}}
+    {{#if effect}}
+    <div class="la-rx-detail-block">
+        <div class="la-rx-detail-tag is-info">ACTION INFO</div>
+        <div class="la-rx-detail-text is-info">{{{effect}}}</div>
+    </div>
+    {{/if}}
+    <div class="la-rx-detail-meta">
+        <span class="la-rx-detail-pill is-frequency">
+            <i class="fas fa-sync"></i> {{frequency}}
+        </span>
+        <span class="la-rx-detail-pill is-{{typeKind}}">
+            <i class="fas {{typeIcon}}"></i> {{typeLabel}}
+        </span>
+    </div>
+</div>

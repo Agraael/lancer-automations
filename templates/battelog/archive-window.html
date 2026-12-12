@@ -1,0 +1,74 @@
+<div class="la-bla-root">
+    <div class="battelog-recap-head">
+        <div class="battelog-recap-head-left">
+            <div class="battelog-recap-kicker">COMBAT RECORDS : {{rows.length}} {{#if single}}ENTRY{{else}}ENTRIES{{/if}}</div>
+            <div class="battelog-recap-title">Battle Archive</div>
+            <div class="battelog-recap-meta">
+                <span class="battelog-recap-meta-item"><i class="fas fa-box-archive"></i> COMPENDIUM · BATTLE ARCHIVE</span>
+                <span class="battelog-recap-meta-dot">·</span>
+                <span class="battelog-recap-meta-item">{{counts.win}} SUCCESS · {{counts.partial}} PARTIAL · {{counts.lose}} FAILURE</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="battelog-recap-body">
+        <div class="battelog-recap-tab-panel is-active la-bla-panel">
+            <div class="battelog-recap-section-title">
+                <i class="fas fa-list"></i> Engagements
+                <span class="battelog-recap-section-rule"></span>
+                <span class="battelog-recap-section-note">NEWEST FIRST</span>
+            </div>
+
+            {{#if rows.length}}
+            <div class="la-bla-tools">
+                <div class="battelog-encounter-filter">
+                    {{#each filters}}
+                    <button type="button" class="battelog-encounter-filter-btn{{#if active}} is-active{{/if}}" data-la-filter="{{key}}" style="--dispo:{{color}}; --dispo-ink:#fff;">
+                        <i class="fas {{icon}}"></i>
+                        <span class="battelog-encounter-filter-lbl">{{label}}</span>
+                        <span class="battelog-encounter-filter-count">{{count}}</span>
+                    </button>
+                    {{/each}}
+                </div>
+                <input type="search" class="la-bla-search" placeholder="Search names, pilots, NPC classes" aria-label="Search">
+            </div>
+
+            <div class="la-bla-list">
+                {{#each rows}}
+                <div class="la-bla-row is-{{tone}}" data-uuid="{{uuid}}" data-tone="{{tone}}" data-search="{{search}}">
+                    <div class="la-bla-date"><span class="la-bla-day">{{day}}</span><span class="la-bla-mon">{{month}}</span></div>
+                    <div class="la-bla-main">
+                        <div class="la-bla-name">{{name}}</div>
+                        <div class="la-bla-meta">{{meta}}</div>
+                        <div class="la-bla-notes">{{#if mvp}}<i class="fas fa-star"></i> MVP {{mvp}}{{/if}}{{#if nemesis}}{{#if mvp}} · {{/if}}<i class="fas fa-skull-crossbones is-nem"></i> NEMESIS {{nemesis}}{{/if}}</div>
+                    </div>
+                    <div class="la-bla-squad">
+                        {{#each squad}}
+                        <span class="la-bla-face{{#if kia}} is-kia{{/if}}{{#if mvp}} is-mvp{{/if}}" style="--face-accent:{{accent}};" data-tooltip="{{callsign}}"><img src="{{img}}" alt=""></span>
+                        {{/each}}
+                    </div>
+                    <div class="la-bla-kills"><b>{{kills}}</b><span>KILLS</span></div>
+                    <div class="la-bla-stamp">{{{stamp}}}</div>
+                    <div class="la-bla-actions">
+                        <button type="button" data-action="openBattle"><i class="fas fa-folder-open"></i> OPEN</button>
+                        <button type="button" class="is-ghost" data-la-row-menu><i class="fas fa-ellipsis-vertical"></i></button>
+                    </div>
+                </div>
+                {{/each}}
+            </div>
+            <p class="la-bla-empty la-bla-no-match" hidden>No battle matches this filter.</p>
+            {{else}}
+            <p class="la-bla-empty">{{#if gm}}No battle saved yet. A battle is saved when the GM broadcasts its recap with Save this battle checked.{{else}}No saved battle you took part in yet.{{/if}}</p>
+            {{/if}}
+        </div>
+    </div>
+
+    <footer class="battelog-recap-foot">
+        <span class="battelog-recap-brand"><i class="fas fa-file-lines"></i> LANCER AUTOMATIONS · BATTLE ARCHIVE</span>
+        <button type="button" data-action="help" title="Show the Battle Log tour"><i class="fas fa-circle-question"></i></button>
+        {{#if isGM}}
+        <button type="button" data-action="importBattle" title="Import a battle log file"><i class="fas fa-file-import"></i></button>
+        {{/if}}
+        <button type="button" class="battelog-recap-dismiss" data-action="close">CLOSE</button>
+    </footer>
+</div>

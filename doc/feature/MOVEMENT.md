@@ -42,7 +42,7 @@ Each step costs:
 
 By movement type:
 
-- **Walking** adds a climb surcharge: the first unit of a climb has none, each unit after it costs 1 more. A 3-unit climb costs 5 (3 height + 2 surcharge). Flying, the climber status and an elevation immunity bonus remove the surcharge.
+- **Walking** adds a climb surcharge: the first unit of a climb has none, each unit after it costs 1 more. A 3-unit climb costs 5 (3 height + 2 surcharge). Flying, the climber status and a climber movement bonus remove the surcharge.
 - **Flying** follows the highest terrain it crosses and holds altitude over dips. No surcharge.
 - **Jumping** one cell across, rising no more than the token's SIZE, costs double the horizontal distance. The climb is free and only the landing cell's terrain counts. A longer or higher jump costs the same as walking.
 
@@ -106,14 +106,21 @@ Press **M** outside a drag for the **movement wheel**, a radial picker. During a
 
 ---
 
+## Straight-line movement
+
+Flying, Jump and the **Straight Line** status move in straight lines, and vehicles get it from Limited Handling. A turn ends the move action, and the rest of it is lost. Press **C** during a drag to switch it for that drag.
+
+---
+
 ## Keybinds
 
-V, B, M, X and Z are rebindable under **Configure Controls → Lancer Automations**. E and Q are Foundry's own zoom-in / zoom-out keys, so you rebind them under **Core**.
+V, B, C, M, X and Z are rebindable under **Configure Controls → Lancer Automations**. E and Q are Foundry's own zoom-in / zoom-out keys, so you rebind them under **Core**.
 
 | Key | What it does |
 |-----|--------------|
 | **V** (toggle) | **Free Move / Action**: press it during a drag to make that move free. It doesn't spend the movement cap and ignores terrain penalties. Outside a drag, while it's on, an action clicked in the TAH spends no action. Every drag starts with it off. |
 | **B** (toggle) | **Debug movement**: press it during a drag to make that move skip automation (no `onMove`, no history, no engagement update). Foundry still records it. Every drag starts with it off. |
+| **C** | **Toggle Straight Line**: switch [straight-line movement](#straight-line-movement) on or off for this drag. |
 | **M** | **Movement wheel**: open the picker (outside a drag). |
 | **Tab** | Cycle the movement type mid-drag. Foundry core key, rebind it under **Core**. |
 | **X** | **Toggle Pathfinding**: flips drag pathfinding on or off for this session. Needs Pathfind Drag Movement on. |

@@ -1,0 +1,5 @@
+{{#each tokens}}<div class="la-selected-target{{#if active}} is-current{{/if}}" data-token-index="{{@index}}">
+    <img src="{{{img}}}" alt="{{{name}}}">
+    <span class="la-selected-target-name">{{{name}}}</span>
+    <span class="la-card-push">{{#if planned}}<i class="fas fa-check la-card-planned"></i>{{else}}<i class="fas fa-arrow-right la-card-pending"></i>{{/if}}</span>
+</div>{{/each}}

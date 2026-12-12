@@ -59,8 +59,6 @@ export function bindKeybindingEditor(app, $html)
         app.render(true);
     };
 
-    const placeholderStyle = 'flex:0 0 auto; padding:2px 10px; height:24px; line-height:20px; border:1px solid var(--primary-color, #991e2a); background:rgba(153,30,42,0.08); color:var(--primary-color, #991e2a); border-radius:3px; font-family:inherit; font-size:0.78em; font-style:italic; margin:0; cursor:default;';
-
     $html.find('.la-kb-key').on('click', (/** @type {any} */ ev) =>
     {
         ev.preventDefault();
@@ -74,7 +72,7 @@ export function bindKeybindingEditor(app, $html)
 
         const original = btn.outerHTML;
         const placeholder = document.createElement('span');
-        placeholder.style.cssText = placeholderStyle;
+        placeholder.className = 'la-kb-capture';
         placeholder.textContent = localize('LA.settingsMenus.pressKey');
         btn.replaceWith(placeholder);
         captureKey(async (binding) =>
@@ -130,7 +128,7 @@ export function bindKeybindingEditor(app, $html)
             return;
 
         const placeholder = document.createElement('span');
-        placeholder.style.cssText = placeholderStyle;
+        placeholder.className = 'la-kb-capture';
         placeholder.textContent = localize('LA.settingsMenus.pressKey');
         const resetBtn = binds.querySelector('.la-kb-reset');
         binds.insertBefore(placeholder, resetBtn);
@@ -170,7 +168,7 @@ export function bindConfigSearch(app, $html, applyAllSectionStates)
             $el.html(orig);
     };
 
-    const MARK_OPEN = '<mark style="background:#f8d96b;color:#111;padding:0 1px;border-radius:2px;">';
+    const MARK_OPEN = '<mark class="la-search-mark">';
     const MARK_CLOSE = '</mark>';
 
     const highlightIn = (/** @type {any} */ $el, /** @type {RegExp} */ re) =>
@@ -231,7 +229,7 @@ export function bindConfigSearch(app, $html, applyAllSectionStates)
         const filtering = !!normalizedQuery || newOnly;
         $clear.toggleClass('visible', filtering);
         $newFilter.prop('hidden', !newOnly);
-        app.element.find('form.la-config-form').toggleClass('la-searching', filtering);
+        $(app.element).find('.la-config-form').toggleClass('la-searching', filtering);
         const re = normalizedQuery ? new RegExp(escapeRe(normalizedQuery), 'gi') : null;
         const titleHit = (/** @type {string} */ text) => String(text ?? '').toLowerCase().includes(normalizedQuery);
         $html.find('.tab').each((/** @type {number} */ _i, /** @type {any} */ tab) =>

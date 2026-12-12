@@ -1,0 +1,29 @@
+{{#*inline "field"}}<label class="la-news-field">
+            <span>{{{label}}}{{#if required}} <span class="la-news-req">*</span>{{/if}}</span>
+            {{#if isSelect}}<select name="{{{name}}}" {{#if required}}required{{/if}}><option value=""></option>{{#each options}}<option value="{{value}}">{{{label}}}</option>{{/each}}</select>{{else if isTextarea}}<textarea name="{{{name}}}" {{#if required}}required{{/if}} {{#if placeholder}}placeholder="{{placeholder}}"{{/if}} rows="3"></textarea>{{else}}<input type="{{{type}}}" name="{{{name}}}" {{#if required}}required{{/if}} {{#if placeholder}}placeholder="{{placeholder}}"{{/if}} {{#if hasMin}}min="{{{min}}}"{{/if}} {{#if hasMax}}max="{{{max}}}"{{/if}}/>{{/if}}
+        </label>{{/inline~}}
+<div class="la-news-entry">
+    <div class="la-news-title">{{{title}}}</div>
+    {{#if showDate}}<div class="la-news-date">{{{date}}}</div>{{/if}}
+    <div class="la-news-body">{{{body}}}</div>
+    {{#if link}}<a class="la-news-link" href="{{link.href}}" target="_blank" rel="noopener">
+        {{#if link.image}}<img class="la-news-thumb" src="{{link.image}}" alt="" onerror="this.style.display='none'">{{/if}}
+        <div class="la-news-link-text">
+            <div class="la-news-link-label">{{link.label}}</div>
+            {{#if link.note}}<div class="la-news-link-note">{{link.note}}</div>{{/if}}
+            {{#if link.host}}<div class="la-news-link-host">{{link.host}}</div>{{/if}}
+        </div>
+    </a>{{/if}}
+    {{#if poll}}<div class="lancer-poll la-news-poll" data-poll-id="{{{poll.id}}}" data-poll-table="{{{poll.table}}}">
+        {{#if poll.title}}<div class="la-news-poll-title">{{{poll.title}}}</div>{{/if}}
+        {{#if poll.intro}}<div class="la-news-poll-intro">{{{poll.intro}}}</div>{{/if}}
+        {{#if poll.expired}}<div class="la-news-poll-note">This poll closed on {{{poll.expiresAt}}}.</div>{{else if poll.responded}}<div class="la-news-poll-note is-done"><i class="fas fa-check"></i> Thanks, your response was recorded.</div>{{else}}{{#if poll.expiresAt}}<div class="la-news-poll-closes"><i class="far fa-clock"></i> Closes on {{{poll.expiresAt}}}.</div>{{/if}}
+        <form class="poll-form la-news-poll-form">
+            {{#each poll.fields}}{{> field}}{{/each}}
+            <div class="la-news-poll-actions">
+                <button type="submit" class="la-news-poll-submit">Submit</button>
+                <span class="poll-status"></span>
+            </div>
+        </form>{{/if}}
+    </div>{{/if}}
+</div>

@@ -11,6 +11,7 @@ import { getSettingEnabled } from '../setup/settings-register.js';
 import { formulaBounds } from '../tools/roll-utils.js';
 import { getCornerStack } from '../tools/corner-stack.js';
 import { localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const PANEL_ID = 'la-uplink-panel';
 const LIVE_TICK_MS = 400;
@@ -213,25 +214,17 @@ function barHtml(liveRolls, selectedId)
     const chips = liveRolls.map(entry =>
     {
         const kindLabel = entry.kind === 'hase' ? (entry.checkLabel || KIND_SHORT.hase) : (KIND_SHORT[entry.kind] || entry.kind);
-        const label = `${entry.actorName || entry.userName} · ${kindLabel}`;
-        const selectedClass = entry.id === selectedId ? ' on' : '';
-        return `<button type="button" class="lau-roll-chip lancer-chip ${KIND_CHIP[entry.kind] || 'lancer-dark'}${selectedClass}" data-roll="${entry.id}"><span>${label}</span></button>`;
-    }).join('');
+        return { id: entry.id, label: `${entry.actorName || entry.userName} · ${kindLabel}`, chipClass: KIND_CHIP[entry.kind] || 'lancer-dark', on: entry.id === selectedId };
+    });
 
-    return `
-        <span>Uplink · ${liveRolls.length}</span>
-        ${chips}
-        <span class="lau-spacer"></span>
-        <button type="button" data-action="tour" data-tooltip="${localize('LA.configUi.startTour')}"><i class="fas fa-circle-question"></i></button>
-        <button type="button" data-action="refresh" title="Fail-safe refresh">↻</button>
-        <button type="button" data-action="close">✕</button>`;
+    return renderLATemplateSync('uplink/bar.html', { count: liveRolls.length, chips, tourTip: localize('LA.configUi.startTour') });
 }
 
 export function uplinkPanelPreview(liveRolls, selectedId)
 {
     const panel = document.createElement('div');
     panel.id = PANEL_ID;
-    panel.innerHTML = `<div class="lau-bar">${barHtml(liveRolls, selectedId)}</div><div class="lau-view"></div>`;
+    panel.innerHTML = renderLATemplateSync('uplink/panel.html', { bar: barHtml(liveRolls, selectedId) });
     const snapshot = entrySnapshot(liveRolls.find(entry => entry.id === selectedId));
     if (snapshot)
         panel.querySelector('.lau-view').appendChild(buildMirrorCard(snapshot));
@@ -281,7 +274,7 @@ export function openUplinkPanel()
 
     const panel = document.createElement('div');
     panel.id = PANEL_ID;
-    panel.innerHTML = `<div class="lau-bar"></div><div class="lau-view"></div>`;
+    panel.innerHTML = renderLATemplateSync('uplink/panel.html', { bar: '' });
 
     panel.addEventListener('click', (event) =>
     {

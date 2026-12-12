@@ -1,0 +1,22 @@
+<div class="lancer-action-buttons la-ws-toolbar">
+    <button type="button" class="lancer-action-btn la-ws-back"><i class="fas fa-arrow-left"></i> Back</button>
+    <span class="la-ws-author-title">{{author}}</span>
+    <button type="button" class="lancer-action-btn la-ws-github"><i class="fab fa-github"></i> Open on GitHub</button>
+</div>
+<div class="scrollable ws-scroll">
+    {{#unless hasList}}<p class="notes la-ws-nolist">No List.md provided.</p>{{/unless}}
+    {{#if unlisted.length}}
+    <div class="reaction-list flexcol la-ws-unlisted">
+        <div class="reaction-header flexrow"><span class="col-name">Not listed in List.md</span><span class="col-controls"></span></div>
+        {{#each unlisted}}
+        <div class="reaction-item flexrow">
+            <span class="col-name"><span class="la-ws-file" data-path="{{path}}">{{> "modules/lancer-automations/templates/workshop/file-control.html" control}}</span></span>
+            <span class="col-controls"></span>
+        </div>
+        {{/each}}
+    </div>
+    {{/if}}
+</div>
+<div class="lancer-action-buttons la-ws-footer">
+    <button type="button" class="lancer-action-btn la-ws-import-selected"><i class="fas fa-file-import"></i> Import selected (<span class="la-ws-count">{{count}}</span>)</button>
+</div>

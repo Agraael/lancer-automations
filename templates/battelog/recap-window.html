@@ -1,0 +1,54 @@
+<div class="battelog-recap-head">
+    <div class="battelog-recap-head-left">
+        <div class="battelog-recap-kicker">{{kicker}}</div>
+        <div class="battelog-recap-title">Battle Log{{#if archived}}<span class="la-bl-archived-tag"><i class="fas fa-box-archive"></i> ARCHIVED</span>{{/if}}</div>
+        <div class="battelog-recap-meta">
+            <span class="battelog-recap-meta-item"><i class="fas fa-calendar-day"></i> {{date}}</span>
+            <span class="battelog-recap-meta-dot">·</span>
+            <span class="battelog-recap-meta-item">{{rounds}} ROUNDS{{#if turns}} / {{turns}} TURNS{{/if}}</span>
+            <span class="battelog-recap-meta-dot">·</span>
+            <span class="battelog-recap-meta-item">{{realtime}}</span>
+            <span class="battelog-recap-meta-dot">·</span>
+            <span class="battelog-recap-meta-item">{{combatants}} COMBATANTS</span>
+        </div>
+    </div>
+    <div class="battelog-recap-head-right">
+        {{{stamp}}}
+    </div>
+</div>
+
+<nav class="battelog-recap-tabbar">
+    <button type="button" class="battelog-recap-tab on" data-tab="squad"><i class="fas fa-users"></i> SQUAD</button>
+    <button type="button" class="battelog-recap-tab" data-tab="encounter"><i class="fas fa-users-line"></i> ENCOUNTER</button>
+    <button type="button" class="battelog-recap-tab" data-tab="telemetry"><i class="fas fa-chart-line"></i> TELEMETRY</button>
+    {{#if timelineTab}}
+    <button type="button" class="battelog-recap-tab" data-tab="timeline"><i class="fas fa-scroll"></i> LOGS</button>
+    {{/if}}
+</nav>
+
+<div class="battelog-recap-body">
+    <div class="battelog-recap-tab-panel is-active" data-tab-panel="squad">{{{squadTab}}}</div>
+    <div class="battelog-recap-tab-panel" data-tab-panel="encounter">{{{encounterTab}}}</div>
+    <div class="battelog-recap-tab-panel" data-tab-panel="telemetry">{{{telemetryTab}}}</div>
+    {{#if timelineTab}}
+    <div class="battelog-recap-tab-panel" data-tab-panel="timeline">{{{timelineTab}}}</div>
+    {{/if}}
+</div>
+
+<footer class="battelog-recap-foot">
+    <span class="battelog-recap-brand"><i class="fas fa-file-lines"></i> LANCER AUTOMATIONS · BATTLE LOG</span>
+    {{{themeName}}}
+    {{#if archived}}
+    <button type="button" class="battelog-recap-replay" data-action="replay" title="Replay the debrief">
+        <i class="fas fa-terminal"></i>
+    </button>
+    {{/if}}
+    <button type="button" class="battelog-recap-theme-mute" data-action="toggle-theme" title="Mute theme">
+        <i class="fas fa-volume-high"></i>
+    </button>
+    <button type="button" class="battelog-recap-share" data-action="share"
+        title="Save the squad as an image (Shift-click to copy to clipboard)">
+        <i class="fas fa-camera"></i>
+    </button>
+    <button type="button" class="battelog-recap-dismiss" data-action="dismiss">DISMISS</button>
+</footer>

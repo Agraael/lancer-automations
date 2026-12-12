@@ -1,0 +1,34 @@
+<div class="la-card-force" data-live-host>
+    <div class="la-card-force-dc" data-role="dc-line"></div>
+    <div class="la-card-force-row">
+        <span class="la-card-force-label">Skill</span>
+        <div class="la-card-force-stats" data-role="skill">
+            <button type="button" class="la-card-force-stat" data-skill="HULL">HULL</button>
+            <button type="button" class="la-card-force-stat" data-skill="AGI">AGI</button>
+            <button type="button" class="la-card-force-stat" data-skill="SYS">SYS</button>
+            <button type="button" class="la-card-force-stat" data-skill="ENG">ENG</button>
+        </div>
+    </div>
+    <div class="la-card-force-row">
+        <span class="la-card-force-label">Save vs</span>
+        <div class="accdiff-ranges flexrow svelte-13q4b2q la-card-force-pick">
+            <button type="button" data-role="pick-savevs" class="range-button la-accdiff-target-button svelte-13q4b2q la-card-force-pick-btn">
+                <i class="fas fa-crosshairs"></i> <span data-role="savevs-label" class="la-card-ellipsis">Pick actor (optional)</span>
+            </button>
+        </div>
+        <span data-role="clear-savevs" title="Clear" class="la-card-clear" style="display:none;"><i class="fas fa-times"></i></span>
+    </div>
+    <div class="accdiff-grid__section svelte-13q4b2q la-card-force-section">
+        <span class="accdiff-weight flex-center flexrow">Targets</span>
+        <div class="accdiff-ranges flexrow svelte-13q4b2q" data-role="target-row"></div>
+    </div>
+    <div class="la-forcecheck-targets" data-role="target-list">
+        <div class="la-empty-state">No targets</div>
+    </div>
+    <label class="la-card-sendowner">
+        <input type="checkbox" data-role="sendowner" checked class="la-card-check"> Send each roll to the token's owner
+    </label>
+    <button type="button" data-action="run-forcecheck" class="lancer-button lancer-secondary submit default la-card-run is-spaced" disabled>
+        <i class="mdi mdi-alert-circle-check-outline"></i> FORCE CHECK
+    </button>
+</div>

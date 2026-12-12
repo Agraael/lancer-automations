@@ -606,6 +606,7 @@ body.crlngn-ui.crlngn-scene-nav #la-carousel {
 }
 
 #la-carousel .lac-act.is-used {
+    color: #555555;
     opacity: 0.45;
 }
 
@@ -735,6 +736,12 @@ body.crlngn-ui.crlngn-scene-nav #la-carousel {
     color: #e50000;
     opacity: 0.85;
     text-decoration: none;
+}
+
+#la-carousel .lac-name-text .la-name-num {
+    top: -0.4em;
+    margin-left: 1px;
+    font-size: 0.9em;
 }
 
 #la-carousel .lac-status {
@@ -915,6 +922,48 @@ body.crlngn-ui.crlngn-scene-nav #la-carousel {
     z-index: -1;
     background: #1c1c1c;
     clip-path: inherit;
+}
+
+#la-carousel .lac-dep-sum {
+    display: none;
+}
+
+#la-carousel .lac-strip.is-overlap .lac-slot.win-l > .lac-deps > .lac-dep:not(.lac-dep-sum),
+#la-carousel .lac-strip.is-overlap .lac-slot.win-r > .lac-deps > .lac-dep:not(.lac-dep-sum) {
+    display: none;
+}
+
+#la-carousel .lac-strip.is-overlap .lac-slot.win-l > .lac-deps > .lac-dep-sum,
+#la-carousel .lac-strip.is-overlap .lac-slot.win-r > .lac-deps > .lac-dep-sum {
+    --d: min(calc(var(--lac-size) * 0.3), calc(var(--lac-size) * 1.25 - var(--ov, 0px) + 6px));
+    display: block;
+}
+
+#la-carousel .lac-strip.is-overlap .lac-slot.is-active.win-l > .lac-deps > .lac-dep-sum,
+#la-carousel .lac-strip.is-overlap .lac-slot.is-active.win-r > .lac-deps > .lac-dep-sum {
+    --d: min(calc(var(--lac-size) * 0.3), calc(var(--lac-size) * 1.45 - var(--ov, 0px) + 6px));
+}
+
+#la-carousel .lac-strip.is-overlap .lac-slot.win-r > .lac-deps {
+    padding-left: max(1px, calc(var(--ov, 0px) - 7px));
+}
+
+#la-carousel .lac-dep-sum::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 0;
+    height: 0;
+    border-top: 6px solid var(--team);
+    border-left: 6px solid transparent;
+}
+
+#la-carousel .lac-dep-sum > .lac-dep-n {
+    top: auto;
+    bottom: 1px;
+    right: 2px;
+    font-size: calc(var(--lac-size) * 0.13);
 }
 
 #la-carousel .lac-bar {

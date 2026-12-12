@@ -1,6 +1,7 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { escapeHtml, localize } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { getCornerStack, isCornerBusy } from '../tools/corner-stack.js';
 import { getHiddenForMe, getPanelSize, getWorldClocks, hideWorldClockForMe, isClockWindowEnabled, isWorldClockShownTo, openWorldClocksDialog, setPanelSize, setWorldClockValue, showHiddenForMe, worldClockActions, worldClockChip, worldClockFill } from '../tools/world-clocks.js';
 import { pinnedClocks, unpinClock } from '../tools/clock-pins.js';
@@ -117,7 +118,7 @@ function sectionLabels(entries)
 
 function buildRow(entry)
 {
-    return htmlToElement(`<div class="lawc-row" data-key="${entry.key}"><span class="lawc-pie-slot"></span><span class="lawc-name"></span><span class="lawc-chip"></span></div>`);
+    return htmlToElement(renderLATemplateSync('clocks/row.html', { key: entry.key }));
 }
 
 function paintChip(row, chip)
@@ -218,7 +219,7 @@ function blockItems(entries)
         .filter(({ list }) => list.length)
         .map(({ section, list }) => ({
             key: `block:${section}`,
-            build: () => htmlToElement(`<div class="lawc-block" data-key="block:${section}"><div class="lawc-section"></div><div class="lawc-flow"></div></div>`),
+            build: () => htmlToElement(renderLATemplateSync('clocks/block.html', { section })),
             paint: (node) =>
             {
                 const label = node.querySelector('.lawc-section');
@@ -277,7 +278,7 @@ function showPeek(panel, entry)
 {
     const known = peeks.get(entry.key);
     clearTimeout(known?.timer);
-    const node = known?.node ?? htmlToElement('<div class="lawc-peek"><span class="lawc-name"></span><span class="lawc-count"></span></div>');
+    const node = known?.node ?? htmlToElement(renderLATemplateSync('clocks/peek.html'));
     node.style.setProperty('--lawc-tone', entry.fill);
     node.classList.toggle('lawc-row--done', entry.value >= entry.max);
     node.querySelector('.lawc-name').textContent = displayName(entry);
@@ -503,8 +504,13 @@ function watchPanelShift(panel)
 
 function panelHtml()
 {
-    const addButton = game.user.isGM ? `<button type="button" data-action="add" data-tooltip="${localize('LA.common.add')}"><i class="lawc-empty-icon mdi mdi-clock-outline"></i><i class="fas fa-plus"></i></button>` : '';
-    return `<div id="${PANEL_ID}"><div class="lau-bar"><span class="lawc-title"></span><span class="lau-spacer"></span><button type="button" data-action="unhide" data-tooltip="${localize('LA.clocks.showHidden')}" hidden><i class="mdi mdi-eye-off"></i> <span class="lawc-hidden-count"></span></button>${addButton}<button type="button" data-action="tour" data-tooltip="${localize('LA.configUi.startTour')}"><i class="fas fa-circle-question"></i></button><button type="button" data-action="size"><i class="mdi mdi-chevron-up"></i></button></div><div class="lawc-frame lawc-main"><div class="lawc-list"></div></div></div>`;
+    return renderLATemplateSync('clocks/panel.html', {
+        panelId: PANEL_ID,
+        isGM: game.user.isGM,
+        addTip: localize('LA.common.add'),
+        hiddenTip: localize('LA.clocks.showHidden'),
+        tourTip: localize('LA.configUi.startTour'),
+    });
 }
 
 function createPanel()

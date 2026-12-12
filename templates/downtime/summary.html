@@ -1,0 +1,37 @@
+<div class="lancer-automations-downtime-report">
+    {{#if diegetic}}<p class="la-dt-session">Omninet session id: {{{sessionId}}} <span class="la-dt-open">(OPEN)</span></p>{{/if}}
+    <h2 class="lancer-border-primary la-dt-title">{{{pilotName}}}: Downtime Report</h2>
+    {{#if diegetic}}<p class="la-dt-argus">All data indexed and analyzed by UAD ARGUS class NHP</p>{{/if}}
+    <br />
+    <h3 class="lancer-border-primary la-dt-title is-spaced">{{{terms.mission}}}: <b>{{{campaign}}}</b></h3>
+    <div>
+        <div class="la-dt-rail">
+            <p class="la-dt-line"><b>{{{terms.location}}}</b>: {{{location}}}</p>
+
+            <p class="la-dt-line"><b>{{{terms.activity}}}</b>: {{{activity}}}</p>
+
+            <p class="la-dt-line"><b>{{{terms.objective}}}</b>: {{{objective}}}</p>
+
+            <p class="la-dt-line"><b>{{{terms.skill}}}</b>: {{{trigger}}}</p>
+            {{#if overrideRoll}}<p class = "horus--subtle la-dt-alert"><b>**ALERT:</b> OVERRIDE ENABLED<b>**</b></p>{{/if}}
+            <p class="la-dt-line"><b>{{{terms.roll}}}</b>: <span class="horus--subtle">{{{rollResult}}}</span></p>
+        </div>
+        <p><b>{{{terms.pilotNote}}}</b>: <i>{{{longDesc}}}</i></p>
+        <div class="la-dt-rail is-info">
+            {{{info}}}
+        </div>
+        <div id="overrideNotes">
+                {{#if manualRoll}}<p class="la-dt-manual-note"><b>MANUAL ROLL MODE:</b> Physical dice result entered by player ({{{manualRoll}}})</p>{{/if}}
+                {{#each notes}}<p class="la-dt-override-note"><b>Override Note:</b>{{{this}}}</p>{{/each}}
+        </div>
+        <br />
+        <h3 class="lancer-border-primary la-dt-title">Downtime Activity Complete.</h3>
+        <div class="la-dt-block">
+            <p><i>Record any resultant outcomes or consequences, if applicable.</i></p>
+            <textarea placeholder="{{{placeholders.summary}}}" class="lancer-automations-downtime-notes" id="pilotEvaluate"></textarea>
+        </div>
+        <p class="la-dt-or"> --- OR --- </p>
+        <label for="default_override">Static Override Value: </label><input id="staticOverride" class="la-dt-num" name="default_override" placeholder="1-100" type="number" min="1" max="100">
+        <textarea placeholder="{{{placeholders.fullOverride}}}" class="lancer-automations-downtime-notes is-short has-gap" type="text" id="staticOverrideNote"></textarea>
+    </div>
+</div>

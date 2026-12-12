@@ -457,6 +457,23 @@ api.playBurstFX(triggerData.target, {
 
 </details>
 
+<details id="playBasicAttackFX">
+<summary><b><code>playBasicAttackFX</code></b> <sup>async</sup> → <code>Promise&lt;void&gt;</code></summary>
+
+<br>
+
+```js
+await api.playBasicAttackFX(sourceToken, targets, { melee })
+```
+
+Plays the default Basic Attack FX (`melee: true` for the melee one) from `sourceToken` to each target. Needs the Additional Default Weapon Effects setting, Sequencer and Lancer Weapon FX.
+
+```js
+await api.playBasicAttackFX(drone, [target]);
+```
+
+</details>
+
 The preset is used through Sequencer's `.preset()`, not through `api`.
 
 <details id="la_scaleToBurst">
@@ -483,5 +500,56 @@ new Sequence()
         .preset("la_scaleToBurst", 1)
     .play();
 ```
+
+</details>
+
+### Action FX
+
+Every LA action FX is under `api.actionFX` (`api.actionFX.playFallFX(token)`, ...). For an FX in your own automation, start from `fxSequence` so it follows the Action FX setting and volume.
+
+<details id="fxSequence">
+<summary><b><code>actionFX.fxSequence</code></b> → <code>Sequence|null</code><br><b><code>actionFX.fxVolume</code></b> → <code>number</code></summary>
+
+<br>
+
+```js
+const seq = api.actionFX.fxSequence()
+const volume = api.actionFX.fxVolume(key)
+```
+
+`fxSequence` returns a Sequence tagged as LA's (isometric scenes reshape LA effects by that tag), or `null` when Action FX is off or Sequencer or Lancer Weapon FX is missing. `fxVolume` is the volume of an Action FX sound key, with the master volume applied, `0` when that sound is switched off.
+
+| Param | Type | Default | Description |
+|:------|:-----|:--------|:------------|
+| <kbd>key</kbd> | `string` | `"itemFx"` | Action FX sound key. `itemFx` is the shared "Item FX" toggle |
+
+```js
+const seq = api.actionFX.fxSequence();
+if (seq)
+{
+    await seq
+        .sound().file("modules/lancer-automations/FX/audio/extra/GrenadeExpl.wav").volume(api.actionFX.fxVolume())
+        .effect().file("jb2a.explosion.01.orange").atLocation(token).preset("la_scaleToBurst", 1)
+        .play();
+}
+```
+
+</details>
+
+<details id="playBarrierFX">
+<summary><b><code>actionFX.playBarrierFX</code></b> <sup>async</sup> → <code>Promise&lt;void&gt;</code></summary>
+
+<br>
+
+```js
+await api.actionFX.playBarrierFX(fromToken, toToken)
+```
+
+A blue flash, then a barrier panel halfway between the two tokens, square to the line between them, for about 2.6 s. No sound. Free JB2A gets the grey panel tinted blue.
+
+| Param | Type | Description |
+|:------|:-----|:------------|
+| <kbd>fromToken</kbd> | `Token` | One end |
+| <kbd>toToken</kbd> | `Token` | Other end |
 
 </details>

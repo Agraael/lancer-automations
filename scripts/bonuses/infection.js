@@ -20,6 +20,7 @@ import { broadcastFloatTokenText, floatTokenText } from '../tools/float-text.js'
 import { MODULE_ID } from '../tools/constants.js';
 import { localize, localizeFormat, signedNumber } from '../tools/string-utils.js';
 import { LANCER_ACTOR_TYPES } from '../utils/lancer-token.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 // Pending infection for preCreateChatMessage to modify the "took X damage" message
 let _pendingInfection = null;
@@ -173,41 +174,6 @@ export async function injectInfectionDamageType()
 
     if (patched)
         console.log(`${MODULE_ID} | Added "Infection" to ${patched} DamageField choice list(s)`);
-}
-
-export function injectInfectionCSS()
-{
-    if (document.getElementById('la-infection-css'))
-        return;
-
-    const style = document.createElement('style');
-    style.id = 'la-infection-css';
-    style.textContent = `
-        /* Infection damage type icon: SVG inline, matched to CCI font glyph sizing */
-        .cci-infection::before {
-            content: "";
-            display: inline-block;
-            width: 1em;
-            height: 1em;
-            background: url("modules/lancer-automations/icons/infection.svg") center/contain no-repeat;
-            vertical-align: -0.15em;
-            /* Default: white, matches all other CCI damage icons */
-            filter: brightness(0) invert(1);
-        }
-        .damage--infection {
-            color: #1a8a3a;
-        }
-        /* Green tint: actor sheet weapon damage display (has i--dark + damage-- class), damage HUD, and TTA tooltip */
-        i.i--dark.damage--infection.cci-infection::before,
-        .damage-hud .cci-infection::before,
-        #damage-hud .cci-infection::before,
-        .token-tooltip-alt-tooltip-container .cci-infection::before,
-        form[id^="accdiff"] .cci-infection::before,
-        .lau-dmg .cci-infection::before {
-            filter: brightness(0) saturate(100%) invert(45%) sepia(60%) saturate(500%) hue-rotate(80deg) brightness(0.9);
-        }
-    `;
-    document.head.appendChild(style);
 }
 
 // InfectionFlow: end-of-turn infection check, mirrors BurnFlow but uses Heat + system.infection.
@@ -738,16 +704,11 @@ export async function applyInfection(actor, amount)
 
     await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor }),
-        content: `
-            <div class="card clipped-bot" style="margin:0">
-                <div class="lancer-header lancer-primary" style="padding:4px 8px;">
-                    <i class="cci cci-infection i--m"></i> ${localize('LA.infection.cardTitle')}
-                </div>
-                <div class="effect-text" style="padding:4px 8px;">
-                    ${localizeFormat('LA.infection.cardBody', { name: actor.name, amount })}
-                    ${localizeFormat('LA.infection.cardTotal', { total: currentInfection + amount })}
-                </div>
-            </div>`
+        content: renderLATemplateSync('chat/infection-card.html', {
+            title: localize('LA.infection.cardTitle'),
+            body: localizeFormat('LA.infection.cardBody', { name: actor.name, amount }),
+            total: localizeFormat('LA.infection.cardTotal', { total: currentInfection + amount }),
+        })
     });
 }
 
@@ -790,24 +751,7 @@ export function onRenderActorSheetInfection(app, html, _data)
 function _injectInfectionBaseSheet(jHtml, $burnCard, actor, infection)
 {
 
-    const actorUuid = actor.uuid;
-
-    const infectionCard = `
-    <div class="card clipped la-infection-stat">
-      <div class="lancer-header lancer-primary ">
-        <i class="cci cci-infection i--m i--light header-icon"> </i>
-        <span class="major">INFECTION</span>
-      </div>
-      <div class="stat-flow-container">
-        <a class="lancer-flow-button lancer-button la-infection-flow-button" data-uuid="${actorUuid}" data-flow-type="InfectionFlow" data-tooltip="${localize('LA.infection.rollTip')}">
-          <i class="fas cci cci-infection i--dark i--s"></i>
-        </a>
-        <input class="lancer-stat" type="number" name="system.infection" value="${infection}" data-dtype="Number" />
-      </div>
-    </div>
-    `;
-
-    const $card = $(infectionCard);
+    const $card = $(renderLATemplateSync('actor-sheet/infection-stat.html', { actorUuid: actor.uuid, infection, rollTip: localize('LA.infection.rollTip') }));
     $card.find('.la-infection-flow-button').on('click', () =>
     {
         if (infection > 0)
@@ -830,13 +774,5 @@ function _injectInfectionAltSheet(jHtml, $altBurnInput, actor, infection)
     if (!$burnDiv.length)
         return;
 
-    const infectionAlt = `
-        <div class="la-flexcol -divider -flex0 -width3ch -textaligncenter -glow-prmy -margin0-r la-infection-alt"
-             style="--la-primary-color: #1a8a3a; margin-left: 4px;">
-            <input class="la-damage__input la-shadow -medium -inset la-text-text -width7 -heightfull -bordersround-lrt -small -bordersoff"
-                   type="number" name="system.infection" value="${infection}" data-dtype="Number" />
-            <span class="la-damage__span -fontsizesmall -heightfull -lineheight3">INFX</span>
-        </div>`;
-
-    $burnDiv.after(infectionAlt);
+    $burnDiv.after(renderLATemplateSync('actor-sheet/infection-alt.html', { infection }));
 }

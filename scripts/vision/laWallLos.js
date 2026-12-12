@@ -6,6 +6,7 @@ import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, getLAFlags } from '../tools/flag-utils.js';
 import { syncHardCoverFlags } from '../tools/template-actors.js';
 import { isExecutorGM } from '../utils/lancer-token.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 const FLAG_KEY = 'losBlock';
 const SETTING_FLAG_ONLY = 'lancerLosFlagOnly';
 const EDGE_PREFIX = 'la-wall-los-';
@@ -156,18 +157,7 @@ function _onRenderWallConfig(app, html)
 
     if (!anchor)
         return;
-    anchor.insertAdjacentHTML('afterend', `
-        <fieldset>
-            <legend>Lancer Automations</legend>
-            <div class="form-group">
-                <label>Blocks LA Line of Sight</label>
-                <div class="form-fields">
-                    <input type="checkbox" name="flags.${MODULE_ID}.${FLAG_KEY}" ${checked ? 'checked' : ''}>
-                </div>
-                <p class="hint">Blocks Lancer line of sight, not Foundry vision.</p>
-            </div>
-        </fieldset>
-    `);
+    anchor.insertAdjacentHTML('afterend', renderLATemplateSync('vision/wall-los.html', { moduleId: MODULE_ID, flagKey: FLAG_KEY, checked }));
     app.setPosition?.({ height: 'auto' });
 }
 

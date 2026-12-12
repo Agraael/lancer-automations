@@ -1,0 +1,13 @@
+<div class="la-card-contest-setup" data-live-host>
+    <div class="la-card-contest">
+        {{> "modules/lancer-automations/templates/cards/contest-col.html" side="a" name="Contender A"}}
+        <div class="la-card-contest-vs">VS</div>
+        {{> "modules/lancer-automations/templates/cards/contest-col.html" side="b" name="Contender B"}}
+    </div>
+    <label class="la-card-sendowner is-spaced">
+        <input type="checkbox" data-role="sendowner" checked class="la-card-check"> Send each roll to the token's owner
+    </label>
+    <button type="button" data-action="run-contest" class="lancer-button lancer-secondary submit default la-card-run is-spaced" disabled>
+        <i class="fas fa-dice-d20"></i> RUN CONTEST
+    </button>
+</div>

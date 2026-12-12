@@ -50,6 +50,11 @@ export const presets = {
         ...codeInstead()
     }),
 
+    ownDeploy: () => ({
+        ...presets.selfTrigger(["onDeploy"]),
+        onlyOnSourceMatch: true
+    }),
+
     /**
      * @param {AutomationConfig['onInit']} [onInit]
      * @returns {AutomationConfig} Setup only: no triggers, runs onInit.

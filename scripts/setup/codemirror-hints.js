@@ -2,7 +2,7 @@
 
 import { AUTO_API_MANIFEST, AUTO_OPTION_SCHEMAS, AUTO_DOC_INDEX, AUTO_DOC_REF, AUTO_DOC_PARAMS } from '../../tools/codemirror-hints-data.generated.js';
 import { MODULE_ID } from '../tools/constants.js';
-import { escapeHtml as _escapeHtml } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const HAND_SIGNATURE_OVERRIDES = {
 };
@@ -77,6 +77,7 @@ const TRIGGER_MANIFEST = [
     { name: 'roll', returns: 'Roll' },
     { name: 'total', returns: 'number' },
     { name: 'success', returns: 'boolean' },
+    { name: 'found', returns: 'boolean' },
     { name: 'rollType', returns: "'attackRoll' | 'techAttackRoll' | 'damageRoll' | 'skillRoll' | 'structureRoll' | 'stressRoll'" },
     { name: 'isReroll', returns: 'boolean' },
     { name: 'rerollCount', returns: 'number' },
@@ -133,8 +134,10 @@ const COMMON_TRIGGER_FIELDS = new Set([
 const TRIGGER_FIELDS_BY_TRIGGER = {
     onPreMove:           ['distanceToMove', 'elevationToMove', 'startPos', 'endPos', 'isDrag', 'moveInfo', 'cancel', 'cancelTriggeredMove', 'changeTriggeredMove'],
     onMove:              ['distanceMoved', 'elevationMoved', 'startPos', 'endPos', 'isDrag', 'moveInfo'],
+    onPostMove:          ['distanceMoved', 'elevationMoved', 'startPos', 'endPos', 'isDrag', 'moveInfo'],
     onPreInvoluntaryMove: ['distanceToMove', 'elevationToMove', 'startPos', 'endPos', 'isDrag', 'moveInfo', 'sourceToken', 'actionName', 'item', 'cancel', 'cancelTriggeredMove', 'changeTriggeredMove'],
     onInvoluntaryMove:   ['distanceMoved', 'elevationMoved', 'startPos', 'endPos', 'isDrag', 'moveInfo', 'sourceToken', 'actionName', 'item'],
+    onPostInvoluntaryMove: ['distanceMoved', 'elevationMoved', 'startPos', 'endPos', 'isDrag', 'moveInfo', 'sourceToken', 'actionName', 'item'],
     onAttack:            ['weapon', 'targets', 'hitTokens', 'attackType', 'actionName', 'tags', 'actionData', 'flowState'],
     onInitAttack:        ['weapon', 'targets', 'hitTokens', 'actionName', 'tags', 'actionData', 'cancelAttack', 'flowState'],
     onHit:               ['weapon', 'targets', 'hitTokens', 'attackType', 'actionName', 'tags', 'actionData', 'flowState'],
@@ -148,6 +151,7 @@ const TRIGGER_FIELDS_BY_TRIGGER = {
     onInvadeHit:         ['techItem', 'targets', 'hitTokens', 'actionName', 'isInvade', 'tags', 'actionData', 'flowState'],
     onCheck:             ['statName', 'roll', 'total', 'success', 'checkAgainstToken', 'targetVal', 'flowState'],
     onInitCheck:         ['statName', 'checkAgainstToken', 'targetVal', 'cancelCheck', 'flowState'],
+    onSearch:            ['target', 'hitTokens', 'found'],
     onActivation:        ['actionType', 'actionName', 'item', 'actionData', 'deployable', 'reactionJustConsumed', 'endActivation', 'extraData', 'flowState'],
     onInitActivation:    ['actionType', 'actionName', 'item', 'actionData', 'deployable', 'endActivation', 'cancelAction', 'flowState'],
     onEndActivation:     ['actionType', 'actionName', 'item', 'actionData', 'deployable', 'reactionJustConsumed', 'endActivation', 'extraData', 'flowState'],
@@ -859,63 +863,37 @@ function _showTooltip(anchor, name, fullArgs, returns, summary = '', params = []
             if (positionalNames.has(pname))
                 paramByName.set(pname, { name: pname, type: ptype, desc: paramDefault && paramDefault !== 'required' ? `default: ${paramDefault}` : '' });
 
-    let body;
+    const bare = !fullArgs || fullArgs === '()' || fullArgs === '(...)';
 
-    if (!fullArgs || fullArgs === '()' || fullArgs === '(...)')
-        body = `<div class="la-hint-tt-paren">${fullArgs || '()'}</div>`;
-    else
+    const args = bare ? [] : parts.map((argStr, i) =>
     {
-        const argLines = parts.map((argStr, i) =>
+        const eq = argStr.indexOf('=');
+        const namePart = eq >= 0 ? argStr.slice(0, eq).trim() : argStr;
+        const lookupKey = namePart.replace(/^\{.*\}$/, 'options');
+        let schema = OPTION_SCHEMAS[`${name}.${lookupKey}`];
+
+        if (docRows && (lookupKey === 'options' || lookupKey === 'opts'))
         {
-            const eq = argStr.indexOf('=');
-            const namePart = eq >= 0 ? argStr.slice(0, eq).trim() : argStr;
-            const defPart = eq >= 0 ? ` = ${argStr.slice(eq + 1).trim()}` : '';
-            const comma = i < parts.length - 1 ? ',' : '';
-            const lookupKey = namePart.replace(/^\{.*\}$/, 'options');
-            let schema = OPTION_SCHEMAS[`${name}.${lookupKey}`];
+            const bagRows = docRows.filter(([pname]) => !positionalNames.has(pname));
+            if (bagRows.length)
+                schema = bagRows.map(([pname, ptype]) => [pname, ptype || 'any']);
+        }
 
-            if (docRows && (lookupKey === 'options' || lookupKey === 'opts'))
-            {
-                const bagRows = docRows.filter(([pname]) => !positionalNames.has(pname));
-                if (bagRows.length)
-                    schema = bagRows.map(([pname, ptype]) => [pname, ptype || 'any']);
-            }
-
-            let schemaHtml = '';
-
-            if (schema)
-            {
-                const lines = schema.map(([fieldName, fieldType]) => `<div class="la-hint-tt-schema-line"><span class="la-hint-tt-argname">${_escapeHtml(fieldName)}</span><span class="la-hint-tt-default">: ${_escapeHtml(fieldType)}</span></div>`).join('');
-                schemaHtml = `<div class="la-hint-tt-schema">${lines}</div>`;
-            }
-
-            const paramMeta = paramByName.get(namePart);
-            let metaHtml = '';
-
-            if (paramMeta)
-            {
-                const typeHtml = paramMeta.type ? `<span class="la-hint-tt-argtype">: ${_escapeHtml(paramMeta.type)}</span>` : '';
-                const descHtml = paramMeta.desc ? `<div class="la-hint-tt-argdesc">${_escapeHtml(paramMeta.desc)}</div>` : '';
-                metaHtml = `${typeHtml}${descHtml}`;
-            }
-
-            return `<div class="la-hint-tt-arg"><span class="la-hint-tt-argname">${namePart}</span>${metaHtml}<span class="la-hint-tt-default">${defPart}</span>${comma}${schemaHtml}</div>`;
-        }).join('');
-
-        body = `<div class="la-hint-tt-paren">(</div>${argLines}<div class="la-hint-tt-paren">)</div>`;
-    }
-
-    const summaryHtml = summary
-        ? `<div class="la-hint-tt-summary">${_escapeHtml(summary)}</div>`
-        : '';
-
-    const retHtml = returns
-        ? `<div class="la-hint-tt-returns"><span class="la-hint-tt-ret-arrow">→</span> <span class="la-hint-tt-ret-type">${returns}</span></div>`
-        : '';
+        const paramMeta = paramByName.get(namePart);
+        return {
+            name: namePart,
+            type: paramMeta?.type ?? '',
+            desc: paramMeta?.desc ?? '',
+            def: eq >= 0 ? ` = ${argStr.slice(eq + 1).trim()}` : '',
+            comma: i < parts.length - 1,
+            hasSchema: !!schema,
+            schema: (schema ?? []).map(([fieldName, fieldType]) => ({ name: fieldName, type: fieldType })),
+        };
+    });
 
     _tooltipEl = document.createElement('div');
     _tooltipEl.className = 'la-hint-tooltip';
-    _tooltipEl.innerHTML = `<div class="la-hint-tt-name">${name}</div>${summaryHtml}${body}${retHtml}`;
+    _tooltipEl.innerHTML = renderLATemplateSync('codemirror/tooltip.html', { name, summary, bare, paren: fullArgs || '()', args, returns });
     document.body.appendChild(_tooltipEl);
     const anchorRect = anchor.getBoundingClientRect();
     const ttRect = _tooltipEl.getBoundingClientRect();
@@ -937,12 +915,8 @@ function _renderHint(el, _self, data)
     const shortArgs = data.shortArgs ?? '';
     const isFn = !!data.fullArgs;
 
-    const docBtn = data.hasDoc
-        ? `<a class="la-hint-row-doc" title="Open API doc">?</a>`
-        : '';
-
     el.classList.add(isFn ? 'la-hint-fn' : 'la-hint-var');
-    el.innerHTML = `<span class="la-hint-name">${name}</span><span class="la-hint-args"> ${shortArgs}</span>${docBtn}`;
+    el.innerHTML = renderLATemplateSync('codemirror/hint-row.html', { name, shortArgs, hasDoc: data.hasDoc });
 
     if (data.hasDoc)
     {
@@ -1304,7 +1278,6 @@ function _installLancerSignatureTooltip(cm)
         {
             tip = document.createElement('div');
             tip.className = 'la-cm-sigtip';
-            tip.style.cssText = 'position:fixed;z-index:99999;background:#1a1a1a;border:1px solid #555;color:#e8a020;font-family:monospace;font-size:0.78em;padding:3px 6px;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,0.5);pointer-events:none;white-space:nowrap;';
             document.body.appendChild(tip);
         }
 
@@ -1352,7 +1325,7 @@ function _installLancerArgOverlay(cm, kind)
     const params = PARAMS_BY_KIND[kind] ?? [];
     if (!params.length)
         return;
-    _ensureLancerArgStyle();
+
     const paramRe = new RegExp(`\\b(${params.join('|')})\\b`);
     cm.addOverlay({
         token: (stream) =>
@@ -1366,16 +1339,4 @@ function _installLancerArgOverlay(cm, kind)
             return null;
         }
     });
-}
-
-let _argStyleInjected = false;
-
-function _ensureLancerArgStyle()
-{
-    if (_argStyleInjected)
-        return;
-    _argStyleInjected = true;
-    const style = document.createElement('style');
-    style.textContent = '.CodeMirror .cm-la-arg { color: #e8a020; font-weight: 600; }';
-    document.head.appendChild(style);
 }

@@ -1,5 +1,6 @@
 import { evalCellStep, footprintShapesAt, footprintRestingSurface, jumpSize, jumpReach } from './cost-rules.js';
-import { actionSpan, continuesLine } from './straight-line.js';
+import { actionSpan, continuesLine, extendLine, freshLine } from './straight-line.js';
+import { straightLineFor } from './keybindings.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { CLIMB_WAYPOINTS_SETTING, jumpRoundUp, stampsClimb, walkJumpAir, walkJumpRests } from './jump-rules.js';
 
@@ -48,6 +49,7 @@ export function makeJumpReach(base)
     const jumpHeight = jumpSize(tokenDoc);
     const airHexes = jumpReach(tokenDoc);
     const climbStamps = !!getModuleSetting(CLIMB_WAYPOINTS_SETTING);
+    const climbStraight = straightLineFor(tokenDoc, 'climb');
     const bandSizes = edges.maxima.map((max, index) => max - (edges.maxima[index - 1] ?? 0));
     const smallestBand = Math.max(1, Math.min(...bandSizes));
     const wallCache = makePairCache(cellIndex);
@@ -231,7 +233,7 @@ export function makeJumpReach(base)
 
         const legal = !deep && takeoff - elevation <= jumpHeight + EPS && highest - takeoff <= (last <= 1 ? jumpHeight + EPS : EPS);
         const piece = legal ? { jump: true, steps: last, cost: 2 * last + landingPenalty } : { jump: false, steps: last, cost: walkCost };
-        return { pieces: [piece], landing: elevation, facing: legFacing, steps: last };
+        return { pieces: [piece], path, landing: elevation, facing: legFacing, steps: last };
     };
 
     const jumpPieces = (fromOffset, toOffset, takeoff, facing) =>
@@ -290,11 +292,11 @@ export function makeJumpReach(base)
 
             closeJump(index - 1);
             const bill = stepBill(path[index - 1], path[index], surfaceAt(index - 1), index === last);
-            pieces.push({ jump: false, steps: 1, cost: 1 + (bill.stepClimbCost + bill.stepMalus) / sceneDistance + bill.penalty });
+            pieces.push({ jump: false, climb: true, steps: 1, cost: 1 + (bill.stepClimbCost + bill.stepMalus) / sceneDistance + bill.penalty });
         }
 
         closeJump(last);
-        return { pieces, landing: surfaceAt(last), facing: legFacing, steps: last };
+        return { pieces, path, landing: surfaceAt(last), facing: legFacing, steps: last };
     };
 
     const jumpLeg = (node, target, startSpent) =>
@@ -303,35 +305,69 @@ export function makeJumpReach(base)
         if (!leg)
             return null;
 
+        const keepsLine = node.kind === 'line' && node.line?.steps > 0 && startSpent - node.spent <= EPS
+            && continuesLine(ring, node.line, node.cell, ring.fromOffset(target));
+
         let spent = startSpent;
         let airborne = false;
+        let climbing = false;
+        let line = keepsLine ? node.line : (node.alive ? freshLine(node.cell) : null);
+        let cursor = 0;
 
         for (const piece of leg.pieces)
         {
+            const fromCell = ring.fromOffset(leg.path[cursor]);
+            cursor += piece.steps;
+            const toCell = ring.fromOffset(leg.path[cursor]);
+
             if (!piece.jump)
             {
                 const span = actionSpan(edges, spent);
+
                 if (airborne && spent - span.start > EPS)
+                {
                     spent = span.end;
+                    line = null;
+                }
+
                 airborne = false;
+                climbing = !!piece.climb;
+
+                const straight = !piece.climb || climbStraight || !!line;
+                const end = actionSpan(edges, spent).end;
                 spent += piece.cost;
+
+                if (!straight)
+                    line = null;
+                else if (piece.cost > EPS && spent >= end - EPS)
+                    line = freshLine(toCell);
+                else
+                    line ??= freshLine(fromCell);
                 continue;
             }
 
+            line ??= freshLine(fromCell);
             const unit = piece.cost / piece.steps;
 
             for (let step = 0; step < piece.steps; step++)
             {
                 const end = actionSpan(edges, spent).end;
                 spent += unit - jumpRoundUp(end, spent, unit);
-                if (spent >= end - EPS && step < piece.steps - 1)
+                if (spent < end - EPS)
+                    continue;
+                if (step < piece.steps - 1)
                     return null;
+                line = freshLine(toCell);
             }
 
             airborne = piece.cost > EPS;
+            climbing = false;
         }
 
-        return { spent, elevation: leg.landing, facing: leg.facing, steps: leg.steps };
+        if (line)
+            line = extendLine(ring, line, ring.fromOffset(leg.path[cursor]));
+
+        return { spent, landed: !climbing, line, elevation: leg.landing, facing: leg.facing, steps: leg.steps };
     };
 
     const legStart = (node, targetCell) =>
@@ -351,6 +387,156 @@ export function makeJumpReach(base)
     const terrainField = { radius: -1, distances: new Map() };
 
     const plainAt = (offset) => footAt(offset).cellBands.every(bands => !bands.length);
+
+    const UNEVEN = -1;
+    const MIXED = -2;
+    const exactLevel = (level) => level >= 0 && Math.round(level * 1024) / 1024 === level;
+    const columnByIndex = new Map();
+
+    const columnOf = (fpResult) =>
+    {
+        if (!fpResult.cellShapes.length || !fpResult.cellBands.length)
+            return MIXED;
+
+        let level = null;
+        let even = true;
+
+        for (const bands of fpResult.cellBands)
+        {
+            if (!bands.every(band => exactLevel(band.top)))
+                return MIXED;
+
+            const solid = !bands.length || (bands.length === 1 && bands[0].bottom <= EPS && bands[0].top > 0);
+            const top = bands.length ? bands[0].top : 0;
+            even &&= solid && (level === null || level === top);
+            level = top;
+        }
+
+        return even ? level : UNEVEN;
+    };
+
+    const columnAt = (offset) =>
+    {
+        const index = cellIndex(offset);
+        let level = columnByIndex.get(index);
+
+        if (level === undefined)
+        {
+            level = columnOf(footAt(offset));
+            columnByIndex.set(index, level);
+        }
+
+        return level;
+    };
+
+    const bandRoomFrom = (spent, limit) =>
+    {
+        let span = actionSpan(edges, spent);
+        let room = span.end - spent;
+
+        while (span.end < limit - EPS)
+        {
+            span = actionSpan(edges, span.end);
+            room = Math.max(room, span.end - span.start);
+        }
+
+        return room;
+    };
+
+    const runNeed = (spent, limit) => Math.max(2, (bandRoomFrom(spent, limit) - EPS) / 2 + 1);
+
+    const bandEndsFrom = (spent, limit) =>
+    {
+        let ends = 0;
+
+        for (let span = actionSpan(edges, spent); span.end <= limit + EPS; span = actionSpan(edges, span.end))
+            ends++;
+        return ends;
+    };
+
+    const airSpan = Math.max(1, airHexes);
+
+    const levelRunCrosses = (node, target, startSpent, limit) =>
+    {
+        if (!exactLevel(node.elevation))
+            return false;
+
+        const path = pathOf(node.offset, target);
+        let pinned = true;
+        let top = node.elevation;
+        let chainStart = 0;
+        let anchor = 0;
+        let chainNeed = 0;
+        let runLevel = UNEVEN;
+        let runStart = 0;
+        let levelNeed = 0;
+        let jumped = 0;
+        let gapJumped = 0;
+
+        for (let index = 1; index < path.length; index++)
+        {
+            const level = columnAt(path[index]);
+            if (level === MIXED)
+                return false;
+
+            if (level === UNEVEN)
+            {
+                pinned = false;
+                runLevel = UNEVEN;
+                continue;
+            }
+
+            let chained = false;
+
+            if (pinned && (level > top || (level === top && index - anchor > airSpan)))
+            {
+                top = level;
+                chainStart = index;
+                anchor = index;
+                chainNeed = 0;
+                gapJumped = 0;
+            }
+            else if (pinned && level === top)
+            {
+                jumped += index - anchor - gapJumped;
+                gapJumped = 0;
+                chained = true;
+                anchor = index;
+
+                if (index - chainStart >= 2)
+                {
+                    chainNeed ||= chainStart
+                        ? runNeed(startSpent + chainStart, limit)
+                        : Math.max(2, (actionSpan(edges, startSpent).end - EPS - startSpent) / 2 + 1);
+                    if (index - chainStart >= chainNeed)
+                        return true;
+                }
+            }
+
+            if (level !== runLevel)
+            {
+                runLevel = level;
+                runStart = index;
+                levelNeed = 0;
+                continue;
+            }
+
+            if (!chained)
+            {
+                jumped++;
+                gapJumped++;
+            }
+
+            if (index - runStart >= 2)
+            {
+                levelNeed ||= runNeed(startSpent + runStart, limit);
+                if (index - runStart >= levelNeed)
+                    return true;
+            }
+        }
+
+        return jumped > 0 && startSpent + path.length - 1 + jumped - bandEndsFrom(startSpent, limit) > limit + EPS;
+    };
 
     const terrainDistance = (offset, radius) =>
     {
@@ -419,19 +605,26 @@ export function makeJumpReach(base)
 
         const crossesBand = (hexes, target, startSpent) =>
         {
-            if (!resting || near < 1)
+            if (hexes < 2)
                 return false;
 
-            const need = Math.max(2, (actionSpan(edges, startSpent).end - EPS - startSpent) / 2 + 1);
-            if (hexes < need)
-                return false;
+            if (resting && near >= 1)
+            {
+                const need = Math.max(2, (actionSpan(edges, startSpent).end - EPS - startSpent) / 2 + 1);
 
-            const nearRun = near + terrainDistance(target, fieldRadius) > hexes ? hexes : (climbStamps ? Math.min(near - 1, hexes) : 0);
-            if (nearRun >= need)
-                return true;
+                if (hexes >= need)
+                {
+                    const nearRun = near + terrainDistance(target, fieldRadius) > hexes ? hexes : (climbStamps ? Math.min(near - 1, hexes) : 0);
+                    if (nearRun >= need)
+                        return true;
 
-            const { run, whole } = plainRunOf(node.offset, target);
-            return (whole || climbStamps ? run : 0) >= need;
+                    const { run, whole } = plainRunOf(node.offset, target);
+                    if ((whole || climbStamps ? run : 0) >= need)
+                        return true;
+                }
+            }
+
+            return climbStamps && levelRunCrosses(node, target, startSpent, limit);
         };
 
         return { radius: near > room + 1 ? flatMax : room, floorAt, crossesBand };

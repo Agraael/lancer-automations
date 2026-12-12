@@ -1,0 +1,15 @@
+<div class="lancer-dialog-header te-picker-header">
+    <h1 class="lancer-dialog-title">Select Item on {{tokenName}}</h1>
+    <p class="lancer-dialog-subtitle">{{subtitle}}</p>
+</div>
+<div{{#if listId}} id="{{listId}}"{{/if}} class="te-item-list{{#if tall}} is-tall{{/if}}">
+    {{#each items}}
+    <div class="lancer-item-card actor-item-entry te-item-card" data-id="{{id}}"{{#if type}} data-type="{{type}}"{{/if}}>
+        <div class="{{#if ../itemClasses}}lancer-item-icon {{/if}}te-item-icon" style="background-image: url('{{icon}}');"></div>
+        <div class="{{#if ../itemClasses}}lancer-item-content {{/if}}te-item-content">
+            <div class="{{#if ../itemClasses}}lancer-item-name {{/if}}te-item-name">{{name}}</div>
+            <div class="{{#if ../itemClasses}}lancer-item-details {{/if}}te-item-details">[{{displayType}}]</div>
+        </div>
+    </div>
+    {{/each}}
+</div>

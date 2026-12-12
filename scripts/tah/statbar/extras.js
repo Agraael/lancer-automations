@@ -11,7 +11,7 @@ import {
     FLAG_EXTRAS, FLAG_AUTO_KEYS, FLAG_TEMPLATES,
     DEFAULT_EXTRA_BAR_ICON,
 } from './config.js';
-import { _isActorScannedByUser } from './rules.js';
+import { canSee } from '../../tools/intel.js';
 import { getModuleSetting } from '../../tools/settings-utils.js';
 import { getLAFlag, setLAFlag } from '../../tools/flag-utils.js';
 import { localize, localizeFormat } from '../../tools/string-utils.js';
@@ -82,7 +82,7 @@ function _readActorPath(actor, path)
     return foundry.utils.getProperty(actor, path);
 }
 
-// Resolve visibility from the 3-mode field. Falls back to legacy ownerOnly, then 'scanned'.
+// Resolve visibility from the 3-mode field. Falls back to legacy ownerOnly, then 'scanned', which follows the Intel Resources row.
 export function _resolveExtraBarVisibility(actor, entry)
 {
     let mode = entry?.visibility;
@@ -94,10 +94,7 @@ export function _resolveExtraBarVisibility(actor, entry)
         return true;
     if (mode === 'owner')
         return false;
-    // 'scanned': own-side actors always reveal to non-owners (no scan concept); NPC/deployable need a scan.
-    if (actor?.type === 'pilot' || actor?.type === 'mech')
-        return true;
-    return _isActorScannedByUser(actor, game.user);
+    return canSee(game.user, actor, 'resources');
 }
 
 export function _resolveExtraBarValues(actor, entry)
@@ -245,7 +242,7 @@ export async function _autoInjectCounters(tokenDoc)
                 id: foundry.utils.randomID(),
                 autoKey: 'bondXp',
                 label: 'XP',
-                layoutMode: 'newLine',
+                layoutMode: 'strip',
                 widthPct: 100,
                 color: { kind: 'solid', stops: ['#00b8d4'] },
                 icon: 'mdi mdi-head-cog-outline',
@@ -431,15 +428,18 @@ export async function _resetAutoInjectedExtras(tokenDoc)
 }
 
 // Group extras into lines respecting layoutMode + 100% width cap. Overflow wraps.
-export function _groupExtrasIntoLines(extras)
+export function _groupExtrasIntoLines(extras, { skipStrips = false } = {})
 {
     const lines = [];
     let currentLine = null;
 
     for (const extra of extras ?? [])
     {
+        if (skipStrips && extra?.layoutMode === 'strip')
+            continue;
+
         const widthPct = Math.max(1, Math.min(100, Number(extra?.widthPct) || 100));
-        const breaks = !currentLine || extra?.layoutMode === 'newLine' || (currentLine.used + widthPct) > 100;
+        const breaks = !currentLine || extra?.layoutMode === 'newLine' || extra?.layoutMode === 'strip' || (currentLine.used + widthPct) > 100;
 
         if (breaks)
         {

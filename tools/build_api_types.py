@@ -25,7 +25,7 @@ API_BLOCK_RE = re.compile(r'export\s+const\s+\w+API\s*=\s*\{', re.MULTILINE)
 # Capture the async keyword so sync members aren't declared as Promise.
 FN_DEF_RE_TPL = r'(?:export\s+)?(async\s+)?function\s+{name}\s*\(([^)]*)\)'
 ARROW_DEF_RE_TPL = r'(?:export\s+)?(?:const|let|var)\s+{name}\s*=\s*(async\s+)?\(([^)]*)\)\s*=>'
-METHOD_DEF_RE_TPL = r'(?:static\s+)?(async\s+)?{name}\s*\(([^)]*)\)\s*\{{'
+METHOD_DEF_RE_TPL = r'(?:static\s+)?(async\s+)?\b{name}\s*\(([^)]*)\)\s*\{{'
 
 
 def find_close(src, open_idx, open_ch, close_ch):
@@ -272,7 +272,13 @@ def main():
         'interface LancerAutomationsAPI {',
     ]
     linked = 0
+    main_src = MAIN_FILE.read_text(encoding='utf-8', errors='replace') if MAIN_FILE.exists() else ''
     for name in missing:
+        namespace = re.search(r'import\s*\*\s*as\s+' + re.escape(name) + r'\s+from\s*[\'"]\./([^\'"]+)[\'"]', main_src)
+        if namespace:
+            lines.append(f'    {name}: typeof import("../{namespace.group(1)}");')
+            linked += 1
+            continue
         # Named exports link via typeof import: types and go-to-definition flow from the implementation.
         source = find_exported_definition(name)
         if source:

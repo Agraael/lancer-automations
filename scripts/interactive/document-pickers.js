@@ -1,4 +1,27 @@
 import { localize, localizeFormat } from "../tools/string-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
+
+const pickerNote = (text, { search = false, more = false } = {}) => renderLATemplateSync('interactive/docpick-note.html', { text, search, more });
+
+const pickerContent = ({ title, subtitle, placeholder, prefix, hint }) => renderLATemplateSync('interactive/docpick-dialog.html', {
+    title,
+    subtitle,
+    placeholder,
+    searchId: `${prefix}-search`,
+    showAllId: `${prefix}-show-all`,
+    listId: `${prefix}-list`,
+    hint: { text: hint, search: true },
+});
+
+const pickerEntries = ({ kind, key, canPick, entries, more }) => renderLATemplateSync('interactive/docpick-entries.html', {
+    kind,
+    key,
+    canPick,
+    copyTitle: key === 'lid' ? 'Copy LID' : 'Copy UUID',
+    entries,
+    more: more > 0 ? { text: `${more} more, keep typing or check 'Show all'`, more: true } : null,
+});
 
 /**
  * Searchable picker for deployable actors across all Actor compendia.
@@ -43,39 +66,12 @@ export async function openDeployablePicker({ title = 'Find Deployable', onPick =
         ? 'Search for a deployable actor by name or LID. Click an entry to pick it.'
         : 'Search for a deployable actor by name or LID. Click <i class="fas fa-copy"></i> to copy.';
 
-    const buildEntry = (deployableEntry) => `
-        <div class="lancer-item-card deployable-entry" data-lid="${deployableEntry.lid}" style="margin-bottom:6px;padding:10px;${canPick ? '' : 'cursor:default;'}">
-            <div class="lancer-item-icon"><i class="fas fa-rocket"></i></div>
-            <div class="lancer-item-content" style="flex:1;min-width:0;">
-                <div class="lancer-item-name">${deployableEntry.name}</div>
-                <div class="lancer-item-details">${deployableEntry.type} | LID: ${deployableEntry.lid}</div>
-            </div>
-            <a class="copy-lid-btn" title="Copy LID" style="color:var(--primary-color);cursor:pointer;font-size:1.1em;flex:0 0 auto;padding:0 4px;"><i class="fas fa-copy"></i></a>
-        </div>`;
+    const hint = 'Type to search deployables…';
 
     let dlg = null;
-    dlg = new Dialog({
+    dlg = new LADialog({
         title,
-        content: `
-            <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                <h1 class="lancer-dialog-title">${title}</h1>
-                <p class="lancer-dialog-subtitle">${subtitle}</p>
-            </div>
-            <div class="lancer-search-container" style="margin-bottom:8px;display:flex;gap:6px;align-items:center;">
-                <div style="flex:1;position:relative;">
-                    <i class="fas fa-search lancer-search-icon"></i>
-                    <input type="text" id="deploy-search" placeholder="${localize('LA.common.searchByNameOrLid')}" style="padding-left:35px;">
-                </div>
-                <label style="display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:0.85em;cursor:pointer;">
-                    <input type="checkbox" id="deploy-show-all"> Show all
-                </label>
-            </div>
-            <div id="deploy-list" style="height:400px;overflow-y:auto;padding:4px;border:1px solid #ddd;background:#fafafa;border-radius:4px;">
-                <div style="padding:20px;text-align:center;color:#888;font-style:italic;">
-                    <i class="fas fa-search" style="margin-right:6px;"></i>Type to search deployables…
-                </div>
-            </div>
-        `,
+        content: pickerContent({ title, subtitle, placeholder: localize('LA.common.searchByNameOrLid'), prefix: 'deploy', hint }),
         buttons: { close: { label: `<i class="fas fa-times"></i> ${localize('LA.common.close')}` } },
         render: (html) =>
         {
@@ -90,7 +86,7 @@ export async function openDeployablePicker({ title = 'Find Deployable', onPick =
 
                 if (!query && !showAll)
                 {
-                    listContainer.html('<div style="padding:20px;text-align:center;color:#888;font-style:italic;"><i class="fas fa-search" style="margin-right:6px;"></i>Type to search deployables…</div>');
+                    listContainer.html(pickerNote(hint, { search: true }));
                     return;
                 }
 
@@ -98,17 +94,18 @@ export async function openDeployablePicker({ title = 'Find Deployable', onPick =
 
                 if (matched.length === 0)
                 {
-                    listContainer.html('<div style="padding:20px;text-align:center;color:#888;font-style:italic;">No deployables found.</div>');
+                    listContainer.html(pickerNote('No deployables found.'));
                     return;
                 }
 
                 const slice = showAll ? matched : matched.slice(0, MAX_RESULTS);
-                const more = matched.length - slice.length;
-                let resultHtml = slice.map(buildEntry).join('');
-
-                if (more > 0)
-                    resultHtml += `<div style="padding:8px;text-align:center;color:#888;font-style:italic;font-size:0.85em;">${more} more, keep typing or check 'Show all'</div>`;
-                listContainer.html(resultHtml);
+                listContainer.html(pickerEntries({
+                    kind: 'deployable',
+                    key: 'lid',
+                    canPick,
+                    entries: slice.map(deployable => ({ key: deployable.lid, icon: 'fa-rocket', name: deployable.name, details: `${deployable.type} | LID: ${deployable.lid}` })),
+                    more: matched.length - slice.length,
+                }));
             };
 
             let timer;
@@ -209,37 +206,12 @@ export async function openDocumentPicker({ title = 'Find Actor or Scene', docume
         ? 'Search by name or UUID. Click an entry to pick it.'
         : 'Search by name or UUID. Click <i class="fas fa-copy"></i> to copy.';
 
-    const buildEntry = (entry) => `
-        <div class="lancer-item-card document-entry" data-uuid="${entry.uuid}" style="margin-bottom:6px;padding:10px;${canPick ? '' : 'cursor:default;'}">
-            <div class="lancer-item-icon"><i class="fas ${entry.icon}"></i></div>
-            <div class="lancer-item-content" style="flex:1;min-width:0;">
-                <div class="lancer-item-name">${entry.name}</div>
-                <div class="lancer-item-details">${entry.details} | ${entry.uuid}</div>
-            </div>
-            <a class="copy-uuid-btn" title="Copy UUID" style="color:var(--primary-color);cursor:pointer;font-size:1.1em;flex:0 0 auto;padding:0 4px;"><i class="fas fa-copy"></i></a>
-        </div>`;
-
-    const emptyHint = '<div style="padding:20px;text-align:center;color:#888;font-style:italic;"><i class="fas fa-search" style="margin-right:6px;"></i>Type to search…</div>';
+    const hint = 'Type to search…';
 
     let dlg = null;
-    dlg = new Dialog({
+    dlg = new LADialog({
         title,
-        content: `
-            <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                <h1 class="lancer-dialog-title">${title}</h1>
-                <p class="lancer-dialog-subtitle">${subtitle}</p>
-            </div>
-            <div class="lancer-search-container" style="margin-bottom:8px;display:flex;gap:6px;align-items:center;">
-                <div style="flex:1;position:relative;">
-                    <i class="fas fa-search lancer-search-icon"></i>
-                    <input type="text" id="document-search" placeholder="${localize('LA.deployables.searchByNameOrUuid')}" style="padding-left:35px;">
-                </div>
-                <label style="display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:0.85em;cursor:pointer;">
-                    <input type="checkbox" id="document-show-all"> Show all
-                </label>
-            </div>
-            <div id="document-list" style="height:400px;overflow-y:auto;padding:4px;border:1px solid #ddd;background:#fafafa;border-radius:4px;">${emptyHint}</div>
-        `,
+        content: pickerContent({ title, subtitle, placeholder: localize('LA.deployables.searchByNameOrUuid'), prefix: 'document', hint }),
         buttons: { close: { label: `<i class="fas fa-times"></i> ${localize('LA.common.close')}` } },
         render: (html) =>
         {
@@ -254,7 +226,7 @@ export async function openDocumentPicker({ title = 'Find Actor or Scene', docume
 
                 if (!query && !showAll)
                 {
-                    listContainer.html(emptyHint);
+                    listContainer.html(pickerNote(hint, { search: true }));
                     return;
                 }
 
@@ -262,17 +234,18 @@ export async function openDocumentPicker({ title = 'Find Actor or Scene', docume
 
                 if (matched.length === 0)
                 {
-                    listContainer.html('<div style="padding:20px;text-align:center;color:#888;font-style:italic;">No match.</div>');
+                    listContainer.html(pickerNote('No match.'));
                     return;
                 }
 
                 const slice = showAll ? matched : matched.slice(0, MAX_RESULTS);
-                const more = matched.length - slice.length;
-                let resultHtml = slice.map(buildEntry).join('');
-
-                if (more > 0)
-                    resultHtml += `<div style="padding:8px;text-align:center;color:#888;font-style:italic;font-size:0.85em;">${more} more, keep typing or check 'Show all'</div>`;
-                listContainer.html(resultHtml);
+                listContainer.html(pickerEntries({
+                    kind: 'document',
+                    key: 'uuid',
+                    canPick,
+                    entries: slice.map(entry => ({ key: entry.uuid, icon: entry.icon, name: entry.name, details: `${entry.details} | ${entry.uuid}` })),
+                    more: matched.length - slice.length,
+                }));
             };
 
             let timer;

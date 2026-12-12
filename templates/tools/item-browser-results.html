@@ -1,0 +1,8 @@
+{{#if hint}}<div class="la-ib-note"><i class="fas fa-search la-ib-note-icon"></i>Type to search items…</div>{{else if empty}}<div class="la-ib-note">No items found.</div>{{else}}{{#each items}}<div class="lancer-item-card item-browser-entry" data-lid="{{{lid}}}" data-uuid="{{{uuid}}}" data-type="{{{type}}}">
+    <div class="lancer-item-icon"><i class="fas fa-cube"></i></div>
+    <div class="lancer-item-content">
+        <div class="lancer-item-name">{{{name}}} {{#if actions}}<span class="la-ib-count">({{actions}} actions)</span>{{/if}}</div>
+        <div class="lancer-item-details">{{{type}}} | LID: {{{lid}}}{{#if owners}} | {{owners}}{{/if}}</div>
+    </div>
+    <a class="copy-lid-btn" title="Copy LID"><i class="fas fa-copy"></i></a>
+</div>{{/each}}{{#if more}}<div class="la-ib-note is-more">{{more}} more — keep typing to narrow down.</div>{{/if}}{{/if}}

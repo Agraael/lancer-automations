@@ -25,13 +25,16 @@ import {
 } from "../canvas-helpers.js";
 import { broadcastToolPresence, clearToolPresence, startToolHeartbeat } from "../presence.js";
 import { rangePulse, RANGE_PULSE_PRIORITY } from "../range-pulse-manager.js";
+import { isoRangeReachActive } from "../iso-volume.js";
 import { socketRequestWithAck } from "../../socket.js";
+import { laSequence } from "../../fx/sequence.js";
 
 /**
  * Interactive tool to place tokens on the map with visual preview.
  * @param {Object} options - Configuration options
  * @param {Actor|Array<Actor>|Array<{actor:Actor, extraData?:Object}>} [options.actor=null] - The actor(s) to place.
  * @param {number} [options.range=null] - Maximum placement range in grid units (null = unlimited)
+ * @param {Array<string|{col:number,row:number}>} [options.cells=null] - Allowed cells ("col,row" keys or offsets). Others warn but still place
  * @param {number} [options.count=1] - Total number of tokens to place (-1 for infinite)
  * @param {Object} [options.extraData={}] - Default overrides for spawned token data.
  * @param {Token|{x:number,y:number}} [options.origin=null] - Origin point: a Token, or a pixel position
@@ -63,8 +66,11 @@ export function placeToken(options = {})
             disposition = null,
             team = null,
             elevation = null,
-            los: optLos = null
+            los: optLos = null,
+            cells = null
         } = /** @type {any} */ (options);
+
+        const areaCells = cells ? new Set([...cells].map(cell => typeof cell === 'string' ? cell : `${cell.col},${cell.row}`)) : null;
 
         // range/count are `let` so the card can edit them live.
         let range = /** @type {any} */ (options).range ?? null;
@@ -177,8 +183,9 @@ export function placeToken(options = {})
         const rebuildRangePulse = () =>
         {
             const originForRange = originToken ?? (originOffset ? getHexCenter(originOffset.col, originOffset.row) : null);
+            const hasRange = range !== null && !!origin && !!originForRange;
 
-            if (range === null || !origin || !originForRange)
+            if (!hasRange && !areaCells)
             {
                 inRangeSet = null;
                 rangePulse.clear('interactive:placeToken');
@@ -186,14 +193,15 @@ export function placeToken(options = {})
             }
 
             const losFilter = makePulseCellFilter(originToken ?? null, { los: losOn });
-            inRangeSet = new Set(losFilter(getInRangeOffsets(originForRange, range, { includeSelf: true })));
+            const rangeCells = hasRange ? new Set(losFilter(getInRangeOffsets(originForRange, range, { includeSelf: true }))) : null;
+            inRangeSet = areaCells ? new Set([...areaCells].filter(key => !rangeCells || rangeCells.has(key))) : rangeCells;
             rangePulse.set('interactive:placeToken', {
                 priority: RANGE_PULSE_PRIORITY.INTERACTIVE,
                 build: () =>
                 {
                     let rangeHighlight;
 
-                    if (originToken)
+                    if (originToken && !areaCells)
                     {
                         rangeHighlight = drawRangeHighlight(originToken, range, TG.rangeFill, 0.1, false, {
                             glowColor: placeGlow,
@@ -216,10 +224,13 @@ export function placeToken(options = {})
                         rangeHighlight = highlightGraphics;
                     }
 
+                    if (!hasRange)
+                        return () => rangeHighlight.destroy();
+
                     const pulseGraphic = new PIXI.Graphics();
                     addGraphicsBelowTokens(pulseGraphic);
                     const originOffsetsForPulse = originToken ? getOccupiedOffsets(originToken) : [originOffset];
-                    const hexesByDist = _groupCellsByDistance(originOffsetsForPulse, inRangeSet);
+                    const hexesByDist = _groupCellsByDistance(originOffsetsForPulse, inRangeSet, isoRangeReachActive());
                     const wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, range, { originToken: originToken ?? null, glowColor: placeGlow, los: losOn });
                     canvas.app.ticker.add(wavePulse);
                     return () => teardownRangePulse(wavePulse, rangeHighlight, pulseGraphic);
@@ -289,12 +300,7 @@ export function placeToken(options = {})
             return [{ col: centerCol, row: centerRow }];
         };
 
-        const checkInRange = (col, row) =>
-        {
-            if (range === null || !origin)
-                return true;
-            return inRangeSet ? inRangeSet.has(`${col},${row}`) : true;
-        };
+        const checkInRange = (col, row) => (inRangeSet ? inRangeSet.has(`${col},${row}`) : true);
 
         const getSpawnPosition = (centerCol, centerRow) =>
         {
@@ -450,7 +456,7 @@ export function placeToken(options = {})
 
                         if (tokenObj)
                         {
-                            new Sequence()
+                            laSequence()
                                 .effect()
                                 .file("jb2a.extras.tmfx.inpulse.circle.01.normal")
                                 .atLocation(tokenObj)

@@ -1,0 +1,9 @@
+{{#if tabs}}<nav class="sheet-tabs tabs la-news-tabs" data-group="lancer-news-popup-tabs">
+    <a class="item active" data-tab="news"><i class="fas fa-newspaper"></i> News</a>
+    <a class="item" data-tab="update"><i class="fas fa-tag"></i> Update Available</a>
+</nav>
+<section class="tab active lancer-automations-news-scroll" data-tab="news">{{{news}}}</section>
+<section class="tab lancer-automations-news-scroll" data-tab="update" style="display: none;">{{{update}}}</section>{{else}}<div class="lancer-dialog-header">
+    <div class="lancer-dialog-title">{{heading}}</div>
+</div>
+<div class="lancer-automations-news-scroll">{{{body}}}</div>{{/if}}

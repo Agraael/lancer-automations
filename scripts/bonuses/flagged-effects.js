@@ -14,6 +14,8 @@ import { playStatusAddedFX } from '../fx/actionFX.js';
 
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { gridScale } from '../tools/canvas-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { isConditionStatus } from '../tah/status-groups.js';
 
 function log(...args)
 {
@@ -166,26 +168,16 @@ async function dispatchNotifications()
         groups.get(key).updates.push(item);
     }
 
-    const renderLine = (update) =>
-    {
-        const iconHtml = update.icon ? `<img src="${update.icon}" width="20" height="20" style="border:none; vertical-align:middle; margin-right:4px;"> ` : "";
-        const actionText = `${iconHtml}${update.prefix} <strong>${update.effectName}</strong>`;
-        let sourceText = "";
-
-        if (update.source)
-        {
-            const name = typeof update.source === 'object' ? update.source.name : update.source;
-            if (name)
-                sourceText = ` with ${name}`;
-        }
-
-        return `<li>${actionText}${sourceText}</li>`;
-    };
+    const lineView = (update) => ({
+        icon: update.icon,
+        prefix: update.prefix,
+        effectName: update.effectName,
+        source: typeof update.source === 'object' ? update.source?.name : update.source,
+    });
 
     for (const { token, whisper, updates } of groups.values())
     {
-        const lines = updates.map(renderLine).join("");
-        const content = `<div class="lancer-automations-notification"><div><strong>${token.name}:</strong><ul>${lines}</ul></div></div>`;
+        const content = renderLATemplateSync('chat/effect-notification.html', { tokenName: token.name, lines: updates.map(lineView) });
 
         const messageData = {
             content,
@@ -2001,7 +1993,7 @@ Hooks.on('canvasPan', () =>
     for (const token of canvas.tokens?.placeables ?? [])
     {
         if (!token.destroyed && token.effects?.bg && token.effects.children.length)
-            token._refreshEffects();
+            /** @type {any} */ (token)._refreshEffects();
     }
 });
 Hooks.on('canvasReady', () =>
@@ -2016,7 +2008,7 @@ Hooks.on('updateCombat', (_combat, changed) =>
     for (const token of canvas.tokens?.placeables ?? [])
     {
         if (!token.destroyed && token.effects?.bg && token.effects.children.length)
-            token._refreshEffects();
+            /** @type {any} */ (token)._refreshEffects();
     }
 });
 
@@ -2602,6 +2594,7 @@ export const EffectsAPI = {
     getLinkedEffects,
     findEffectOnToken,
     hasStatus,
+    isConditionStatus,
     getAllEffects,
     deleteEffect,
     consumeEffectCharge,

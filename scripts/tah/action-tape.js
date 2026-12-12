@@ -1,36 +1,22 @@
 import { getLAFlag } from '../tools/flag-utils.js';
-import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
+import { localize, localizeFormat } from '../tools/string-utils.js';
 import { currentTurnKey } from '../bonuses/duration-builders.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { getActivationIcon } from '../tools/misc-tools.js';
 import { weaponTypeIcon, getDeployableIcon } from './item-helpers.js';
 import { socketRequestWithAck } from '../socket.js';
 import { TAPE_FLAG, applyTapeOp } from './tape-store.js';
 import { MODULE_ID } from '../tools/constants.js';
-import { getChipMoved, getMoveDataList, boostBandUsed, removeBoostCast } from '../movement/move-tracking.js';
+import { getChipMoved, getMoveDataList, boostBandUsed, removeBoostCast, boostExtraUsed, removeBoostExtraByTape } from '../movement/move-tracking.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { planChangesUndo, removeAppliedEffects } from './tape-changes.js';
 import { EXTRA_USED_KEYS, actionExtrasUsed, extrasUsedUpdate, settleSlots, slotLedger, withdrawSlots, quickOnlyGranted, withdrawQuickOnly } from '../combat/action-extras.js';
 import { tapeToken } from '../interactive/deployable-owner.js';
 import { stripDeployOwner } from '../interactive/detail-renderers.js';
+import { TAPE_COLORS, tapeType } from './tape-colors.js';
 
-/** Colour per action type. Quick, full, move, protocol and reaction match ACTION_DEFS in combat-bar.js. */
-export const TAPE_COLORS = {
-    quick:      '#ff9800',
-    full:       '#e65100',
-    move:       '#4caf50',
-    protocol:   '#00e5e5',
-    free:       '#f4e2c7',
-    reaction:   '#be51ed',
-    quicktech:  '#56d6d6',
-    fulltech:   '#0f8f8f',
-    invade:     '#7a7aff',
-    overcharge: '#eb4034',
-    attack:     '#dfe4ea',
-    other:      '#9fb0c0'
-};
-
-const MOVE_NAMES = new Set(['boost', 'move', 'standing up', 'fall', 'teleport']);
+export { TAPE_COLORS, tapeType };
 
 const _rowIcons = new Map();
 
@@ -45,38 +31,6 @@ export function noteRowIcon(actionName, icon)
     const key = String(actionName ?? '').toLowerCase().trim();
     if (key && icon)
         _rowIcons.set(key, icon);
-}
-
-/**
- * Action type key for the tape, from an activation string plus the action name.
- * @param {string|null|undefined} activation
- * @param {string|null|undefined} actionName
- * @returns {string} A key of TAPE_COLORS.
- */
-export function tapeType(activation, actionName)
-{
-    const name = String(actionName ?? '').toLowerCase().trim();
-    if (name.startsWith('overcharge'))
-        return 'overcharge';
-    if (MOVE_NAMES.has(name))
-        return 'move';
-
-    const normalized = String(activation ?? '').toLowerCase().replaceAll(/[\s-]+/g, '_');
-    if (normalized.includes('invade'))
-        return 'invade';
-    if (normalized.includes('tech'))
-        return normalized.includes('full') ? 'fulltech' : 'quicktech';
-    if (normalized.includes('protocol'))
-        return 'protocol';
-    if (normalized.includes('reaction'))
-        return 'reaction';
-    if (normalized.includes('free'))
-        return 'free';
-    if (normalized.includes('full'))
-        return 'full';
-    if (normalized.includes('quick'))
-        return 'quick';
-    return 'other';
 }
 
 /**
@@ -210,6 +164,8 @@ export async function recordAction(source, action)
         entry.boost = true;
     if (action.changes)
         entry.changes = action.changes;
+    if (action.costSpent)
+        entry.costSpent = action.costSpent;
     await sendTapeOp(combatant, { kind: 'append', entry });
     return entry.id;
 }
@@ -455,6 +411,8 @@ function planUndo(token, entry)
 
     if (entry.boost && boostBandUsed(token, entry.id))
         return { reason: 'LA.tape.undoBoostUsed' };
+    if (!entry.boost && boostExtraUsed(token, entry.id))
+        return { reason: 'LA.tape.undoBoostUsed' };
 
     const { update, back, used } = trackerRefund(token, entry);
     const now = token.actor?.system?.action_tracker ?? {};
@@ -494,6 +452,12 @@ function planUndo(token, entry)
     if (restore.reason)
         return { reason: restore.reason };
 
+    const cost = entry.costSpent;
+    const stress = token.actor?.system?.stress?.value;
+
+    if (cost?.heat > 0 && typeof cost.stressBefore === 'number' && typeof stress === 'number' && stress < cost.stressBefore)
+        return { reason: 'LA.tape.undoOverheated' };
+
     const plan = /** @type {any} */ ({ kind: 'action', update, items: restore.items, removed });
 
     if (entry.subject && subject)
@@ -502,6 +466,10 @@ function planUndo(token, entry)
         Object.assign(update, restore.actorUpdate);
 
     back.push(...restore.back.map(part => localize(part)));
+    if (cost?.heat > 0 && !restore.back.includes('LA.tape.back.heat'))
+        back.push(localize('LA.tape.back.heat'));
+    if (cost?.use && !restore.back.includes('LA.tape.back.uses'))
+        back.push(localize('LA.tape.back.uses'));
     if (!back.length)
         return { ...plan, label: localize('LA.tape.undoPlain') };
 
@@ -544,9 +512,11 @@ async function undoNow(token, id)
 
     const update = { ...plan.update };
 
+    if (!entry.boost)
+        await removeBoostExtraByTape(token, id);
     if (entry.boost)
     {
-        removeBoostCast(token, id);
+        await removeBoostCast(token, id);
         const moveSpent = currentTurnChips(token).some(other => other.id !== id && trackerSpend(other.tracker)?.move);
         update['system.action_tracker.move'] = moveSpent ? 0 : (token.actor?.system?.speed ?? 0);
     }
@@ -560,6 +530,13 @@ async function undoNow(token, id)
     await removeAppliedEffects(entry.effects);
     await restoreRemovedEffects(plan.removed);
     await restoreRemovedTokens(entry.tokens);
+
+    if (entry.costSpent)
+    {
+        const { refundCostOption } = await import('../combat/action-costs.js');
+        await refundCostOption(token.actor, entry.costSpent);
+    }
+
     _undoneChips.add(id);
     await removeTapeEntry(token, id);
     Hooks.callAll('lancer-automations.battelog.actionUndo', { token, tapeId: id });
@@ -714,12 +691,7 @@ export function buildActionTape(source)
         const ink = chipInk(entry);
         const moved = entry.move && entry.turn === turn ? getChipMoved(chipMover(token, entry) ?? token, entry.id) : null;
 
-        const chip = $(htmlToElement(`<button type="button" class="la-tape-chip${moved !== null ? ' la-tape-chip--move' : ''}" data-entry-id="${entry.id}"`
-            + ` style="--la-tape-ink:${ink};"`
-            + ` data-tooltip="${escapeHtml(entry.name)}" data-tooltip-direction="UP">`
-            + tapeGlyph(entry)
-            + (moved !== null ? `<span class="la-tape-move">${moved}</span>` : '')
-            + `</button>`));
+        const chip = $(htmlToElement(renderLATemplateSync('tah/tape-chip.html', { id: entry.id, ink, name: entry.name, glyph: tapeGlyph(entry), hasMove: moved !== null, moved })));
 
         if (!editable)
         {

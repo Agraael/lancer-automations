@@ -2,6 +2,18 @@
     "version": 1,
     "entries": [
         {
+            "id": "2026-12-12-lancer-4-12-0",
+            "date": "2026-12-12",
+            "title": "Lancer Automations 4.12.0",
+            "body": [
+                "<p>Big one: reworked <b>Automation Editor</b> with <b>Blocks</b>, <b>GMS</b> automations, <b>Hide</b> rules, live <b>check</b> cards, the <b>Battle Archive</b>, Measure Tool <b>ghosts</b> and <b>3D areas</b>.</p>",
+                "<p>New <b>Intel</b> tab: one table for what players see about enemies.</p>"
+            ],
+            "link": "https://www.patreon.com/LaSossis/posts/lancer-4-12-0-178033191",
+            "linkLabel": "Lancer Automations 4.12.0 dev blog",
+            "linkNote": "Read the full write-up on Patreon"
+        },
+        {
             "id": "2026-11-26-iso-status-effects",
             "date": "2026-11-26",
             "title": "Status effects on isometric",

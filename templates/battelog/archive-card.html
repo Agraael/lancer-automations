@@ -1,0 +1,52 @@
+<div class="la-blj-card battelog-recap-dialog">
+    <div class="battelog-recap-head">
+        <div class="battelog-recap-head-left">
+            <div class="battelog-recap-kicker">BATTLE LOG : ARCHIVE RECORD</div>
+            <div class="battelog-recap-title">{{name}}</div>
+            <div class="battelog-recap-meta">
+                <span class="battelog-recap-meta-item"><i class="fas fa-calendar-day"></i> {{date}}</span>
+                <span class="battelog-recap-meta-dot">·</span>
+                <span class="battelog-recap-meta-item">{{meta}}</span>
+            </div>
+        </div>
+        <div class="battelog-recap-head-right">{{{stamp}}}</div>
+    </div>
+    <div class="la-blj-body">
+        <div class="la-blj-squad">
+            {{#each squad}}
+            <div class="la-blj-pilot" style="--face-accent:{{accent}};">
+                <span class="la-bla-face{{#if kia}} is-kia{{/if}}{{#if mvp}} is-mvp{{/if}}"><img src="{{img}}" alt=""></span>
+                <span class="la-blj-pilot-name">{{callsign}}{{#if mvp}}<span class="la-blj-tag">MVP</span>{{/if}}{{#if kia}}<span class="la-blj-tag is-kia">KIA</span>{{/if}}</span>
+                <span class="la-blj-pilot-ka"><b>{{kills}}</b> K · <b>{{assists}}</b> A{{#if pilot}} · {{pilot}}{{/if}}</span>
+            </div>
+            {{/each}}
+        </div>
+        <div class="battelog-hostiles-kpi">
+            <div class="battelog-hostiles-kpi-cell danger">
+                <i class="battelog-hostiles-kpi-icon fas fa-skull-crossbones"></i>
+                <span class="battelog-hostiles-kpi-val">{{kills}} / {{hostiles}}</span>
+                <span class="battelog-hostiles-kpi-lbl">DESTROYED · ENGAGED</span>
+            </div>
+            <div class="battelog-hostiles-kpi-cell">
+                <i class="battelog-hostiles-kpi-icon fas fa-star"></i>
+                <span class="battelog-hostiles-kpi-val">{{#if mvp}}{{mvp}}{{else}}-{{/if}}</span>
+                <span class="battelog-hostiles-kpi-lbl">MVP</span>
+            </div>
+            <div class="battelog-hostiles-kpi-cell">
+                <i class="battelog-hostiles-kpi-icon fas fa-burst"></i>
+                <span class="battelog-hostiles-kpi-val">{{damageDealt}}</span>
+                <span class="battelog-hostiles-kpi-lbl">DAMAGE DEALT</span>
+            </div>
+            <div class="battelog-hostiles-kpi-cell heat">
+                <i class="battelog-hostiles-kpi-icon fas fa-heart-crack"></i>
+                <span class="battelog-hostiles-kpi-val">{{damageTaken}}</span>
+                <span class="battelog-hostiles-kpi-lbl">DAMAGE TAKEN</span>
+            </div>
+        </div>
+        <div class="la-blj-actions">
+            <button type="button" class="is-primary" data-la-archive-open="open"><i class="fas fa-folder-open"></i> OPEN BATTLE LOG</button>
+            <button type="button" data-la-archive-open="replay"><i class="fas fa-terminal"></i> REPLAY DEBRIEF</button>
+            <button type="button" data-la-archive-chat><i class="fas fa-comment"></i> SEND TO CHAT</button>
+        </div>
+    </div>
+</div>

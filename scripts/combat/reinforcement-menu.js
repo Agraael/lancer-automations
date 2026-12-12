@@ -1,4 +1,5 @@
-import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
+import { localize, localizeFormat } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { TF_NO_TEAM, TF_TEAM_PATH, tfGetTeam, tfGetTeams, tfTeamsColorSides } from '../tools/token-factions-utils.js';
 import { VISIBILITIES, VISIBILITY_ICONS, draftToken, editReinforcementTokens, getReinforcements, landReinforcements, removeReinforcements, replaceReinforcementToken, teamHiddenIcon, teamLabelKey, teamShownIcon, updateReinforcements } from './reinforcements.js';
 import { openReinforcementSheet } from './reinforcement-sheet.js';
@@ -155,21 +156,15 @@ function toggleFlyout(menu, build)
 function teamFlyout(entry, combat, menu, ids)
 {
     const current = teamState(entry).value;
-    const rows = teamRows().map((row) =>
-    {
-        const chip = row.none
-            ? '<span class="tf-chip tf-none"></span>'
-            : `<span class="tf-chip" style="--ci: ${escapeHtml(row.color)}; --ce: ${escapeHtml(row.colorEx)};"></span>`;
-        const mark = row.value === current ? `<span class="tf-muted">${localize('LA.reinforcement.menu.current')}</span>` : '';
-        const pill = row.defKey ? `<span class="tf-pill tf-sm tf-${row.defKey}">${row.defShort}</span>` : '';
-        return `<button type="button" class="tf-palette-row${row.value === current ? ' current' : ''}" data-rf-team="${escapeHtml(row.value)}">${chip}<span class="tf-palette-name">${escapeHtml(row.name)}</span>${mark}${pill}</button>`;
-    }).join('');
-
     const flyout = document.createElement('div');
     flyout.className = 'la-rf-flyout tf-palette';
     flyout.setAttribute('style', DISPOSITION_ROWS.map(row => `--tf-${row.key}: ${dispositionCss(row.color)};`).join(' '));
-    flyout.innerHTML = `<div class="tf-palette-head"><span>${localize(tfTeamsColorSides() ? 'LA.reinforcement.menu.team' : 'LA.reinforcement.menu.disposition')}</span>`
-        + `<span class="tf-muted">${ids.length > 1 ? localizeFormat('LA.reinforcement.selectedCount', { count: ids.length }) : localize('LA.reinforcement.menu.thisUnitOnly')}</span></div><div class="tf-palette-list">${rows}</div>`;
+    flyout.innerHTML = renderLATemplateSync('combat/team-flyout.html', {
+        head: localize(tfTeamsColorSides() ? 'LA.reinforcement.menu.team' : 'LA.reinforcement.menu.disposition'),
+        count: ids.length > 1 ? localizeFormat('LA.reinforcement.selectedCount', { count: ids.length }) : localize('LA.reinforcement.menu.thisUnitOnly'),
+        currentLabel: localize('LA.reinforcement.menu.current'),
+        rows: teamRows().map(row => ({ ...row, current: row.value === current })),
+    });
 
     flyout.addEventListener('click', (event) =>
     {

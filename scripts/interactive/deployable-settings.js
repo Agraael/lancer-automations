@@ -2,7 +2,8 @@ import { deployableOwnerActor, deployableOwnerToken, registerOwnActions, registe
 import { getExtraDeployableOpts } from './extra-deployables.js';
 import { itemHasDeployable } from './deployable-lookup.js';
 import { getLAFlag } from '../tools/flag-utils.js';
-import { escapeHtml, localize } from '../tools/string-utils.js';
+import { localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 function sourceItemSync(doc, lid)
 {
@@ -50,15 +51,20 @@ export function ownMoveCap(token)
 
 export function ownEconomyControls(opts = {}, dataAttrs = '', indent = 38)
 {
-    const label = 'display:inline-flex;align-items:center;gap:4px;';
-    const check = (key, text, hint) => `<label style="${label}" title="${escapeHtml(hint)}"><input type="checkbox" data-opt="${key}" ${opts[key] ? 'checked' : ''} style="margin:0;">${escapeHtml(text)}</label>`;
-
-    return `
-        <div class="la-own-economy" ${dataAttrs} style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 8px 5px ${indent}px;font-size:0.78em;color:var(--la-ink-dim);">
-            ${check('ownMove', localize('LA.ownEconomy.ownMove'), localize('LA.ownEconomy.ownMoveHint'))}
-            <label style="${label}" title="${escapeHtml(localize('LA.ownEconomy.speedHint'))}">${escapeHtml(localize('LA.ownEconomy.speed'))}<input type="number" data-opt="speed" value="${opts.speed ?? ''}" placeholder="${escapeHtml(localize('LA.ownEconomy.auto'))}" min="1" max="99" ${opts.ownMove ? '' : 'disabled'} style="width:48px;height:20px;font-size:0.9em;"></label>
-            ${check('ownActions', localize('LA.ownEconomy.ownActions'), localize('LA.ownEconomy.ownActionsHint'))}
-        </div>`;
+    return renderLATemplateSync('interactive/own-economy.html', {
+        dataAttrs,
+        indent,
+        ownMove: opts.ownMove,
+        ownActions: opts.ownActions,
+        speed: opts.speed ?? '',
+        moveLabel: localize('LA.ownEconomy.ownMove'),
+        moveHint: localize('LA.ownEconomy.ownMoveHint'),
+        speedLabel: localize('LA.ownEconomy.speed'),
+        speedHint: localize('LA.ownEconomy.speedHint'),
+        autoLabel: localize('LA.ownEconomy.auto'),
+        actionsLabel: localize('LA.ownEconomy.ownActions'),
+        actionsHint: localize('LA.ownEconomy.ownActionsHint'),
+    });
 }
 
 export function bindOwnEconomy($root, onChange)

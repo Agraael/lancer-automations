@@ -3,7 +3,7 @@
  */
 /*global TokenMagic */
 
-import { getIsoProvider } from '../setup/iso-settings.js';
+import { isTokenFxUpright } from '../setup/iso-settings.js';
 import { isAdditionalStatusUnavailable } from '../setup/status-effects.js';
 
 import { MODULE_ID } from '../tools/constants.js';
@@ -1166,7 +1166,7 @@ const EFFECT_MAP = [
     { name: 'Vulnerable', key: 'vulnerable', preset: vulnerableEffect, filterIds: ['VulnerableThermalScan'], staleFilterIds: ['VulnerableDistortion', 'VulnerableCracks', 'VulnerableOutline', 'VulnerableShatter', 'VulnerableGlow', 'VulnerableAdjust', 'VulnerableSeams'] },
     { name: 'Lock On',    key: 'lockOn',     preset: lockOnEffect,     filterIds: ['LockOnGhost'] },
     { name: 'Aided',      key: 'aided',      preset: aidedEffect,      filterIds: ['AidedGleam'] },
-    { name: 'Resist All', key: 'resistAll',  preset: resistAllEffect,  filterIds: ['ResistAllShell'], staleFilterIds: ['ResistAllCrust'] },
+    { name: 'Resist All Damage', key: 'resistAll',  preset: resistAllEffect,  filterIds: ['ResistAllShell'], staleFilterIds: ['ResistAllCrust'] },
     { name: 'Phasing',    key: 'phasing',    preset: phasingEffect,    filterIds: ['PhasingSlice'] },
     { name: 'Overheated', key: 'overheated', preset: overheatedEffect, filterIds: ['OverheatedChurn', 'OverheatedGlow', 'OverheatedBloom'], staleFilterIds: ['OverheatedWave', 'OverheatedCracks'] },
     { name: 'Reactor Meltdown', key: 'reactorMeltdown', preset: reactorMeltdownEffect, filterIds: ['MeltdownSeams'] },
@@ -1185,6 +1185,59 @@ const EFFECT_MAP = [
     { name: 'Hover',     key: 'flying',      preset: flyingEffect.map(filter => ({ ...filter, filterId: filter.filterId.replace('Flying', 'Hover') })), filterIds: ['HoverBob'] },
     { name: 'Core Power Active', key: 'corePower', preset: corePowerEffect, filterIds: ['CorePowerBloom'] },
 ];
+
+const LA_FILTER_IDS = new Set(EFFECT_MAP.flatMap(entry => [...entry.filterIds, ...(entry.legacy?.filterIds ?? [])]));
+const BOB_FILTER_IDS = ['FlyingBob', 'HoverBob'];
+
+function standUpright(customProto)
+{
+    if (typeof customProto?.apply !== 'function' || customProto === PIXI.Filter.prototype || Object.hasOwn(customProto, '_laUpright'))
+        return;
+
+    const apply = customProto.apply;
+    customProto._laUpright = true;
+    customProto.apply = /** @this {any} */ function (filterManager, input, output, clear)
+    {
+        if (this.sticky || !LA_FILTER_IDS.has(this.filterId) || !isTokenFxUpright(this.targetPlaceable))
+            return apply.call(this, filterManager, input, output, clear);
+
+        this.sticky = true;
+        try
+        {
+            return apply.call(this, filterManager, input, output, clear);
+        }
+        finally
+        {
+            this.sticky = false;
+        }
+    };
+}
+
+function standTokenMagicFiltersUpright()
+{
+    const filterTypes = [...customFilterClasses.tokenMagicFilterTypes(), TokenMagic.filterTypes].filter(Boolean);
+
+    for (const types of filterTypes)
+    {
+        for (const filterType of ['smoke', 'fog', 'liquid', 'field'])
+            standUpright(Object.getPrototypeOf(types[filterType]?.prototype ?? Object.prototype));
+    }
+}
+
+async function rebuildBobFilters()
+{
+    if (!game.users.activeGM?.isSelf || typeof TokenMagic === 'undefined')
+        return;
+
+    for (const token of canvas?.tokens?.placeables ?? [])
+    {
+        const bobs = BOB_FILTER_IDS.filter(filterId => TokenMagic.hasFilterId(token, filterId));
+        for (const filterId of bobs)
+            await _writeFilters(token, () => token.TMFXdeleteFilters(filterId));
+        if (bobs.length)
+            reconcileStatusFX(token.actor);
+    }
+}
 
 // Apply / Remove FX
 
@@ -1481,7 +1534,7 @@ async function _doReconcileStatusFX(actor)
                 if (entry.key === 'overheated' && isEnkiduFrame(actor))
                     preset = enkiduOverheatedEffect;
 
-                if ((entry.name === 'Flying' || entry.name === 'Hover') && getIsoProvider(token.scene))
+                if ((entry.name === 'Flying' || entry.name === 'Hover') && isTokenFxUpright(token))
                 {
                     const base = entry.name === 'Hover'
                         ? flyingEffectIso.map(filter => ({ ...filter, filterId: filter.filterId.replace('Flying', 'Hover') }))
@@ -1613,7 +1666,7 @@ async function _reapplyCustomFiltersAfterLoad()
             {
                 if (TokenMagic.hasFilterId(token, filterId))
                 {
-                    await _writeFilters(token, () => token.TMFXdeleteFilters(filterId));
+                    await _writeFilters(token, () => /** @type {any} */ (token).TMFXdeleteFilters(filterId));
                     relevant = true;
                 }
             }
@@ -1665,6 +1718,13 @@ export function initStatusFX()
     Hooks.on('canvasReady', () => setTimeout(_reapplyCustomFiltersAfterLoad, 300));
     if (canvas?.ready)
         setTimeout(_reapplyCustomFiltersAfterLoad, 300);
+
+    if (typeof TokenMagic !== 'undefined')
+    {
+        standTokenMagicFiltersUpright();
+        Hooks.on('canvasReady', standTokenMagicFiltersUpright);
+    }
+    Hooks.on('lancer-automations.isoTokenFx', rebuildBobFilters);
 
     blockQoLEffects();
 

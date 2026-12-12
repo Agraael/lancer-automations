@@ -1,0 +1,6 @@
+{{#if conflicts.length}}<p class="la-compat-intro">The following conflicts were detected between <b>Lancer Automations</b> and the Lancer system or other modules:</p>
+            <ul class="la-compat-list">{{#each conflicts}}<li class="la-compat-item"><i class="fas fa-exclamation-triangle la-compat-icon"></i> {{{this}}}</li>{{/each}}</ul>
+            <hr>
+            <p><b>Auto-fix</b> will change the settings listed above and reload Foundry.</p>
+            <p class="la-compat-note">You can change them back later in the respective settings if needed.</p>{{/if}}{{#if conflicts.length}}{{#if warnings.length}}<hr>{{/if}}{{/if}}{{#if warnings.length}}<p class="la-compat-intro">Not conflicts, but worth a look:</p>
+            <ul class="la-compat-list is-warning">{{#each warnings}}<li class="la-compat-item"><i class="fas fa-exclamation-triangle la-compat-icon"></i> {{{this}}}</li>{{/each}}</ul>{{/if}}

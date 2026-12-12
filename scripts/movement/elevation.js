@@ -3,6 +3,7 @@
 import { getCurrentMovementType, currentElevationMode, elevationModeFor, resetDragToggles, clearMoveModes } from './keybindings.js';
 import { playUiSound } from '../tah/sound.js';
 import { initHexDragStabilizer } from './hex-drag-stabilizer.js';
+import { initSmallTokenCentering } from './small-token-snap.js';
 import { initTerrainTriggerSplits, injectTriggerSilentsAtDrop } from './terrain-trigger-waypoints.js';
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { getLAFlag } from "../tools/flag-utils.js";
@@ -696,6 +697,7 @@ Hooks.once('ready', () =>
 
     libWrapper.register(MODULE_ID, 'foundry.documents.TokenDocument.prototype.getCompleteMovementPath', getCompleteMovementPathWrapper, 'WRAPPER');
     initHexDragStabilizer();
+    initSmallTokenCentering();
     initTerrainTriggerSplits();
 
     // Native Ctrl+wheel and Q/E elevation would add to pathfinder cost; we route to our offset.

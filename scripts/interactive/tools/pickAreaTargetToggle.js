@@ -1,12 +1,15 @@
 /* global canvas, PIXI, game, setInterval, clearInterval */
 // Cardless AoE target picker built on the shared shape-placement engine. style:ignore
 
-import { getInRangeOffsets } from "../../combat/grid-helpers.js";
+import { getInRangeOffsets, isElevationCheckActive } from "../../combat/grid-helpers.js";
 import {
     destroyGraphics, makeHitLabel, hitLabelAnchor,
     gridTextResolution, applyTargetInfoLabel, TG,
 } from "../canvas-helpers.js";
+import { RANGE_GLOW } from "../canvas-palette.js";
 import { createShapePlacement, createPlacedShapeStore, buildAreaLabels } from "../shape-placement-engine.js";
+import { coneAimReach } from "../area-geometry.js";
+import { laTokenGameplayHeight } from "../../tools/token-height.js";
 import { broadcastToolPresence, clearToolPresence } from "../presence.js";
 import { playUiSound } from "../../tah/sound.js";
 
@@ -90,6 +93,33 @@ export function clearAreaTargetShape()
     clearToolPresence('areaPick');
 }
 
+export function seedPlacedAreas(casterToken, areas)
+{
+    clearAreaTargetShape();
+    _persistRelated = casterToken;
+    const store = ensurePlacedStore();
+
+    for (const area of areas ?? [])
+    {
+        if (!area?.center || !area.cells?.length)
+            continue;
+
+        const center = { x: area.center.x, y: area.center.y };
+        const tokenIds = [...(area.tokenIds ?? [])];
+
+        if (area.pattern === 'blast')
+            _placedBlastCenters.push({ center, tokenIds });
+        _placedAreas.push({ pattern: area.pattern, areaRange: area.areaRange, center, cells: [...area.cells], tokenIds });
+        store.addShape({ affected: new Set(area.cells), labelPt: center, elevAware: false });
+    }
+
+    if (!store.cells.length)
+        return;
+
+    broadcastToolPresence('areaPick', { placedCells: store.cells, labels: store.labels, relatedToken: _persistRelated });
+    startPersistBeat();
+}
+
 function releasePickerTargets()
 {
     for (const id of _persistTargetIds)
@@ -100,6 +130,57 @@ function releasePickerTargets()
     }
 
     _persistTargetIds.clear();
+}
+
+export function createAreaReachRules({ casterToken, castRange, pattern, areaRange, originRange = 0, rangeGlow = RANGE_GLOW.manual })
+{
+    const casterBand = (reach) =>
+    {
+        const casterElev = Number(casterToken.document?.elevation) || 0;
+        return { bot: casterElev - reach, top: casterElev + laTokenGameplayHeight(casterToken.document) + reach };
+    };
+
+    const burstSize = Math.max(1, Number(originRange) || 0);
+    const startBand = (result) => (result.coneFirer || result.hostToken ? null : casterBand(burstSize));
+
+    const verticalLimits = (result) =>
+    {
+        if (castRange < 0 || !casterToken || !result?.elevAware || !isElevationCheckActive())
+            return null;
+
+        const start = pattern === 'cone' || pattern === 'line' ? startBand(result) : null;
+        const reach = casterBand(burstSize + Math.max(1, Number(areaRange) || 1));
+        return { bot: reach.bot, top: reach.top - 1, start, color: rangeGlow };
+    };
+
+    const startOutOfReach = (result) =>
+    {
+        const burst = verticalLimits(result) ? startBand(result) : null;
+        return !!burst && (result.elev < burst.bot || result.elev >= burst.top);
+    };
+
+    const coneOutOfReach = (result) =>
+    {
+        const limits = result.rangeByCell ? verticalLimits(result) : null;
+        return !!limits && [...result.rangeByCell.values()].some(span => span.bot < limits.bot || span.top - 1 > limits.top);
+    };
+
+    // Red unless the whole shape fits within reach (base range + shape size).
+    const colorFor = (result) =>
+    {
+        if (castRange < 0 || !casterToken || !result?.affected)
+            return TG.inRange;
+
+        const reach = coneAimReach(castRange, areaRange, result.coneAim);
+        const inRangeSet = getInRangeOffsets(casterToken, reach, { includeSelf: true, elevationAware: false });
+
+        if ([...result.affected].some(cell => !inRangeSet.has(cell)))
+            return TG.outOfRange;
+
+        return startOutOfReach(result) || coneOutOfReach(result) ? TG.outOfRange : TG.inRange;
+    };
+
+    return { verticalLimits, colorFor };
 }
 
 export function pickAreaTargetToggle(casterToken = null, opts = {})
@@ -114,6 +195,11 @@ export function pickAreaTargetToggle(casterToken = null, opts = {})
         getToggles = () => ({ elevationAware: true, autoElevation: true, propagation: true }),
         hitChanceFor = null,
         castRange = -1,
+        startAtCaster = false,
+        onConeAim = () =>
+        {},
+        rangeGlow = RANGE_GLOW.manual,
+        originRange = 0,
     } = opts;
 
     playUiSound('targeting');
@@ -170,15 +256,7 @@ export function pickAreaTargetToggle(casterToken = null, opts = {})
             }
         };
 
-        // Red unless the whole shape fits within reach (base range + shape size).
-        const colorFor = (result) =>
-        {
-            if (castRange < 0 || !casterToken || !result?.affected)
-                return TG.inRange;
-
-            const inRangeSet = getInRangeOffsets(casterToken, castRange, { includeSelf: true, elevationAware: false });
-            return [...result.affected].some(cell => !inRangeSet.has(cell)) ? TG.outOfRange : TG.inRange;
-        };
+        const { verticalLimits, colorFor } = createAreaReachRules({ casterToken, castRange, pattern, areaRange, originRange, rangeGlow });
 
         const onHover = (result) =>
         {
@@ -234,6 +312,7 @@ export function pickAreaTargetToggle(casterToken = null, opts = {})
 
         const controller = createShapePlacement({
             casterToken,
+            baseElevation: startAtCaster && casterToken ? Number(casterToken.document?.elevation) || 0 : null,
             pattern,
             areaRange,
             size,
@@ -243,6 +322,8 @@ export function pickAreaTargetToggle(casterToken = null, opts = {})
             cancelOnRightClick: true,
             placedStore: store,
             colorFor,
+            verticalLimits,
+            onConeAim,
             onHover,
             onPlace,
             onResolve: (result) =>

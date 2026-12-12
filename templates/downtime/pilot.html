@@ -1,0 +1,6 @@
+{{#*inline "option"}}<option value="{{id}}">{{{name}}}</option>{{/inline~}}
+<div class="la-downtime la-dt-pilot">
+    <h2 class="lancer-border-primary la-dt-title">Choose Pilot for Downtime Activity</h2>
+        <img class="la-dt-icon is-low" src="systems/lancer/assets/icons/license.svg">
+        <select id="pilotpicker">{{#if online.length}}<optgroup label="Connected Players">{{#each online}}{{> option}}{{/each}}</optgroup>{{#if offline.length}}<optgroup label="Others">{{#each offline}}{{> option}}{{/each}}</optgroup>{{/if}}{{else}}{{#each pilots}}{{> option}}{{/each}}{{/if}}</select>
+</div>

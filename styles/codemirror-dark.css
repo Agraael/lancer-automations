@@ -147,6 +147,14 @@
     box-sizing: border-box !important;
 }
 
+#reaction-editor .la-ed-code .CodeMirror {
+    height: max(220px, calc(100cqh - 270px)) !important;
+}
+
+#reaction-editor .la-ed-does .CodeMirror {
+    height: max(220px, calc(100cqh - 345px)) !important;
+}
+
 /* Fixed-size editor window: the form scrolls inside */
 #reaction-editor .window-content {
     overflow-y: auto;

@@ -1,0 +1,11 @@
+<div class="lancer-dialog-header">
+    <div class="lancer-dialog-title">LANCER AUTOMATIONS</div>
+    <div class="lancer-dialog-subtitle">{{{name}}}{{suffix}}</div>
+</div>
+<div class="la-sheet-counts">
+    {{#each rows}}<div class="la-sheet-count-row">
+        <span class="la-sheet-count-label">{{label}}</span>
+        <span class="la-sheet-count-value{{#unless state}} is-count{{/unless}}{{#if on}} is-on{{/if}}">{{#if state}}{{#if on}}<i class="fas fa-check"></i>{{else}}—{{/if}}{{else}}{{count}}{{/if}}</span>
+    </div>
+    {{/each}}
+</div>

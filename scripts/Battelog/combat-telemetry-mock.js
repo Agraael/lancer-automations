@@ -34,9 +34,18 @@ const PLAYER_HEAT_FLOOR = 6;
 const HOSTILE_HP_FLOOR = 10;
 const HOSTILE_HEAT_FLOOR = 5;
 
+const KNOCKBACK_CHANCE = 0.12;
+const MOVE_UNDO_CHANCE = 0.08;
+const MANUAL_MOVE_CHANCE = 0.05;
+const GRID_PX = 100;
+/** @type {Array<[string, number]>} */
+const MOVE_ACTIONS = [['walk', 60], ['jump', 12], ['fly', 10], ['blink', 5], ['free_walk', 8], ['crawl', 5]];
+const HEX_STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
+
 const _rand   = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 const _pick   = arr => arr[Math.floor(Math.random() * arr.length)];
 const _chance = probability => Math.random() < probability;
+const _mockId = () => Math.random().toString(36).slice(2, 12);
 
 function pickRandom(arr, count)
 {
@@ -66,16 +75,160 @@ function freshState(actor, hpFloor, heatFloor, structMax = 4, stressMax = 4, sid
         destroyed: false,
         dot: { burn: 0, infection: 0 },
         dotSource: { burn: null, infection: null },
+        speed: Math.max(3, Number(sys.speed) || _rand(4, 6)),
+        pos: { col: _rand(0, 18), row: _rand(0, 12), elevation: 0 },
     };
 }
 
 let _turn = null;
+let _seq = 0;
 
 function pushEvent(log, event)
 {
     if (_turn != null && event.round >= 1 && event.turn === undefined)
         event.turn = _turn;
+    event.seq = ++_seq;
     log.events.push(event);
+}
+
+function _hexPoint(pos)
+{
+    return [Math.round(GRID_PX * (pos.col + pos.row / 2)), Math.round(GRID_PX * 0.866 * pos.row), pos.elevation];
+}
+
+function _pickMoveAction()
+{
+    const total = MOVE_ACTIONS.reduce((sum, [, weight]) => sum + weight, 0);
+    let roll = Math.random() * total;
+
+    for (const [action, weight] of MOVE_ACTIONS)
+    {
+        roll -= weight;
+        if (roll < 0)
+            return action;
+    }
+
+    return 'walk';
+}
+
+function movementLeg(round, actor, state, { kind = null, spentBefore = 0, source = null, distance = _rand(1, 4) } = {})
+{
+    const picked = kind === 'forced' ? 'forced' : (kind === 'manual' ? 'walk' : _pickMoveAction());
+    const free = picked.startsWith('free_');
+    const base = free ? picked.slice('free_'.length) : picked;
+    const legKind = kind ?? (free ? 'free' : 'move');
+    const start = { ...state.pos };
+    const pos = { ...start };
+    const path = [_hexPoint(start)];
+    const actions = [base];
+
+    for (let step = 0; step < distance; step++)
+    {
+        const [colStep, rowStep] = _pick(HEX_STEPS);
+        pos.col += colStep;
+        pos.row += rowStep;
+
+        if (base === 'fly')
+            pos.elevation = Math.min(4, pos.elevation + (step === 0 ? _rand(1, 2) : 0));
+        else if (base === 'jump')
+            pos.elevation = step === distance - 1 ? 0 : 1;
+        else if (base === 'walk' && _chance(0.15))
+        {
+            pos.elevation += 1;
+            if (!actions.includes('climb'))
+                actions.push('climb');
+        }
+        else if (base !== 'blink')
+            pos.elevation = actions.includes('climb') ? pos.elevation : 0;
+
+        if (base !== 'blink')
+            path.push(_hexPoint(pos));
+    }
+
+    if (base === 'blink')
+        path.push(_hexPoint(pos));
+
+    const elevations = path.map(point => point[2]);
+    let climb = 0;
+    let drop = 0;
+
+    for (let index = 1; index < elevations.length; index++)
+    {
+        const change = elevations[index] - elevations[index - 1];
+        if (change > 0)
+            climb += change;
+        else
+            drop -= change;
+    }
+
+    const terrain = base === 'blink' || legKind === 'forced' ? 0 : (_chance(0.2) ? _rand(1, 2) : 0);
+    const cost = distance + terrain;
+    const spentAfter = legKind === 'move' ? spentBefore + cost : spentBefore;
+
+    const event = {
+        type: 'movement',
+        round,
+        byId: actor.tokenId,
+        logId: _mockId(),
+        movementId: _mockId(),
+        kind: legKind,
+        actions,
+        teleport: base === 'blink',
+        distance,
+        cost,
+        horizontal: distance,
+        fromElevation: start.elevation,
+        toElevation: pos.elevation,
+        climb,
+        drop,
+        path,
+    };
+
+    if (legKind === 'move')
+    {
+        event.legStart = spentBefore < state.speed ? 'standard' : 'boost';
+        event.legEnd = spentAfter <= state.speed ? 'standard' : 'boost';
+        event.boosted = event.legEnd === 'boost';
+    }
+
+    if (source)
+    {
+        event.sourceId = source;
+        event.cause = 'Knockback';
+    }
+
+    pushEvent(actor, event);
+
+    if (legKind !== 'forced' && _chance(MOVE_UNDO_CHANCE))
+    {
+        pushEvent(actor, { type: 'move-undo', round, byId: actor.tokenId, logIds: [event.logId] });
+        return { moved: 0, spent: spentBefore };
+    }
+
+    state.pos = pos;
+    return { moved: legKind === 'move' ? distance : 0, spent: spentAfter };
+}
+
+function turnMoves(round, actor, state)
+{
+    let spent = 0;
+    let moved = 0;
+
+    for (let leg = _chance(0.3) ? 2 : 1; leg > 0; leg--)
+    {
+        const result = movementLeg(round, actor, state, { spentBefore: spent });
+        spent = result.spent;
+        moved += result.moved;
+    }
+
+    return moved;
+}
+
+function knockback(round, attacker, target, targetState)
+{
+    const distance = _rand(1, 2);
+    movementLeg(round, target, targetState, { kind: 'forced', source: attacker.tokenId, distance });
+    pushEvent(target, { type: 'move', round, byId: target.tokenId, distance, knockback: true, sourceId: attacker.tokenId });
 }
 
 function statTick(entry, round, state)
@@ -189,6 +342,9 @@ function weaponAttack(round, actor, actorState, target, targetState, hitChance)
     });
 
     const destroyed = applyHpDamage(round, target, targetState, landed);
+
+    if (!destroyed && !targetState.destroyed && _chance(KNOCKBACK_CHANCE))
+        knockback(round, actor, target, targetState);
 
     if (weapon.dtype === 'burn' && _chance(DOT_APPLY_CHANCE) && !targetState.destroyed)
     {
@@ -304,13 +460,16 @@ function saveAction(round, actor)
     });
 }
 
-function moveAction(round, actor)
+function turnEndMove(round, actor, moved)
 {
+    if (moved <= 0)
+        return;
+
     pushEvent(actor, {
         type: 'move',
         round,
         byId: actor.tokenId,
-        distance: _rand(2, 6),
+        distance: moved,
         knockback: false,
     });
 }
@@ -381,6 +540,8 @@ function playerTurn(round, actor, actorState, targets)
         return;
 
     const hasTargets = () => targets.some(target => !target.__state.destroyed);
+    const movesFirst = _chance(0.5);
+    let moved = movesFirst && _chance(0.75) ? turnMoves(round, actor, actorState) : 0;
 
     if (_chance(0.3))
         pushEvent(actor, { type: 'action', round, byId: actor.tokenId, activation: 'Protocol', name: 'PROTOCOL', success: true });
@@ -424,13 +585,14 @@ function playerTurn(round, actor, actorState, targets)
         }
     }
 
-    if (_chance(0.75))
-        moveAction(round, actor);
+    if (!movesFirst && _chance(0.75))
+        moved = turnMoves(round, actor, actorState);
     if (_chance(0.35))
         reactionAction(round, actor);
     if (_chance(0.3))
         saveAction(round, actor);
     gainHeat(round, actor, actorState, _rand(0, 2));
+    turnEndMove(round, actor, moved);
 }
 
 function hostileTurn(round, actor, actorState, targets)
@@ -438,14 +600,18 @@ function hostileTurn(round, actor, actorState, targets)
     if (targets.length === 0)
         return;
 
+    const movesFirst = _chance(0.5);
+    let moved = movesFirst && _chance(0.6) ? turnMoves(round, actor, actorState) : 0;
     const roll = Math.random();
+
     if (roll < 0.55)
         weaponAttack(round, actor, actorState, ...pickTargetWithState(targets), HOSTILE_HIT_CHANCE);
     else if (roll < 0.75)
         techAction(round, actor, actorState, ...pickTargetWithState(targets));
-    if (_chance(0.3))
-        moveAction(round, actor);
+    if (!movesFirst && _chance(0.6))
+        moved = turnMoves(round, actor, actorState);
     gainHeat(round, actor, actorState, _rand(0, 1));
+    turnEndMove(round, actor, moved);
 }
 
 function pickTargetWithState(targets)
@@ -459,6 +625,7 @@ function pickTargetWithState(targets)
  */
 export function mockCombatTelemetry({ small = _chance(0.5) } = {})
 {
+    _seq = 0;
     const mechs = game.actors?.filter(a => a.type === 'mech') ?? [];
     const excludedNpcClasses = new Set(['human', 'pilot']);
 
@@ -617,6 +784,12 @@ export function mockCombatTelemetry({ small = _chance(0.5) } = {})
             }
 
             tickAll();
+        }
+
+        for (const combatant of hostiles)
+        {
+            if (!combatant.__state.destroyed && _chance(MANUAL_MOVE_CHANCE))
+                movementLeg(round, combatant, combatant.__state, { kind: 'manual' });
         }
 
         // End-of-round upkeep lands on the last turn.

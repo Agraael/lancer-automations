@@ -126,6 +126,11 @@ Hooks.once('init', () =>
     setStraightLineBase(tokenDoc => hasMovementTrait(tokenDoc?.actor, STRAIGHT_LINE_STATUSES));
 });
 
+export function tokenHasMovementTrait(token, trait)
+{
+    return hasMovementTrait(token?.actor, [trait]);
+}
+
 export function isTerrainImmune(tokenDoc)
 {
     const actor = tokenDoc?.actor;
@@ -440,6 +445,7 @@ function flaggedSpan(shapes, typeById, flagKey, modes, low, high)
         {
             if (!typeById.get(shape.terrainTypeId).usesHeight)
                 return [-Infinity, Infinity];
+
             const bottom = shape.elevation ?? 0;
             return [bottom, bottom + (shape.height ?? 0)];
         })
@@ -463,7 +469,7 @@ function flaggedSpan(shapes, typeById, flagKey, modes, low, high)
     return covered;
 }
 
-function heightChangeBill(from, to, shapes, typeById, { flying, climbImmune, freeMode, sceneDistance, ignoreElevation = false })
+function heightChangeBill(from, to, shapes, typeById, { flying, climbImmune, freeMode, sceneDistance, ignoreElevation = false, across = false })
 {
     const rise = to - from;
     const rawClimb = Math.abs(rise);
@@ -473,6 +479,7 @@ function heightChangeBill(from, to, shapes, typeById, { flying, climbImmune, fre
     const freeVertical = rawClimb > 0 ? flaggedSpan(shapes, typeById, flagKey, ['climbingVertical'], low, high) : 0;
     const freeClimbing = rawClimb > 0 ? flaggedSpan(shapes, typeById, flagKey, ['climbing', 'climbingVertical'], low, high) : 0;
     const noMalus = flying || climbImmune || freeMode || ignoreElevation;
+    const diagonalCells = across && Math.ceil(rawClimb - 0.5) > 0 ? 1 : 0;
 
     const bill = (verticalFree, climbingFree) =>
     {
@@ -480,8 +487,8 @@ function heightChangeBill(from, to, shapes, typeById, { flying, climbImmune, fre
         const climbingCells = Math.max(0, Math.ceil(rawClimb - climbingFree - 0.5));
         return {
             verticalCells,
-            climbCost: flying ? 0 : verticalCells * sceneDistance,
-            climbMalus: noMalus || climbingCells === 0 ? 0 : (climbingCells - 1) * sceneDistance,
+            climbCost: flying ? 0 : Math.max(0, verticalCells - diagonalCells) * sceneDistance,
+            climbMalus: noMalus ? 0 : climbingCells * sceneDistance,
         };
     };
 
@@ -489,7 +496,7 @@ function heightChangeBill(from, to, shapes, typeById, { flying, climbImmune, fre
     const plain = freeClimbing > 0 ? bill(0, 0) : null;
     const savedCost = plain ? plain.climbCost + plain.climbMalus - climbCost - climbMalus : 0;
 
-    return { rawClimb, climbCellsBilled, climbCost, climbMalus, noClimbStep: freeClimbing > 0, savedCost };
+    return { rawClimb, climbCellsBilled, climbCost, climbMalus, noClimbStep: freeClimbing > 0, savedCost, diagonal: diagonalCells * sceneDistance };
 }
 
 function inPlaceClimbBill(tokenDoc, from, to, shapes, typeById, { jumping, flying, climbImmune, freeMode, sceneDistance, ignoreElevation = false })
@@ -813,14 +820,16 @@ function applyGridlessCost(tokenDoc, inputWaypoints, result)
             penaltyCost += zone.penalty * (zone.horizontalInside + verticalInside);
         }
 
-        // First grid-unit of climb is free, the rest 1:1.
-        let climbMalus = noClimbMalus ? 0 : Math.max(0, vertical - sceneDistance);
-
         const { base: segBase, free: segFree } = parseAction(toWp.action);
+        const ignoreSeg = segBase === 'ignore' || (segBase == null && dragType === 'ignore');
+        // Each climbed unit costs 1 more, and the step onto the top folds one unit into the horizontal move.
+        let climbMalus = noClimbMalus || ignoreSeg ? 0 : vertical;
+        const diagonal = dragType === 'fly' ? 0 : Math.min(horizontal, vertical, sceneDistance);
+
         const forcedSeg = segBase === 'forced' || segBase === 'displace';
         const jumpingSeg = segBase === 'jump' || (segBase == null && dragType === 'jump');
-        let segCost = horizontal + vertical + penaltyCost + climbMalus;
-        let segVertical = vertical;
+        let segCost = horizontal + vertical - diagonal + penaltyCost + climbMalus;
+        let segVertical = vertical - diagonal;
         let segPenalty = penaltyCost;
         let jumpExtra = 0;
         // Legal jump: 2x horizontal, ascent free, only the landing zone bills. Illegal jumps keep the walk bill.
@@ -874,6 +883,7 @@ function applyGridlessCost(tokenDoc, inputWaypoints, result)
             seg.to.lancerTerrainPenalty = segPenalty;
             seg.to.lancerClimbMalus = climbMalus;
             seg.to.lancerJumpExtra = jumpExtra;
+            seg.to.lancerDiagonal = diagonal;
             seg.to.lancerVerticalCost = totalVertical;
             seg.to.lancerClimbCells = climbMarkers;
             seg.to.lancerTerrainCells = penaltyMarkers;
@@ -925,7 +935,7 @@ export function evalCellStep(tokenDoc, curr, state, ctx)
 
     const cellTop = nextTokenElev;
     const stepDelta = nextTokenElev - tokenElev;
-    const { rawClimb, climbCellsBilled, climbCost: stepClimbCost, climbMalus: stepMalus, noClimbStep, savedCost: stepSaved } = heightChangeBill(tokenElev, nextTokenElev, newShapes, typeById, { flying, climbImmune, freeMode, sceneDistance, ignoreElevation });
+    const { rawClimb, climbCellsBilled, climbCost: stepClimbCost, climbMalus: stepMalus, noClimbStep, savedCost: stepSaved, diagonal: stepDiagonal } = heightChangeBill(tokenElev, nextTokenElev, newShapes, typeById, { flying, climbImmune, freeMode, sceneDistance, ignoreElevation, across: true });
     const cellsForOverlay = newCells.length ? newCells : [curr];
     // Penalty memo is only valid for 1-cell footprints (multi-hex penalty depends on entry direction).
     const penaltyKey = `${cellKey}|${Math.round(nextTokenElev * 1000)}`;
@@ -955,7 +965,7 @@ export function evalCellStep(tokenDoc, curr, state, ctx)
             penaltyCache?.set(penaltyKey, penalty);
     }
 
-    return { cellTop, footprint, newCells, noClimbStep, stepDelta, rawClimb, climbCellsBilled, penalty, stepClimbCost, stepMalus, stepSaved, nextTokenElev, nextFloor: floor + manualDelta };
+    return { cellTop, footprint, newCells, noClimbStep, stepDelta, rawClimb, climbCellsBilled, penalty, stepClimbCost, stepMalus, stepSaved, stepDiagonal, nextTokenElev, nextFloor: floor + manualDelta };
 }
 
 function directCells(tokenDoc, subFrom, subTo, gridSize)
@@ -1052,8 +1062,10 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
                 const lastGroup = groupPos === keepIdx.length - 2;
                 const endsMove = !!groupTo?.movementId && inputWaypoints[groupToIdx + 1]?.movementId !== groupTo.movementId;
                 const followingAction = parseAction(inputWaypoints[keepIdx[groupPos + 2]]?.action).base;
+
                 const lands = lastGroup || endsMove || isRealStop(groupTo)
                     || !(followingAction === 'jump' || (followingAction == null && defaultJump));
+
                 const cells = [];
 
                 for (let subIdx = keepIdx[groupPos]; subIdx < groupToIdx; subIdx++)
@@ -1076,6 +1088,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
 
                 const feet = [];
                 const footOf = cellIdx => (feet[cellIdx] ??= footprintShapesAt(tokenDoc, cells[cellIdx], typeById, { flyerBodies: false }));
+
                 const { rose } = walkJumpAir(cells.length, air, {
                     holdAt: (cellIdx, height) => footprintRestingSurface(footOf(cellIdx), typeById, zHeight, height, 'hold', false, moverSize)?.surface ?? null,
                     groundAt: (cellIdx, height, landing) =>
@@ -1135,9 +1148,11 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
         const endsRecordedMove = !!toWp.movementId && inputWaypoints[toIdx + 1]?.movementId !== toWp.movementId;
         const pastStopElev = endsRecordedMove && Number.isFinite(toWp.elevation) ? toWp.elevation / sceneDistance : null;
         const nextAction = parseAction(inputWaypoints[keepIdx[keepIdxPos + 2]]?.action).base;
+
         const jumpLands = isLastSegment || endsRecordedMove || isRealStop(toWp)
             || !(nextAction === 'jump' || (nextAction == null && defaultJump))
             || (jumping && elevationMode === 'ground' && jumpRisesBeforeLanding(keepIdxPos, tokenElev));
+
         let deepJump = jumping && keepIdxPos <= jumpDeepUntil;
         let belowGround = 0;
         let belowGroundBill = null;
@@ -1150,6 +1165,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
         let terrainCost = 0;
         let verticalCost = 0;
         let malus = 0;
+        let diagonal = 0;
         let segClimbVerticalUnits = 0;
         let jumpExtra = 0;
         const climbCells = [];
@@ -1221,6 +1237,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
             if (jumping && elevationMode === 'ground')
             {
                 const air = { elevation: tokenElev, peak: tokenElev, run: 0, span: 0 };
+
                 const { holds } = walkJumpAir(path.length, air, {
                     holdAt: (cellIdx, height) => footprintRestingSurface(footAt(path[cellIdx]), typeById, zHeight, height, 'hold', false, moverSize)?.surface ?? null,
                     groundAt: (cellIdx, height, landing) =>
@@ -1238,6 +1255,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
 
                 if (tokenElev - (stopElev + belowGround) > jumpSize(tokenDoc) + 1e-9 || (jumpLands && air.span > jumpReach(tokenDoc)))
                     deepJump = true;
+
                 if (!deepJump && Math.max(air.peak, stopElev) <= tokenElev + 1e-9)
                 {
                     for (const cellIdx of holds)
@@ -1306,6 +1324,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
                 segClimbVerticalUnits += step.rawClimb;
                 verticalCost += stepClimbCost;
                 malus += stepMalus;
+                diagonal += step.stepDiagonal;
                 tokenElev = step.nextTokenElev;
                 if (!held)
                     floor = step.nextFloor;
@@ -1530,6 +1549,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
             segCost = baseCost * (1 + destPenalty);
             terrainCost = baseCost * destPenalty;
             malus = 0;
+            diagonal = 0;
             climbCells.length = 0;
             terrainCells.length = 0;
             savedCells.length = 0;
@@ -1589,6 +1609,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
             seg.to.lancerTerrainPenalty = terrainCost;
             seg.to.lancerClimbMalus = malus;
             seg.to.lancerJumpExtra = jumpExtra;
+            seg.to.lancerDiagonal = diagonal;
             seg.to.lancerVerticalCost = totalVertical;
             seg.to.lancerClimbCells = climbCells;
             seg.to.lancerTerrainCells = terrainCells;

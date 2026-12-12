@@ -65,10 +65,13 @@ export function normalizeV3StatusId(id)
     return STATUS_ALIASES[key] ?? key;
 }
 
-function tokenValue(name, actor)
+function tokenValue(name, actor, overrides)
 {
     const key = name.trim().toLowerCase();
     const special = SPECIAL_VALUES[key];
+
+    if (overrides && key in overrides)
+        return `(${overrides[key]})`;
 
     if (special)
     {
@@ -129,12 +132,12 @@ function parseArithmetic(source)
     return result;
 }
 
-export function evaluateV3Expression(expression, actor)
+export function evaluateV3Expression(expression, actor, overrides = null)
 {
     if (typeof expression === 'number')
         return Number.isFinite(expression) ? Math.ceil(expression) : 0;
 
-    const source = String(expression ?? '').replace(/\{([^{}]+)\}/g, (_match, name) => tokenValue(name, actor));
+    const source = String(expression ?? '').replace(/\{([^{}]+)\}/g, (_match, name) => tokenValue(name, actor, overrides));
 
     try
     {

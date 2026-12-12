@@ -14,6 +14,8 @@ import { resetPaletteColorSettings } from '../interactive/canvas-helpers.js';
 import { importTemplateMacroPresets } from './tmac-presets.js';
 import { ensureTemplateActors, syncTemplateActors } from '../tools/template-actors.js';
 import { deployableArtEnabled, onDeployableArtToggled } from '../tools/deployable-art.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { INTEL_ROWS, INTEL_COLUMNS, INTEL_CELL_KEYS, INTEL_PRESET_KEY, INTEL_FRIENDLY_KEY, INTEL_NUMBERING_KEY, INTEL_UNKNOWN_LABEL_KEY, intelCellKey, intelPresetCells } from '../tools/intel.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 import { STATUS_FX_KEYS } from '../fx/statusFX.js';
@@ -72,6 +74,7 @@ const ACTION_FX_KEYS = [
     ['reload', 'LA.settingsMenus.tah.actionFxSound.reload.label'],
     ['fight', 'LA.settingsMenus.tah.actionFxSound.fight.label'],
     ['mineDetonation', 'LA.settingsMenus.tah.actionFxSound.mineDetonation.label'],
+    ['itemFx', 'LA.settingsMenus.tah.actionFxSound.itemFx.label'],
     ['profile', 'LA.settingsMenus.tah.actionFxSound.profile.label'],
     ['mod', 'LA.settingsMenus.tah.actionFxSound.mod.label'],
     ['attack', 'LA.settingsMenus.tah.actionFxSound.attack.label'],
@@ -94,6 +97,7 @@ const FOCUS_ACTION_CATEGORIES = [
 const ACTIVATIONS_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.activationManager.label' },
     { key: 'reactionNotificationMode', type: 'select', label: 'LA.settingsMenus.reactionNotificationMode.label' },
+    { key: 'reminderShrinkDelay', type: 'select', label: 'LA.settingsMenus.reminderShrinkDelay.label' },
     { key: 'consumeReaction', type: 'boolean' },
     { key: 'consumeAction', type: 'boolean' },
     { key: 'treatGenericPrintAsActivation', type: 'boolean' },
@@ -102,7 +106,6 @@ const ACTIVATIONS_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.scan.label' },
     { key: 'scanJournalSource', type: 'select', label: 'LA.settingsMenus.scanJournalSource.label', hint: 'LA.settingsMenus.scanJournalSource.hint' },
     { key: 'scanPlayerOwnershipMode', type: 'select', label: 'LA.settingsMenus.scanPlayerOwnershipMode.label', hint: 'LA.settingsMenus.scanPlayerOwnershipMode.hint' },
-    { key: 'scanRevealMode', type: 'select', mergedFrom: ['revealStatsWithoutScan', 'scanRevealPlayers', 'scanRevealAllies'] },
     { type: 'button',
         key: 'regenerateScans',
         label: 'LA.settingsMenus.regenerateScans.label',
@@ -116,10 +119,39 @@ const ACTIVATIONS_FIELDS = [
     },
 ];
 
+const INTEL_FIELDS = [
+    { type: 'section', label: 'LA.settingsMenus.section.intel.label', hint: 'LA.settingsMenus.section.intel.hint' },
+    { key: INTEL_PRESET_KEY,
+        type: 'select',
+        mergedFrom: ['statBarVisibilityOutOfCombat', 'statBarVisibilityInCombat', 'statBarFlashFollowsVisibility', 'tokenStatHintLabelMode', 'tokenStatHintHideClassWhenUnknown', 'tokenStatHintHideCurrentOnScan', 'tokenStatHintHideCurrentFromAllies', 'tokenStatHintHideCurrentFromPlayers'] },
+    { type: 'table',
+        label: 'LA.settingsMenus.table.intel.label',
+        tableKeys: INTEL_CELL_KEYS,
+        presetKey: INTEL_PRESET_KEY,
+        presets: intelPresetCells(),
+        getTable: () => ({
+            columns: ['LA.settingsMenus.tableColumn.intel', ...INTEL_COLUMNS.map(column => `LA.settingsMenus.tableColumn.${column}`)],
+            rows: INTEL_ROWS.map(row => ({
+                label: `LA.settingsMenus.tableRow.intel.${row.id}.label`,
+                hint: `LA.settingsMenus.tableRow.intel.${row.id}.hint`,
+                cells: INTEL_COLUMNS.map(column =>
+                {
+                    const name = intelCellKey(row.id, column);
+                    const current = getModuleSetting(name);
+                    return { isSelect: true, name, choices: row.values.map(value => ({ value, label: `LA.settingsMenus.choice.intel.${value}`, selected: current === value })) };
+                }),
+            })),
+        }) },
+    { key: INTEL_FRIENDLY_KEY, type: 'select', mergedFrom: ['scanRevealMode'] },
+    { key: INTEL_UNKNOWN_LABEL_KEY, type: 'string', label: 'LA.settingsMenus.tokenStatHintUnknownLabel.label', hint: 'LA.settingsMenus.tokenStatHintUnknownLabel.hint' },
+    { key: INTEL_NUMBERING_KEY, type: 'boolean' },
+];
+
 const COMBAT_MOVEMENT_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.targeting.label', collapsible: true },
     { key: 'attackTargeting', type: 'select', mergedFrom: ['enableAttackTargeting', 'autoStartTargetPicking'] },
     { key: 'areaSpread', type: 'boolean' },
+    { key: 'areaSideView', type: 'boolean' },
     { key: 'enableDamageTargeting', type: 'boolean' },
     { key: 'statRollTargeting', type: 'boolean' },
     { key: 'clearTargetsAfterRoll', type: 'boolean', requires: ['attackTargeting!=off', 'enableDamageTargeting'] },
@@ -317,18 +349,6 @@ const WRECKS_FIELDS = [
     { key: 'disableHumanDeathSound', type: 'boolean' , requires: 'enableWrecks' },
 ];
 
-/** @param {string} key */
-function _statBarVisChoices(key)
-{
-    const cur = getModuleSetting(key, 'all');
-    return [
-        { value: 'all',     label: 'LA.settingsMenus.choice.all.label',     selected: cur === 'all' },
-        { value: 'owner',   label: 'LA.settingsMenus.choice.owner.label',   selected: cur === 'owner' },
-        { value: 'scanned', label: 'LA.settingsMenus.choice.scanned.label', selected: cur === 'scanned' },
-        { value: 'none',    label: 'LA.settingsMenus.choice.none3.label',   selected: cur === 'none' },
-    ];
-}
-
 const TOKENS_DISPLAY_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.tokenDisplay.label' },
     { key: 'linkManualDeploy', type: 'boolean' },
@@ -426,11 +446,6 @@ const STAT_BARS_FIELDS = [
     { key: 'statBarDefaultRowHeight', type: 'number', label: 'LA.settingsMenus.statBarDefaultRowHeight.label', hint: 'LA.settingsMenus.statBarDefaultRowHeight.hint' , requires: 'tokenStatBar' },
     { key: 'statBarDefaultPilotStress', type: 'boolean', label: 'LA.settingsMenus.statBarDefaultPilotStress.label', hint: 'LA.settingsMenus.statBarDefaultPilotStress.hint' },
 
-    { type: 'section', label: 'LA.settingsMenus.section.visibility.label', subsection: true },
-    { key: 'statBarVisibilityOutOfCombat', type: 'select', label: 'LA.settingsMenus.statBarVisibilityOutOfCombat.label', getChoices: () => _statBarVisChoices('statBarVisibilityOutOfCombat') , requires: 'tokenStatBar' },
-    { key: 'statBarVisibilityInCombat',   type: 'select', label: 'LA.settingsMenus.statBarVisibilityInCombat.label',   getChoices: () => _statBarVisChoices('statBarVisibilityInCombat') , requires: 'tokenStatBar' },
-    { key: 'statBarFlashFollowsVisibility', type: 'boolean', label: 'LA.settingsMenus.statBarFlashFollowsVisibility.label', hint: 'LA.settingsMenus.statBarFlashFollowsVisibility.hint' , requires: 'tokenStatBar' },
-
     { type: 'section', label: 'LA.settingsMenus.section.autoInjectedBars.label', subsection: true },
     { key: 'statBarAutoInjectTalents', type: 'boolean', label: 'LA.settingsMenus.statBarAutoInjectTalents.label', hint: 'LA.settingsMenus.statBarAutoInjectTalents.hint' , requires: 'tokenStatBar' },
     { key: 'statBarAutoInjectTalentColor', type: 'color', label: 'LA.settingsMenus.statBarAutoInjectTalentColor.label', hint: 'LA.settingsMenus.statBarAutoInjectTalentColor.hint' , requires: ['tokenStatBar', 'statBarAutoInjectTalents'], requiresAll: true },
@@ -489,26 +504,7 @@ const STAT_BARS_FIELDS = [
     { key: 'tokenStatHintScale', type: 'slider', label: 'LA.settingsMenus.tokenStatHintScale.label', min: 0.5, max: 2, step: 0.05, hint: 'LA.settingsMenus.tokenStatHintScale.hint' , requires: 'tokenStatHintEnabled' },
     { key: 'tokenStatHintShowForControlled', type: 'boolean', label: 'LA.settingsMenus.tokenStatHintShowForControlled.label', hint: 'LA.settingsMenus.tokenStatHintShowForControlled.hint' , requires: 'tokenStatHintEnabled' },
     { key: 'tokenStatHintCombatOnly', type: 'boolean', label: 'LA.settingsMenus.tokenStatHintCombatOnly.label', hint: 'LA.settingsMenus.tokenStatHintCombatOnly.hint' , requires: 'tokenStatHintEnabled' },
-    { key: 'tokenStatHintLabelMode',
-        type: 'select',
-        label: 'LA.settingsMenus.tokenStatHintLabelMode.label',
-        choices: [
-            { value: 'actor', label: 'LA.settingsMenus.choice.actor.label' },
-            { value: 'scan', label: 'LA.settingsMenus.choice.scan.label' },
-        ],
-        hint: 'LA.settingsMenus.tokenStatHintLabelMode.hint',
-        requires: 'tokenStatHintEnabled' },
-    { key: 'tokenStatHintUnknownLabel', type: 'string', label: 'LA.settingsMenus.tokenStatHintUnknownLabel.label', hint: 'LA.settingsMenus.tokenStatHintUnknownLabel.hint', requires: 'tokenStatHintLabelMode=scan' },
-    { key: 'tokenStatHintHideClassWhenUnknown', type: 'boolean', label: 'LA.settingsMenus.tokenStatHintHideClassWhenUnknown.label', hint: 'LA.settingsMenus.tokenStatHintHideClassWhenUnknown.hint' , requires: 'tokenStatHintEnabled' },
-    { key: 'tokenStatHintHideCurrentOnScan', type: 'boolean', label: 'LA.settingsMenus.tokenStatHintHideCurrentOnScan.label', hint: 'LA.settingsMenus.tokenStatHintHideCurrentOnScan.hint' , requires: 'tokenStatHintEnabled' },
     { key: 'tokenStatHintShowHase', type: 'boolean', label: 'LA.settingsMenus.tokenStatHintShowHase.label', hint: 'LA.settingsMenus.tokenStatHintShowHase.hint', requires: 'tokenStatHintEnabled' },
-    { type: 'section', label: 'LA.settingsMenus.section.alsoHideCurrentValuesFrom.label', hint: 'LA.settingsMenus.section.alsoHideCurrentValuesFrom.hint', collapsible: false, subsection: true },
-    { type: 'compactBooleans',
-        items: [
-            { key: 'tokenStatHintHideCurrentFromAllies', label: 'LA.settingsMenus.tokenStatHintHideCurrentFromAllies.label', hint: 'LA.settingsMenus.tokenStatHintHideCurrentFromAllies.hint', requires: ['tokenStatHintEnabled', 'tokenStatHintHideCurrentOnScan'], requiresAll: true },
-            { key: 'tokenStatHintHideCurrentFromPlayers', label: 'LA.settingsMenus.tokenStatHintHideCurrentFromPlayers.label', hint: 'LA.settingsMenus.tokenStatHintHideCurrentFromPlayers.hint', requires: ['tokenStatHintEnabled', 'tokenStatHintHideCurrentOnScan'], requiresAll: true },
-        ]
-    },
 ];
 
 const TAH_FIELDS = [
@@ -564,7 +560,7 @@ const TAH_FIELDS = [
         clientAllowed: true,
         onClick: async () =>
         {
-            const confirmed = await Dialog.confirm({
+            const confirmed = await LADialog.confirm({
                 title: localize('LA.dialogTitle.clearTahMacros'),
                 content: localize('LA.settingsMenus.content.removeEveryMacroFromTheTah'),
             });
@@ -583,7 +579,7 @@ const TAH_FIELDS = [
         clientAllowed: true,
         onClick: async () =>
         {
-            const confirmed = await Dialog.confirm({
+            const confirmed = await LADialog.confirm({
                 title: localize('LA.dialogTitle.clearTahFavorites'),
                 content: localize('LA.settingsMenus.content.removeEveryFavoriteMarkerThisCannot'),
             });
@@ -853,6 +849,7 @@ const PERFORMANCE_FIELDS = [
 
 const TOOLS_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.optionalContentPacks.label' },
+    { key: 'enableLaSossisDefault', type: 'boolean' },
     { key: 'enableLaSossisItems', type: 'boolean', requires: 'additionalStatuses' },
     { key: 'enablePersonalStuff', type: 'boolean' },
 
@@ -910,21 +907,21 @@ const TOOLS_FIELDS = [
         label: 'LA.settingsMenus.openReset.label',
         icon: 'fas fa-undo',
         hint: 'LA.settingsMenus.openReset.hint',
-        onClick: () => new AutomationReset().render(true),
+        onClick: () => new AutomationReset().render(),
     },
     { type: 'button',
         key: 'openExport',
         label: 'LA.settingsMenus.openExport.label',
         icon: 'fas fa-file-export',
         hint: 'LA.settingsMenus.openExport.hint',
-        onClick: () => new AutomationExport().render(true),
+        onClick: () => new AutomationExport().render(),
     },
     { type: 'button',
         key: 'openImport',
         label: 'LA.settingsMenus.openImport.label',
         icon: 'fas fa-file-import',
         hint: 'LA.settingsMenus.openImport.hint',
-        onClick: () => new AutomationImport().render(true),
+        onClick: () => new AutomationImport().render(),
     },
 
     { type: 'section', label: 'LA.settingsMenus.section.news.label' },
@@ -1009,12 +1006,15 @@ const CONTROL_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.advancedMeasure.label', collapsible: true, collapsed: true },
     laKb('advancedMeasure'),
     laKb('advancedMeasureNextSource'),
+    laKb('advancedMeasureNextShape'),
+    laKb('advancedMeasureGhostHold'),
     laKb('advancedMeasureClear'),
     laKb('elevationUp'),
     laKb('elevationDown'),
     laKb('lineTiltUp'),
     laKb('lineTiltDown'),
     laKb('resetShape'),
+    laKb('toggleSideView'),
 
     { type: 'section', label: 'LA.settingsMenus.section.fixedControls.label', hint: 'LA.settingsMenus.section.fixedControls.hint', collapsible: true, collapsed: true },
     { type: 'table',
@@ -1029,18 +1029,27 @@ const CONTROL_FIELDS = [
 ];
 
 const ISO_FIELDS = [
-    { type: 'section', label: 'LA.settingsMenus.section.isometricIntegrations.label' },
+    { type: 'section', label: 'LA.settingsMenus.section.isometricTokens.label' },
     { key: 'iso.statBar', type: 'boolean' , requires: 'tokenStatBar' },
-    { key: 'iso.tacticalDistance', type: 'boolean' },
-    { key: 'iso.waypointLabel', type: 'boolean' },
+    { key: 'iso.targetReticle', type: 'boolean' , requires: 'tokenStatBar' },
+    { key: 'iso.scrollingText', type: 'boolean' },
+    { key: 'iso.tokenFx', type: 'boolean' },
     { key: 'iso.elevationAnimation', type: 'boolean' },
     { key: 'iso.restoreAnchor', type: 'boolean' },
-    { key: 'iso.scrollingText', type: 'boolean' },
-    { key: 'iso.targetReticle', type: 'boolean' , requires: 'tokenStatBar' },
+
+    { type: 'section', label: 'LA.settingsMenus.section.isometricSelection.label' },
     { key: 'iso.clickZone', type: 'boolean' , requires: 'tokenStatBar' },
     { key: 'iso.selectionMarquee', type: 'boolean' },
+    { key: 'iso.tacticalDistance', type: 'boolean' },
     { key: 'iso.moduleLabels', type: 'boolean' },
     { key: 'iso.effectAspect', type: 'boolean' },
+
+    { type: 'section', label: 'LA.settingsMenus.section.isometric3d.label' },
+    { key: 'iso.rangeReach', type: 'select' },
+    { key: 'iso.rangeDetail', type: 'boolean', requires: 'iso.rangeReach!=off' },
+    { key: 'iso.areaShape', type: 'select' },
+    { key: 'iso.areaDetail', type: 'boolean', requires: 'iso.areaShape!=off' },
+    { key: 'iso.sightlineHeight', type: 'boolean' },
 ];
 
 const BATTLE_LOG_FIELDS = [
@@ -1115,6 +1124,7 @@ const COLORS_FIELDS = [
         hint: 'SETTINGS.UI.FIELDS.colorScheme.interface.hint' },
     { type: 'moduleSelect', module: 'lancer', key: 'pauseIcon' },
     { type: 'section', label: 'LA.settingsMenus.section.targetingColors.label' },
+    { key: 'tokenMarkStyle', type: 'select', label: 'LA.settingsMenus.tokenMarkStyle.label', hint: 'LA.settingsMenus.tokenMarkStyle.hint' },
     { key: 'color.inRange', type: 'color', label: 'LA.settingsMenus.color.inRange.label' },
     { key: 'color.target', type: 'color', label: 'LA.settingsMenus.color.target.label' },
     { key: 'color.reference', type: 'color', label: 'LA.settingsMenus.color.reference.label' },
@@ -1142,8 +1152,9 @@ const COLORS_FIELDS = [
     { key: 'color.pulseLine', type: 'color', label: 'LA.settingsMenus.color.pulseLine.label' },
     // Retired 2026-09-12, forced to 0 in _staticGridAlpha. Uncomment both to bring it back.
     // { key: 'rangePulseLineOpacity', type: 'slider', label: 'LA.settingsMenus.rangePulseLineOpacity.label', min: 0, max: 1, step: 0.05 },
-    { key: 'rangePulseWaveOpacity', type: 'slider', label: 'LA.settingsMenus.rangePulseWaveOpacity.label', min: 0.1, max: 1, step: 0.05 },
-    { key: 'rangePulseLineWidth', type: 'slider', label: 'LA.settingsMenus.rangePulseLineWidth.label', min: 1, max: 4, step: 0.25 },
+    { key: 'rangePulseWaveOpacity', type: 'slider', label: 'LA.settingsMenus.rangePulseWaveOpacity.label', min: 0, max: 1, step: 0.05 },
+    { key: 'rangePulseEdgeOpacity', type: 'slider', label: 'LA.settingsMenus.rangePulseEdgeOpacity.label', min: 0, max: 1, step: 0.05 },
+    { key: 'rangePulseLineWidth', type: 'slider', label: 'LA.settingsMenus.rangePulseLineWidth.label', min: 0.25, max: 4, step: 0.25 },
     { key: 'rangePulseSpeed', type: 'slider', label: 'LA.settingsMenus.rangePulseSpeed.label', min: 0.25, max: 3, step: 0.05 },
     { type: 'section', label: 'LA.settingsMenus.section.rulerColors.label' },
     { key: 'speedProvider.colorStandard', type: 'color', label: 'LA.settingsMenus.speedProvider.colorStandard.label' },
@@ -1244,6 +1255,7 @@ export const TAB_DEFS = [
     // Gameplay & rules
     { id: 'activations', label: 'LA.settingsMenus.tab.activations.label', icon: 'fas fa-bolt', fields: ACTIVATIONS_FIELDS, doc: 'AUTOMATION_ENGINE' },
     { id: 'combat', label: 'LA.settingsMenus.tab.combat.label', icon: 'fas fa-running', fields: COMBAT_MOVEMENT_FIELDS, doc: 'GAMEPLAY_AUTOMATION' },
+    { id: 'intel', label: 'LA.settingsMenus.tab.intel.label', icon: 'fas fa-user-secret', fields: INTEL_FIELDS },
     { id: 'ruler', label: 'LA.settingsMenus.tab.ruler.label', icon: 'fas fa-ruler', fields: RULER_MEASURE_FIELDS, doc: 'MOVEMENT' },
     { id: 'statuses', label: 'LA.settingsMenus.tab.statuses.label', icon: 'fas fa-tags', fields: STATUSES_FIELDS, doc: 'FX_AND_SOUNDS' },
     { id: 'vision', label: 'LA.settingsMenus.tab.experimental.label', icon: 'fas fa-eye', fields: VISION_FIELDS, doc: 'VISION' },
@@ -1290,7 +1302,7 @@ export const TAB_DEFS = [
 ];
 
 export const NAV_GROUPS = [
-    { label: 'LA.settingsMenus.navGroup.core.label', icon: 'fas fa-crosshairs', tabs: ['activations', 'combat', 'ruler', 'statuses', 'wrecks'] },
+    { label: 'LA.settingsMenus.navGroup.core.label', icon: 'fas fa-crosshairs', tabs: ['activations', 'combat', 'intel', 'ruler', 'statuses', 'wrecks'] },
     { label: 'LA.settingsMenus.navGroup.canvas.label', icon: 'fas fa-map', tabs: ['vision', 'tokens', 'statbars', 'iso', 'mapModules'] },
     { label: 'LA.settingsMenus.navGroup.interface.label', icon: 'fas fa-window-maximize', tabs: ['tah', 'control', 'colors', 'sounds'] },
     { label: 'LA.settingsMenus.navGroup.extras.label', icon: 'fas fa-star', tabs: ['battelog', 'tools'] },

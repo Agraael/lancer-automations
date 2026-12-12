@@ -1,4 +1,4 @@
-<form autocomplete="off">
+<div class="la-ed-form">
     <input type="hidden" name="automationIndex" value="{{automationIndex}}">
     <input type="hidden" name="workshopId" value="{{workshopId}}">
     <input type="hidden" name="originalName" value="{{originalName}}">
@@ -18,12 +18,17 @@
     {{/if}}
 
     <div class="la-headstrip">
-        <label class="checkbox la-scope-toggle">
-            <input type="checkbox" name="isGeneral" id="isGeneral" {{#if isGeneral}}checked{{/if}}>
-            <span>{{localize "LA.reactionEditor.generalActivation"}}</span>
-            <span class="la-scope-hint">{{localize "LA.reactionEditor.appliesToAllTokensNoItem"}}</span>
-        </label>
+        <div class="la-ed-title">
+            <b class="la-ed-title-name">{{#if isGeneral}}{{name}}{{else}}{{foundItemName}}{{/if}}</b>
+            <code class="la-ed-title-sub">{{#unless isGeneral}}{{lid}}{{/unless}}</code>
+        </div>
+        <input type="checkbox" name="isGeneral" id="isGeneral" hidden {{#if isGeneral}}checked{{/if}}>
+        <div class="la-seg la-scope-switch" role="group">
+            <button type="button" data-scope="item" aria-pressed="{{#if isGeneral}}false{{else}}true{{/if}}">{{localize "LA.reactionEditor.scopeItem"}}</button>
+            <button type="button" data-scope="general" aria-pressed="{{#if isGeneral}}true{{else}}false{{/if}}">{{localize "LA.reactionEditor.scopeGeneral"}}</button>
+        </div>
         <div class="la-headstrip-links">
+            <a class="la-copy-toggle-macro" title="{{localize "LA.reactionEditor.copyToggleMacroHint"}}"><i class="fas fa-terminal"></i> {{localize "LA.reactionEditor.macro"}}</a>
             <a class="debug-preload" title="Compile the editor functions now so they show in devtools Sources for breakpoints"><i
                     class="fas fa-bug"></i> {{localize "LA.reactionEditor.loadForDebug"}}</a>
             <a class="clipboard-copy" title="Copy activation to clipboard"><i class="fas fa-copy"></i> {{localize "LA.reactionEditor.copy"}}</a>
@@ -31,262 +36,334 @@
         </div>
     </div>
 
-    <div class="form-group general-only" style="{{#unless isGeneral}}display:none{{/unless}}">
-        <div class="la-row-scope">
-            <div>
-                <label>{{localize "LA.reactionEditor.activationName"}}</label>
-                <input type="text" name="name" value="{{name}}" placeholder="e.g. Custom Overwatch">
-                <p class="notes">{{localize "LA.reactionEditor.aUniqueNameForThisActivation"}}</p>
-            </div>
-            <div>
-                <label>{{localize "LA.reactionEditor.comments"}} <span class="optional">(optional)</span></label>
-                <input type="text" name="commentsGeneral" value="{{comments}}" placeholder="Brief notes for the list...">
-                <p class="notes">{{localize "LA.reactionEditor.shownInTheManagerList"}}</p>
-            </div>
-        </div>
-        <div class="la-scene-row">
-            <label>{{localize "LA.reactionEditor.sceneReactorScene"}}</label>
-            <div class="la-row-even">
-                <select name="sceneReactor" id="sceneReactor">
-                    <option value="off" {{#if (eq sceneReactor "off" )}}selected{{/if}}>Off</option>
-                    <option value="add" {{#if (eq sceneReactor "add" )}}selected{{/if}}>{{localize "LA.reactionEditor.addSceneAndTokens"}}</option>
-                    <option value="only" {{#if (eq sceneReactor "only" )}}selected{{/if}}>{{localize "LA.reactionEditor.onlySceneNoTokens"}}</option>
-                </select>
-                <select name="sceneId" id="sceneId">
-                    <option value="" {{#unless sceneId}}selected{{/unless}}>{{localize "LA.reactionEditor.anyScene"}}</option>
-                    {{#each sceneOptions}}
-                    <option value="{{this.id}}" {{#if (eq ../sceneId this.id)}}selected{{/if}}>{{this.name}}</option>
-                    {{/each}}
-                </select>
-            </div>
-            <p class="notes">{{localize "LA.reactionEditor.sceneReactorEvaluatesOnceAsThe"}}</p>
-        </div>
-    </div>
+    <div class="la-ed-summary"></div>
 
-    <div class="form-group item-only" style="{{#if isGeneral}}display:none{{/if}}">
-        <div class="la-row-scope">
-            <div>
-                <label>{{localize "LA.reactionEditor.itemLidDeployableLidActorUuid"}}</label>
-                <div class="la-lid-row">
-                    <input type="text" name="lid" value="{{lid}}" placeholder="e.g. system_lid_id">
-                    <div class="la-finders">
-                        <a class="find-item-btn" title="Find Item"><i class="fas fa-search"></i> {{localize "LA.reactionEditor.item"}}</a>
-                        <a class="find-deployable-btn" title="Find Deployable LID"><i class="fas fa-rocket"></i> {{localize "LA.reactionEditor.deploy"}}</a>
-                        <a class="find-document-btn" title="Find Actor UUID"><i class="fas fa-user"></i> {{localize "LA.reactionEditor.actor"}}</a>
-                    </div>
-                </div>
-                <p class="notes">{{{localize "LA.reactionEditor.sourceNote"}}}</p>
-            </div>
-            <div>
-                <label>{{localize "LA.reactionEditor.comments"}} <span class="optional">(optional)</span></label>
-                <input type="text" name="commentsItem" value="{{comments}}" placeholder="Brief notes for the list...">
-                <p class="notes">{{localize "LA.reactionEditor.shownInTheManagerList"}}</p>
-            </div>
-        </div>
+    <div class="la-ed-rail-wrap">
+        <nav class="la-ed-rail">
+            <a data-ed-section="triggers" title="{{localize "LA.reactionEditor.sectionTriggersTitle"}}"><i class="fas fa-bolt"></i><span>{{localize "LA.reactionEditor.sectionTriggers"}}</span></a>
+            <a data-ed-section="check" title="{{localize "LA.reactionEditor.evaluateFunction"}}"><i class="fas fa-list-check"></i><span>{{localize "LA.reactionEditor.sectionCheck"}}</span></a>
+            <a data-ed-section="does" title="{{localize "LA.reactionEditor.whatItDoes"}}"><i class="fas fa-play"></i><span>{{localize "LA.reactionEditor.sectionDoes"}}</span></a>
+            <a data-ed-section="oninit" title="{{localize "LA.reactionEditor.oninitCode"}}"><i class="fas fa-wrench"></i><span>onInit</span></a>
+            <a data-ed-section="onmessage" title="{{localize "LA.reactionEditor.onmessageCode"}}"><i class="fas fa-envelope"></i><span>onMessage</span></a>
+            <a data-ed-section="reminder" title="{{localize "LA.reactionEditor.reminderCard"}}"><i class="fas fa-comment"></i><span>{{localize "LA.reactionEditor.sectionReminder"}}</span></a>
+        </nav>
 
-        <div class="item-preview-container">
-            <span id="preview-item-name">{{#if foundItemName}}<strong>{{foundItemKind}}:</strong>
-                {{foundItemName}}{{else}}<em>{{localize "LA.reactionEditor.noItemFound"}}</em>{{/if}}</span>
-            {{#if foundActionName}}<span id="preview-action-name"><strong>Action:</strong> {{foundActionName}}</span>{{/if}}
-            <a class="show-item-btn" data-uuid="{{foundItemUuid}}" title="Show Item Sheet"
-                style="{{#unless foundItemUuid}}display:none;{{/unless}}"><i class="fas fa-eye"></i></a>
-        </div>
-
-        <div class="la-path-row">
-            <label>{{localize "LA.reactionEditor.actionPath"}}</label>
-            <div class="la-lid-row">
-                <input type="text" name="reactionPath" value="{{reactionPath}}" placeholder="empty = the item itself">
-                <a class="find-action-btn la-finder-btn" title="Find Action"><i class="fas fa-bolt"></i> {{localize "LA.reactionEditor.findAction"}}</a>
-            </div>
-            <p class="notes">{{{localize "LA.reactionEditor.pathNote"}}}</p>
-        </div>
-    </div>
-
-    <div class="form-group la-sourcematch">
-        <label class="checkbox ps-tooltip" id="sourceMatchLabel">
-            <input type="checkbox" name="onlyOnSourceMatch" {{#if onlyOnSourceMatch}}checked{{/if}}>
-            <span>{{localize "LA.reactionEditor.onlyOnSourceMatch"}}</span>
-        </label>
-        <p class="notes general-only" style="{{#unless isGeneral}}display:none{{/unless}}">{{localize "LA.reactionEditor.matchesTheActionNameFromThe"}}</p>
-        <p class="notes item-only" style="{{#if isGeneral}}display:none{{/if}}">{{localize "LA.reactionEditor.matchesTheTriggeringItemLidDeployable"}}</p>
-    </div>
-
-    <details class="code-section">
-        <summary class="code-section-header">{{localize "LA.reactionEditor.descriptions"}}</summary>
-        <div class="la-row-even la-descriptions">
-            <div class="form-group">
-                <label>{{localize "LA.reactionEditor.triggerDescription"}}</label>
-                <textarea name="triggerDescription" rows="2"
-                    placeholder="When this reaction triggers...">{{triggerDescription}}</textarea>
-                <p class="notes">{{localize "LA.reactionEditor.overridesTriggerTextFromActionPath"}}</p>
-            </div>
-            <div class="form-group">
-                <label>{{localize "LA.reactionEditor.effectDescription"}}</label>
-                <textarea name="effectDescription" rows="2"
-                    placeholder="What this reaction does...">{{effectDescription}}</textarea>
-                <p class="notes">{{localize "LA.reactionEditor.overridesEffectTextFromActionPath"}}</p>
-            </div>
-        </div>
-    </details>
-
-    <details class="code-section la-band-fold" {{#if bandOpen}}open{{/if}}>
-        <summary class="code-section-header">{{localize "LA.reactionEditor.triggers"}} <span class="la-fold-digest"></span></summary>
-    <div class="la-band">
-        <div class="panel-section la-triggers-panel">
-            <div class="la-panel-bar">
-                <input type="text" id="trigger-search" placeholder="Filter triggers..." autocomplete="off">
-                <span class="trigger-selected-count"></span>
-            </div>
-            <div class="trigger-groups-container">
-                {{#each triggerPairs}}
-                <div class="trigger-pair">
-                    {{#each this}}
-                    <div class="trigger-group-header" data-group="{{this.index}}">
-                        <i class="fas fa-caret-down trigger-group-caret"></i>
-                        <span>{{this.label}}</span>
-                        <span class="trigger-group-count"></span>
-                    </div>
-                    {{/each}}
-                </div>
-                {{#each this}}
-                <div class="trigger-group-body" data-group="{{this.index}}">
-                    <span class="trigger-group-body-label">{{this.label}}</span>
-                    {{#each this.items}}
-                    <label class="checkbox trigger-item" title="{{lookup @root.triggerHelp this.key}}">
-                        <input type="checkbox" name="trigger.{{this.key}}" {{#if this.checked}}checked{{/if}}>
-                        <span class="trigger-label">{{this.key}}</span>
-                        {{#if this.cx}}<b class="tmk tmk-cx" title="Exposes cancel / change functions"></b>{{/if}}
-                        {{#if this.tg}}<b class="tmk tmk-tg" title="Carries targets"></b>{{/if}}
-                        {{#if this.sm}}<b class="tmk tmk-sm" title="Allows Only On Source Match"></b>{{/if}}
-                    </label>
-                    {{/each}}
-                </div>
-                {{/each}}
-                {{/each}}
-            </div>
-            <div class="la-custom-triggers">
-                <label for="custom-triggers">{{localize "LA.reactionEditor.custom"}}</label>
-                <input type="text" id="custom-triggers" name="customTriggers" value="{{customTriggers}}"
-                    placeholder="myTrigger, otherTrigger" autocomplete="off"
-                    title="Comma-separated names fired from code with api.dispatchCustomTrigger(name, data). They fire in and out of combat.">
-            </div>
-            <div class="la-mark-legend">
-                <span><b class="tmk tmk-cx"></b> {{localize "LA.reactionEditor.cancelChangeFns"}}</span>
-                <span><b class="tmk tmk-tg"></b> {{localize "LA.reactionEditor.carriesTargets"}}</span>
-                <span><b class="tmk tmk-sm"></b> {{localize "LA.reactionEditor.allowsSourceMatch"}}</span>
-            </div>
-        </div>
-
-        <div class="la-eligibility panel-section">
-                <h4 class="la-subhead">{{localize "LA.reactionEditor.whoReacts"}}</h4>
-                <div class="la-cells">
-                    <label class="checkbox" title="Allow token to react to its own trigger">
-                        <input type="checkbox" name="triggerSelf" {{#if triggerSelf}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.reactToSelf"}}</span>
-                    </label>
-                    <label class="checkbox" title="Allow other tokens to react to this trigger">
-                        <input type="checkbox" name="triggerOther" {{#if triggerOther}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.reactToOthers"}}</span>
-                    </label>
-                    <label class="checkbox"
-                        title="Fires when this token is one of the event's targets, even with React to Others off. Only works on triggers that carry targets (attacks, tech, damage, checks, forced movement).">
-                        <input type="checkbox" name="triggerTarget" {{#if triggerTarget}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.reactAsTarget"}}</span>
-                    </label>
-                    <label class="checkbox" title="{{localize "LA.reactionEditor.reactToEnvironmentHint"}}">
-                        <input type="checkbox" name="triggerEnvironment" {{#if triggerEnvironment}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.reactToEnvironment"}}</span>
-                    </label>
-                    <label class="checkbox" title="Allow tokens not in combat to react">
-                        <input type="checkbox" name="outOfCombat" {{#if outOfCombat}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.outOfCombat"}}</span>
-                    </label>
-                </div>
-
-                <h4 class="la-subhead">{{localize "LA.reactionEditor.disposition"}}</h4>
-                <div class="la-span">
-                <div class="la-chip-cells">
-                    <label class="la-chip la-chip-friendly">
-                        <input type="checkbox" name="dispositionFilter.friendly" {{#if
-                            dispositionFilter.friendly}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.friendly"}}</span>
-                    </label>
-                    <label class="la-chip la-chip-neutral">
-                        <input type="checkbox" name="dispositionFilter.neutral" {{#if
-                            dispositionFilter.neutral}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.neutral"}}</span>
-                    </label>
-                    <label class="la-chip la-chip-hostile">
-                        <input type="checkbox" name="dispositionFilter.hostile" {{#if
-                            dispositionFilter.hostile}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.hostile"}}</span>
-                    </label>
-                    <label class="la-chip la-chip-secret">
-                        <input type="checkbox" name="dispositionFilter.secret" {{#if
-                            dispositionFilter.secret}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.secret"}}</span>
-                    </label>
-                </div>
-                <p class="la-row-note">{{localize "LA.reactionEditor.nonePickedMeansNoFilter"}}</p>
-                </div>
-
-                <div class="la-runs-on" style="{{#unless runsOnApplies}}display:none{{/unless}}">
-                    <h4 class="la-subhead">{{localize "LA.reactionEditor.runsOn"}}</h4>
-                    <div class="la-span">
-                    <div class="la-chip-cells">
-                        <label class="la-chip">
-                            <input type="radio" name="runsOn" value="mech" {{#if (eq runsOn "mech")}}checked{{/if}}>
-                            <span>{{localize "LA.reactionEditor.runsOnMech"}}</span>
-                        </label>
-                        <label class="la-chip">
-                            <input type="radio" name="runsOn" value="pilot" {{#if (eq runsOn "pilot")}}checked{{/if}}>
-                            <span>{{localize "LA.reactionEditor.runsOnPilot"}}</span>
-                        </label>
-                        <label class="la-chip">
-                            <input type="radio" name="runsOn" value="both" {{#if (eq runsOn "both")}}checked{{/if}}>
-                            <span>{{localize "LA.reactionEditor.runsOnBoth"}}</span>
-                        </label>
-                    </div>
-                    <p class="la-row-note">{{localize "LA.reactionEditor.runsOnNote"}} <a title="{{localize "LA.reactionEditor.runsOnHint"}}" class="la-help"><i class="fas fa-question-circle"></i></a></p>
+        <div class="la-ed-body">
+            <section class="la-ed-section" data-ed-section="triggers">
+                <div class="form-group general-only" style="{{#unless isGeneral}}display:none{{/unless}}">
+                    <label>{{localize "LA.reactionEditor.activationName"}}</label>
+                    <input type="text" name="name" value="{{name}}" placeholder="e.g. Custom Overwatch">
+                    <p class="notes">{{localize "LA.reactionEditor.aUniqueNameForThisActivation"}}</p>
+                    <div class="la-scene-row">
+                        <label>{{localize "LA.reactionEditor.sceneReactorScene"}}</label>
+                        <div class="la-row-even">
+                            <select name="sceneReactor" id="sceneReactor">
+                                <option value="off" {{#if (eq sceneReactor "off" )}}selected{{/if}}>Off</option>
+                                <option value="add" {{#if (eq sceneReactor "add" )}}selected{{/if}}>{{localize "LA.reactionEditor.addSceneAndTokens"}}</option>
+                                <option value="only" {{#if (eq sceneReactor "only" )}}selected{{/if}}>{{localize "LA.reactionEditor.onlySceneNoTokens"}}</option>
+                            </select>
+                            <select name="sceneId" id="sceneId">
+                                <option value="" {{#unless sceneId}}selected{{/unless}}>{{localize "LA.reactionEditor.anyScene"}}</option>
+                                {{#each sceneOptions}}
+                                <option value="{{this.id}}" {{#if (eq ../sceneId this.id)}}selected{{/if}}>{{this.name}}</option>
+                                {{/each}}
+                            </select>
+                        </div>
+                        <p class="notes">{{localize "LA.reactionEditor.sceneReactorEvaluatesOnceAsThe"}}</p>
                     </div>
                 </div>
 
-                <h4 class="la-subhead">{{localize "LA.reactionEditor.preconditions"}}</h4>
-                <div class="la-cells">
-                    <label class="checkbox" id="checkReactionContainer"
-                        title="Block activation if the token has no reaction available. Independent of the declared Action Type.">
-                        <input type="checkbox" name="checkReaction" id="checkReaction" {{#if checkReaction}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.checkReaction"}}</span>
-                    </label>
-                    <label class="checkbox item-only" title="Block activation if the item is unloaded, out of uses, or uncharged."
-                        style="{{#if isGeneral}}display:none{{/if}}">
-                        <input type="checkbox" name="checkUsage" id="checkUsage" {{#if checkUsage}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.checkUsage"}}</span>
-                    </label>
-                    <label class="checkbox"
-                        title="Skip activation if the triggering token cannot provoke a reaction from this reactor. Blocks reactions when the triggering token is HIDDEN or has DISENGAGE, or is INTANGIBLE while the reactor is not also intangible (different planes). Self-reactions always pass.">
-                        <input type="checkbox" name="requireCanProvoke" {{#if requireCanProvoke}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.requireProvokable"}}</span>
-                    </label>
+                <div class="form-group item-only" style="{{#if isGeneral}}display:none{{/if}}">
+                    <label>{{localize "LA.reactionEditor.itemLidDeployableLidActorUuid"}}</label>
+                    <div class="la-lid-row">
+                        <input type="text" name="lid" value="{{lid}}" placeholder="e.g. system_lid_id">
+                        <div class="la-finders">
+                            <a class="find-item-btn" title="Find Item"><i class="fas fa-search"></i> {{localize "LA.reactionEditor.item"}}</a>
+                            <a class="find-deployable-btn" title="Find Deployable LID"><i class="fas fa-rocket"></i> {{localize "LA.reactionEditor.deploy"}}</a>
+                            <a class="find-document-btn" title="Find Actor UUID"><i class="fas fa-user"></i> {{localize "LA.reactionEditor.actor"}}</a>
+                        </div>
+                    </div>
+                    <p class="notes la-lid-hint" style="{{#if lid}}display:none{{/if}}">{{{localize "LA.reactionEditor.sourceNote"}}}</p>
+                    <div class="item-preview-container {{#if foundItemName}}la-found{{else}}la-missing{{/if}}" style="{{#unless lid}}display:none{{/unless}}">
+                        <i class="fas fa-check-circle la-found-icon"></i>
+                        <i class="fas fa-question-circle la-missing-icon"></i>
+                        <span id="preview-item-name">{{#if foundItemName}}<strong>{{foundItemKind}}:</strong> {{foundItemName}}{{else}}{{localize "LA.reactionEditor.noItemFound"}}{{/if}}</span>
+                        {{#if foundActionName}}<span id="preview-action-name"><strong>Action:</strong> {{foundActionName}}</span>{{/if}}
+                        <a class="show-item-btn" data-uuid="{{foundItemUuid}}" title="Show Item Sheet"
+                            style="{{#unless foundItemUuid}}display:none;{{/unless}}"><i class="fas fa-eye"></i></a>
+                    </div>
+
+                    <div class="la-path-row">
+                        <label>{{localize "LA.reactionEditor.actionPath"}}</label>
+                        <div class="la-lid-row">
+                            <input type="text" name="reactionPath" value="{{reactionPath}}" placeholder="empty = the item itself">
+                            <a class="find-action-btn la-finder-btn" title="Find Action"><i class="fas fa-bolt"></i> {{localize "LA.reactionEditor.findAction"}}</a>
+                        </div>
+                        <p class="notes">{{{localize "LA.reactionEditor.pathNote"}}}</p>
+                    </div>
                 </div>
 
-                <h4 class="la-subhead">{{localize "LA.reactionEditor.execution"}}</h4>
-                <div class="la-cells">
-                    <label class="checkbox" title="Auto-activate without showing popup">
-                        <input type="checkbox" name="autoActivate" {{#if autoActivate}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.autoActivate"}}</span>
-                    </label>
-                    <label class="checkbox force-sync-option"
-                        title="Run activation code synchronously. Required for cancel functions (cancelAction, cancelAttack, cancelTechAttack, cancelCheck, cancelStructure, cancelStress, cancelStructureOutcome, cancelStressOutcome, cancelHpChange, cancelHeatChange) and cancelTriggeredMove in onPreMove. Also ensures bonuses like Accuracy are applied before rolls begin."
-                        {{#unless autoActivate}}style="display:none" {{/unless}}>
-                        <input type="checkbox" name="awaitActivationCompletion" {{#if
-                            awaitActivationCompletion}}checked{{/if}}>
-                        <span>{{localize "LA.reactionEditor.awaitActivation"}}</span>
+                <div class="la-band">
+                    <div class="panel-section la-triggers-panel">
+                        <div class="la-panel-bar">
+                            <input type="text" id="trigger-search" placeholder="Filter triggers..." autocomplete="off">
+                            <span class="trigger-selected-count"></span>
+                        </div>
+                        <div class="trigger-groups-container">
+                            {{#each triggerPairs}}
+                            <div class="trigger-pair">
+                                {{#each this}}
+                                <div class="trigger-group-header" data-group="{{this.index}}">
+                                    <i class="fas fa-caret-down trigger-group-caret"></i>
+                                    <span>{{this.label}}</span>
+                                    <span class="trigger-group-count"></span>
+                                </div>
+                                {{/each}}
+                            </div>
+                            {{#each this}}
+                            <div class="trigger-group-body" data-group="{{this.index}}">
+                                <span class="trigger-group-body-label">{{this.label}}</span>
+                                {{#each this.items}}
+                                <label class="checkbox trigger-item" title="{{lookup @root.triggerHelp this.key}}">
+                                    <input type="checkbox" name="trigger.{{this.key}}" {{#if this.checked}}checked{{/if}}>
+                                    <span class="trigger-label">{{this.label}}</span>
+                                    <code class="la-trigger-api">{{this.key}}</code>
+                                    {{#if this.cx}}<b class="tmk tmk-cx" title="Exposes cancel / change functions"></b>{{/if}}
+                                    {{#if this.tg}}<b class="tmk tmk-tg" title="Carries targets"></b>{{/if}}
+                                    {{#if this.sm}}<b class="tmk tmk-sm" title="Allows Only On Source Match"></b>{{/if}}
+                                </label>
+                                {{/each}}
+                            </div>
+                            {{/each}}
+                            {{/each}}
+                        </div>
+                        <div class="la-custom-triggers">
+                            <label for="custom-triggers">{{localize "LA.reactionEditor.custom"}}</label>
+                            <input type="text" id="custom-triggers" name="customTriggers" value="{{customTriggers}}"
+                                placeholder="myTrigger, otherTrigger" autocomplete="off"
+                                title="Comma-separated names fired from code with api.dispatchCustomTrigger(name, data). They fire in and out of combat.">
+                        </div>
+                        <div class="la-mark-legend">
+                            <span><b class="tmk tmk-cx"></b> {{localize "LA.reactionEditor.cancelChangeFns"}}</span>
+                            <span><b class="tmk tmk-tg"></b> {{localize "LA.reactionEditor.carriesTargets"}}</span>
+                            <span><b class="tmk tmk-sm"></b> {{localize "LA.reactionEditor.allowsSourceMatch"}}</span>
+                        </div>
+                    </div>
+
+                    <div class="la-eligibility panel-section">
+                        <h4 class="la-subhead">{{localize "LA.reactionEditor.whoReacts"}}</h4>
+                        <div class="la-cells">
+                            <label class="checkbox" title="Allow token to react to its own trigger">
+                                <input type="checkbox" name="triggerSelf" {{#if triggerSelf}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.reactToSelf"}}</span>
+                            </label>
+                            <label class="checkbox" title="Allow other tokens to react to this trigger">
+                                <input type="checkbox" name="triggerOther" {{#if triggerOther}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.reactToOthers"}}</span>
+                            </label>
+                            <label class="checkbox"
+                                title="Fires when this token is one of the event's targets, even with React to Others off. Only works on triggers that carry targets (attacks, tech, damage, checks, forced movement).">
+                                <input type="checkbox" name="triggerTarget" {{#if triggerTarget}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.reactAsTarget"}}</span>
+                            </label>
+                            <label class="checkbox" title="{{localize "LA.reactionEditor.reactToEnvironmentHint"}}">
+                                <input type="checkbox" name="triggerEnvironment" {{#if triggerEnvironment}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.reactToEnvironment"}}</span>
+                            </label>
+                            <label class="checkbox" title="Allow tokens not in combat to react">
+                                <input type="checkbox" name="outOfCombat" {{#if outOfCombat}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.outOfCombat"}}</span>
+                            </label>
+                        </div>
+
+                        <h4 class="la-subhead">{{localize "LA.reactionEditor.source"}}</h4>
+                        <div class="la-span la-source-cell">
+                            <label class="checkbox ps-tooltip" id="sourceMatchLabel">
+                                <input type="checkbox" name="onlyOnSourceMatch" {{#if onlyOnSourceMatch}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.onlyOnSourceMatch"}}</span>
+                            </label>
+                            <p class="notes general-only" style="{{#unless isGeneral}}display:none{{/unless}}">{{localize "LA.reactionEditor.matchesTheActionNameFromThe"}}</p>
+                            <p class="notes item-only" style="{{#if isGeneral}}display:none{{/if}}">{{localize "LA.reactionEditor.matchesTheTriggeringItemLidDeployable"}}</p>
+                        </div>
+
+                        <h4 class="la-subhead">{{localize "LA.reactionEditor.disposition"}}</h4>
+                        <div class="la-span">
+                        <div class="la-chip-cells">
+                            <label class="la-chip la-chip-friendly">
+                                <input type="checkbox" name="dispositionFilter.friendly" {{#if
+                                    dispositionFilter.friendly}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.friendly"}}</span>
+                            </label>
+                            <label class="la-chip la-chip-neutral">
+                                <input type="checkbox" name="dispositionFilter.neutral" {{#if
+                                    dispositionFilter.neutral}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.neutral"}}</span>
+                            </label>
+                            <label class="la-chip la-chip-hostile">
+                                <input type="checkbox" name="dispositionFilter.hostile" {{#if
+                                    dispositionFilter.hostile}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.hostile"}}</span>
+                            </label>
+                            <label class="la-chip la-chip-secret">
+                                <input type="checkbox" name="dispositionFilter.secret" {{#if
+                                    dispositionFilter.secret}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.secret"}}</span>
+                            </label>
+                        </div>
+                        <p class="la-row-note">{{localize "LA.reactionEditor.nonePickedMeansNoFilter"}}</p>
+                        </div>
+
+                        <div class="la-runs-on" style="{{#unless runsOnApplies}}display:none{{/unless}}">
+                            <h4 class="la-subhead">{{localize "LA.reactionEditor.runsOn"}}</h4>
+                            <div class="la-span">
+                            <div class="la-chip-cells">
+                                <label class="la-chip">
+                                    <input type="radio" name="runsOn" value="mech" {{#if (eq runsOn "mech")}}checked{{/if}}>
+                                    <span>{{localize "LA.reactionEditor.runsOnMech"}}</span>
+                                </label>
+                                <label class="la-chip">
+                                    <input type="radio" name="runsOn" value="pilot" {{#if (eq runsOn "pilot")}}checked{{/if}}>
+                                    <span>{{localize "LA.reactionEditor.runsOnPilot"}}</span>
+                                </label>
+                                <label class="la-chip">
+                                    <input type="radio" name="runsOn" value="both" {{#if (eq runsOn "both")}}checked{{/if}}>
+                                    <span>{{localize "LA.reactionEditor.runsOnBoth"}}</span>
+                                </label>
+                            </div>
+                            <p class="la-row-note">{{localize "LA.reactionEditor.runsOnNote"}} <a title="{{localize "LA.reactionEditor.runsOnHint"}}" class="la-help"><i class="fas fa-question-circle"></i></a></p>
+                            </div>
+                        </div>
+
+                        <h4 class="la-subhead">{{localize "LA.reactionEditor.preconditions"}}</h4>
+                        <div class="la-cells">
+                            <label class="checkbox" id="checkReactionContainer"
+                                title="Block activation if the token has no reaction available. Independent of the declared Action Type.">
+                                <input type="checkbox" name="checkReaction" id="checkReaction" {{#if checkReaction}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.checkReaction"}}</span>
+                            </label>
+                            <label class="checkbox item-only" title="Block activation if the item is unloaded, out of uses, or uncharged."
+                                style="{{#if isGeneral}}display:none{{/if}}">
+                                <input type="checkbox" name="checkUsage" id="checkUsage" {{#if checkUsage}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.checkUsage"}}</span>
+                            </label>
+                            <label class="checkbox"
+                                title="Skip activation if the triggering token cannot provoke a reaction from this reactor. Blocks reactions when the triggering token is HIDDEN or has DISENGAGE, or is INTANGIBLE while the reactor is not also intangible (different planes). Self-reactions always pass.">
+                                <input type="checkbox" name="requireCanProvoke" {{#if requireCanProvoke}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.requireProvokable"}}</span>
+                            </label>
+                        </div>
+
+                        <h4 class="la-subhead">{{localize "LA.reactionEditor.execution"}}</h4>
+                        <div class="la-cells">
+                            <label class="checkbox" title="Auto-activate without showing popup">
+                                <input type="checkbox" name="autoActivate" {{#if autoActivate}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.autoActivate"}}</span>
+                            </label>
+                            <label class="checkbox force-sync-option"
+                                title="Run activation code synchronously. Required for cancel functions (cancelAction, cancelAttack, cancelTechAttack, cancelCheck, cancelStructure, cancelStress, cancelStructureOutcome, cancelStressOutcome, cancelHpChange, cancelHeatChange) and cancelTriggeredMove in onPreMove. Also ensures bonuses like Accuracy are applied before rolls begin."
+                                {{#unless autoActivate}}style="display:none" {{/unless}}>
+                                <input type="checkbox" name="awaitActivationCompletion" {{#if
+                                    awaitActivationCompletion}}checked{{/if}}>
+                                <span>{{localize "LA.reactionEditor.awaitActivation"}}</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="la-ed-section la-ed-code" data-ed-section="check" hidden>
+                <div class="la-ed-head">{{localize "LA.reactionEditor.evaluateFunction"}} <span class="la-ref-inline"><a id="open-api-ref"><i class="fas fa-code"></i> {{localize "LA.reactionEditor.functionReference"}}</a><a id="open-trigger-ref"><i class="fas fa-book"></i> {{localize "LA.reactionEditor.triggerDataReference"}}</a></span><a class="expand-editor" data-target="evaluate"
+                        title="Expand Editor"><i class="fas fa-expand"></i></a></div>
+                <div class="form-group stacked">
+                    <div class="form-fields">
+                        <textarea name="evaluate" rows="8">{{evaluate}}</textarea>
+                    </div>
+                    <p class="notes">
+                        {{{localize "LA.reactionEditor.evaluateNote"}}}
+                    </p>
+                </div>
+            </section>
+
+            <section class="la-ed-section la-ed-code la-ed-does" data-ed-section="does" hidden>
+                <div class="la-ed-head">{{localize "LA.reactionEditor.whatItDoes"}}</div>
+                <div class="la-do-row">
+                    <div class="la-seg la-do-type" role="group">
+                        <button type="button" data-activation-type="none">{{localize "LA.reactionEditor.doNothing"}}</button>
+                        <button type="button" data-activation-type="flow"><span class="item-only" style="{{#if isGeneral}}display:none{{/if}}">{{localize "LA.reactionEditor.doUseItem"}}</span><span class="general-only" style="{{#unless isGeneral}}display:none{{/unless}}">{{localize "LA.reactionEditor.doPostCard"}}</span></button>
+                        <button type="button" data-activation-type="macro">{{localize "LA.reactionEditor.macro"}}</button>
+                        <button type="button" data-activation-type="code">{{localize "LA.reactionEditor.javascript"}}</button>
+                    </div>
+                    <label class="checkbox la-do-also">
+                        <input type="checkbox" class="la-do-also-box" {{#if (eq activationMode "after")}}checked{{/if}}>
+                        <span class="item-only" style="{{#if isGeneral}}display:none{{/if}}">{{localize "LA.reactionEditor.alsoUseItem"}}</span>
+                        <span class="general-only" style="{{#unless isGeneral}}display:none{{/unless}}">{{localize "LA.reactionEditor.alsoPostCard"}}</span>
                     </label>
                 </div>
+                <p class="notes la-do-desc"></p>
+                <div class="hidden">
+                    <select name="activationType" id="activationType">
+                        <option value="none" {{#if (eq activationType "none" )}}selected{{/if}}>{{localize "LA.reactionEditor.none"}}</option>
+                        <option value="flow" {{#if (eq activationType "flow" )}}selected{{/if}}>{{localize "LA.reactionEditor.flowDefault"}}</option>
+                        <option value="macro" {{#if (eq activationType "macro" )}}selected{{/if}}>{{localize "LA.reactionEditor.macro"}}</option>
+                        <option value="code" {{#if (eq activationType "code" )}}selected{{/if}}>{{localize "LA.reactionEditor.javascript"}}</option>
+                    </select>
+                    <select name="activationMode" id="activationMode">
+                        <option value="instead" {{#if (eq activationMode "instead" )}}selected{{/if}}>{{localize "LA.reactionEditor.insteadOfFlowCodeOnly"}}
+                        </option>
+                        <option value="after" {{#if (eq activationMode "after" )}}selected{{/if}}>{{localize "LA.reactionEditor.alongsideFlowAlsoPostsCard"}}</option>
+                    </select>
+                </div>
+                <p id="activation-after-warning" class="notes la-warn" style="display:none;">
+                    <i class="fas fa-info-circle"></i> <b class="item-only" style="{{#if isGeneral}}display:none{{/if}}">{{localize "LA.reactionEditor.alsoUseItem"}}</b><b class="general-only" style="{{#unless isGeneral}}display:none{{/unless}}">{{localize "LA.reactionEditor.alsoPostCard"}}</b> {{localize "LA.reactionEditor.alsoFiresThisReactionSOwn"}}
+                </p>
+                <p id="activation-recursion-warning" class="notes la-warn la-warn-hot" style="display:none;">
+                    <i class="fas fa-exclamation-triangle"></i> {{{localize "LA.reactionEditor.recursionWarning"}}}
+                </p>
 
-                <h4 class="la-subhead">{{localize "LA.reactionEditor.declaredType"}}</h4>
-                <div class="la-span la-type-cells">
+                <div class="form-group activation-macro" style="display:none;">
+                    <label>{{localize "LA.reactionEditor.macroName"}}</label>
+                    <div class="form-fields">
+                        <input type="text" name="activationMacro" value="{{activationMacro}}" placeholder="e.g. MyMacroName">
+                    </div>
+                    <p class="notes">{{{localize "LA.reactionEditor.variablesNote"}}}</p>
+                </div>
+
+                <div class="form-group stacked activation-code" style="display:none;">
+                    <div class="la-ed-subhead">{{localize "LA.reactionEditor.activationCode"}} <a class="expand-editor" data-target="activationCode"
+                            title="Expand Editor"><i class="fas fa-expand"></i></a></div>
+                    <div class="form-fields">
+                        <textarea name="activationCode" rows="6">{{activationCode}}</textarea>
+                    </div>
+                    <p class="notes">{{{localize "LA.reactionEditor.variablesNote"}}}</p>
+                </div>
+            </section>
+
+            <section class="la-ed-section la-ed-code" data-ed-section="oninit" hidden>
+                <div class="la-ed-head">{{localize "LA.reactionEditor.oninitCode"}} <span class="la-ed-when">{{localize "LA.reactionEditor.onInitWhen"}}</span><a class="expand-editor" data-target="onInit"
+                        title="Expand Editor"><i class="fas fa-expand"></i></a></div>
+                <div class="form-group stacked">
+                    <div class="form-fields">
+                        <textarea name="onInit" rows="6">{{onInit}}</textarea>
+                    </div>
+                    <p class="notes">{{{localize "LA.reactionEditor.onInitNote"}}}</p>
+                </div>
+            </section>
+
+            <section class="la-ed-section la-ed-code" data-ed-section="onmessage" hidden>
+                <div class="la-ed-head">{{localize "LA.reactionEditor.onmessageCode"}} <span class="la-ed-when">{{localize "LA.reactionEditor.onMessageWhen"}}</span><a class="expand-editor" data-target="onMessage"
+                        title="Expand Editor"><i class="fas fa-expand"></i></a></div>
+                <div class="form-group stacked">
+                    <div class="form-fields">
+                        <textarea name="onMessage" rows="6">{{onMessage}}</textarea>
+                    </div>
+                    <p class="notes">{{{localize "LA.reactionEditor.onMessageNote"}}}</p>
+                </div>
+            </section>
+
+            <section class="la-ed-section" data-ed-section="reminder" hidden>
+                <div class="la-ed-head">{{localize "LA.reactionEditor.reminderCard"}}</div>
+                <p class="notes la-reminder-note">{{localize "LA.reactionEditor.reminderCardNote"}}</p>
+                <div class="la-type-cells">
                     <div>
                         <label>{{localize "LA.reactionEditor.actionType"}} <a
                                 title="Display only. On general activations, 'Reaction' can spend the token's reaction (module setting 'Consume Reaction on Activation')."
@@ -307,88 +384,52 @@
                         </select>
                     </div>
                 </div>
+                <div class="la-type-cells reminder-option" {{#if autoActivate}}style="display:none" {{/if}}>
+                    <div>
+                        <label>{{localize "LA.reactionEditor.reminderAudience"}}</label>
+                        <select name="reminderAudience">
+                            {{#each reminderAudienceOptions}}
+                            <option value="{{@key}}" {{#if (eq ../reminderAudience @key)}}selected{{/if}}>{{this}}</option>
+                            {{/each}}
+                        </select>
+                    </div>
+                    <div>
+                        <label>{{localize "LA.reactionEditor.reminderButton"}}</label>
+                        <input type="text" name="reminderButton" value="{{reminderButton}}" placeholder="{{localize "LA.reaction.lane.use"}}">
+                    </div>
+                    <div class="la-cell-wide">
+                        <label>{{localize "LA.reactionEditor.reminderLine"}} <a title="{{localize "LA.reactionEditor.reminderLineHint"}}"
+                                class="la-help"><i class="fas fa-question-circle"></i></a></label>
+                        <input type="text" name="reminderLine" value="{{reminderLine}}" placeholder="{{localize "LA.reactionEditor.reminderLinePlaceholder"}}">
+                    </div>
+                </div>
+                <div class="la-row-even la-descriptions">
+                    <div class="form-group">
+                        <label>{{localize "LA.reactionEditor.triggerDescription"}}</label>
+                        <textarea name="triggerDescription" rows="2"
+                            placeholder="When this reaction triggers...">{{triggerDescription}}</textarea>
+                        <p class="notes">{{localize "LA.reactionEditor.overridesTriggerTextFromActionPath"}}</p>
+                    </div>
+                    <div class="form-group">
+                        <label>{{localize "LA.reactionEditor.effectDescription"}}</label>
+                        <textarea name="effectDescription" rows="2"
+                            placeholder="What this reaction does...">{{effectDescription}}</textarea>
+                        <p class="notes">{{localize "LA.reactionEditor.overridesEffectTextFromActionPath"}}</p>
+                    </div>
+                </div>
+                <div class="form-group general-only" style="{{#unless isGeneral}}display:none{{/unless}}">
+                    <label>{{localize "LA.reactionEditor.comments"}} <span class="optional">(optional)</span></label>
+                    <input type="text" name="commentsGeneral" value="{{comments}}" placeholder="Brief notes for the list...">
+                    <p class="notes">{{localize "LA.reactionEditor.shownInTheManagerList"}}</p>
+                </div>
+                <div class="form-group item-only" style="{{#if isGeneral}}display:none{{/if}}">
+                    <label>{{localize "LA.reactionEditor.comments"}} <span class="optional">(optional)</span></label>
+                    <input type="text" name="commentsItem" value="{{comments}}" placeholder="Brief notes for the list...">
+                    <p class="notes">{{localize "LA.reactionEditor.shownInTheManagerList"}}</p>
+                </div>
+            </section>
         </div>
     </div>
-    </details>
-
-    <details class="code-section" open>
-        <summary class="code-section-header">{{localize "LA.reactionEditor.evaluateFunction"}} <span class="la-ref-inline"><a id="open-api-ref"><i class="fas fa-code"></i> {{localize "LA.reactionEditor.functionReference"}}</a><a id="open-trigger-ref"><i class="fas fa-book"></i> {{localize "LA.reactionEditor.triggerDataReference"}}</a></span><a class="expand-editor" data-target="evaluate"
-                title="Expand Editor"><i class="fas fa-expand"></i></a></summary>
-        <div class="form-group stacked">
-            <div class="form-fields">
-                <textarea name="evaluate" rows="8">{{evaluate}}</textarea>
-            </div>
-            <p class="notes">
-                {{{localize "LA.reactionEditor.evaluateNote"}}}
-            </p>
-        </div>
-    </details>
-
-    <div class="form-group">
-        <label>{{localize "LA.reactionEditor.activationType"}}</label>
-        <div class="la-row-even">
-            <select name="activationType" id="activationType">
-                <option value="none" {{#if (eq activationType "none" )}}selected{{/if}}>{{localize "LA.reactionEditor.none"}}</option>
-                <option value="flow" {{#if (eq activationType "flow" )}}selected{{/if}}>{{localize "LA.reactionEditor.flowDefault"}}</option>
-                <option value="macro" {{#if (eq activationType "macro" )}}selected{{/if}}>{{localize "LA.reactionEditor.macro"}}</option>
-                <option value="code" {{#if (eq activationType "code" )}}selected{{/if}}>{{localize "LA.reactionEditor.javascript"}}</option>
-            </select>
-            <select name="activationMode" id="activationMode">
-                <option value="instead" {{#if (eq activationMode "instead" )}}selected{{/if}}>{{localize "LA.reactionEditor.insteadOfFlowCodeOnly"}}
-                </option>
-                <option value="after" {{#if (eq activationMode "after" )}}selected{{/if}}>{{localize "LA.reactionEditor.alongsideFlowAlsoPostsCard"}}</option>
-            </select>
-        </div>
-        <p class="notes">{{localize "LA.reactionEditor.noneNoActivationFlowShowsChat"}}</p>
-        <p id="activation-after-warning" class="notes la-warn" style="display:none;">
-            <i class="fas fa-info-circle"></i> <b>{{localize "LA.reactionEditor.alongsideFlow"}}</b> {{localize "LA.reactionEditor.alsoFiresThisReactionSOwn"}}
-        </p>
-        <p id="activation-recursion-warning" class="notes la-warn la-warn-hot" style="display:none;">
-            <i class="fas fa-exclamation-triangle"></i> {{{localize "LA.reactionEditor.recursionWarning"}}}
-            <b>{{localize "LA.reactionEditor.insteadOfFlow"}}</b> {{localize "LA.reactionEditor.forClearerBehavior"}}
-        </p>
-    </div>
-
-    <div class="form-group activation-macro" style="display:none;">
-        <label>{{localize "LA.reactionEditor.macroName"}}</label>
-        <div class="form-fields">
-            <input type="text" name="activationMacro" value="{{activationMacro}}" placeholder="e.g. MyMacroName">
-        </div>
-        <p class="notes">{{{localize "LA.reactionEditor.variablesNote"}}}</p>
-    </div>
-
-    <details class="code-section activation-code" style="display:none;" {{#if activationCode}}open{{/if}}>
-        <summary class="code-section-header">{{localize "LA.reactionEditor.activationCode"}} <a class="expand-editor" data-target="activationCode"
-                title="Expand Editor"><i class="fas fa-expand"></i></a></summary>
-        <div class="form-group stacked">
-            <div class="form-fields">
-                <textarea name="activationCode" rows="6">{{activationCode}}</textarea>
-            </div>
-            <p class="notes">{{{localize "LA.reactionEditor.variablesNote"}}}</p>
-        </div>
-    </details>
-
-    <details class="code-section">
-        <summary class="code-section-header">{{localize "LA.reactionEditor.oninitCode"}} <a class="expand-editor" data-target="onInit"
-                title="Expand Editor"><i class="fas fa-expand"></i></a></summary>
-        <div class="form-group stacked">
-            <div class="form-fields">
-                <textarea name="onInit" rows="6">{{onInit}}</textarea>
-            </div>
-            <p class="notes">{{{localize "LA.reactionEditor.onInitNote"}}}</p>
-        </div>
-    </details>
-
-    <details class="code-section">
-        <summary class="code-section-header">{{localize "LA.reactionEditor.onmessageCode"}} <a class="expand-editor" data-target="onMessage"
-                title="Expand Editor"><i class="fas fa-expand"></i></a></summary>
-        <div class="form-group stacked">
-            <div class="form-fields">
-                <textarea name="onMessage" rows="6">{{onMessage}}</textarea>
-            </div>
-            <p class="notes">{{{localize "LA.reactionEditor.onMessageNote"}}}</p>
-        </div>
-    </details>
 
     <footer class="sheet-footer flexrow">
         <button type="submit" class="la-save-btn">
@@ -398,7 +439,6 @@
             <i class="fas fa-xmark"></i> {{localize "LA.reactionEditor.close"}}
         </button>
     </footer>
-</form>
 
 <style>
     #reaction-editor {
@@ -452,7 +492,7 @@
 
     #reaction-editor code {
         background: color-mix(in srgb, var(--primary-color), transparent 92%);
-        color: var(--la-accent);
+        color: var(--la-accent-text);
         padding: 1px 4px;
         border-radius: 3px;
         font-size: 0.9em;
@@ -479,7 +519,7 @@
         accent-color: var(--primary-color);
     }
 
-    .la-banner {
+    :where(#reaction-editor) .la-banner {
         display: flex;
         gap: 8px;
         align-items: flex-start;
@@ -490,21 +530,20 @@
         line-height: 1.45;
     }
 
-    .la-banner-workshop {
+    :where(#reaction-editor) .la-banner-workshop {
         background: color-mix(in srgb, var(--la-accent), transparent 88%);
         border: 1px solid color-mix(in srgb, var(--la-accent), transparent 60%);
     }
 
-    .la-banner-imported {
+    :where(#reaction-editor) .la-banner-imported {
         background: color-mix(in srgb, #b3822d, transparent 85%);
         border: 1px solid color-mix(in srgb, #b3822d, transparent 55%);
     }
 
-    .la-headstrip {
+    :where(#reaction-editor) .la-headstrip {
         display: flex;
         align-items: center;
         gap: 12px;
-        flex-wrap: wrap;
         padding: 8px 10px;
         margin-bottom: 10px;
         background: var(--la-raise);
@@ -512,61 +551,75 @@
         border-radius: 4px;
     }
 
-    .la-scope-toggle {
+    :where(#reaction-editor) .la-ed-title {
+        flex: 1 1 0;
+        min-width: 0;
         display: flex;
-        align-items: center;
-        gap: 8px;
-        font-weight: 700;
-        margin: 0;
+        flex-direction: column;
+        line-height: 1.2;
     }
 
-    .la-scope-hint {
-        font-weight: 400;
-        font-size: 11px;
+    :where(#reaction-editor) .la-ed-title-name,
+    #reaction-editor .la-ed-title-sub {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    :where(#reaction-editor) .la-ed-title-name {
+        font-size: 15px;
+        color: var(--la-ink);
+    }
+
+    #reaction-editor .la-ed-title-sub {
+        padding: 0;
+        border: none;
+        background: none;
+        font-size: 10.5px;
         color: var(--la-ink-dim);
     }
 
-    .la-headstrip-links {
-        margin-left: auto;
+    :where(#reaction-editor) .la-headstrip-links {
+        flex: none;
         display: flex;
         gap: 10px;
         font-size: 11px;
     }
 
-    .la-headstrip-links a {
-        color: var(--la-accent);
+    :where(#reaction-editor) .la-headstrip-links a {
+        color: var(--la-accent-text);
         cursor: pointer;
         white-space: nowrap;
     }
 
-    .la-row-scope {
+    :where(#reaction-editor) .la-row-scope {
         display: grid;
         grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
         gap: 10px;
         align-items: start;
     }
 
-    .la-row-even {
+    :where(#reaction-editor) .la-row-even {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 8px;
         align-items: start;
     }
 
-    .la-lid-row {
+    :where(#reaction-editor) .la-lid-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 6px;
         align-items: center;
     }
 
-    .la-finders {
+    :where(#reaction-editor) .la-finders {
         display: flex;
         gap: 4px;
     }
 
-    .la-finders a,
-    .la-finder-btn {
+    :where(#reaction-editor) .la-finders a,
+    :where(#reaction-editor) .la-finder-btn {
         font-size: 11px;
         padding: 3px 7px;
         border: 1px solid var(--la-edge);
@@ -577,171 +630,283 @@
         white-space: nowrap;
     }
 
-    .la-finders a:hover,
-    .la-finder-btn:hover {
+    :where(#reaction-editor) .la-finders a:hover,
+    :where(#reaction-editor) .la-finder-btn:hover {
         border-color: var(--la-accent);
-        color: var(--la-accent);
+        color: var(--la-accent-text);
     }
 
-    .item-preview-container {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        font-size: 11.5px;
-        background: color-mix(in srgb, #2a9d2a, var(--la-plate) 88%);
-        border: 1px solid color-mix(in srgb, #2a9d2a, var(--la-plate) 65%);
-        border-radius: 3px;
-        padding: 4px 9px;
-        margin-top: 7px;
-    }
-
-    .item-preview-container .show-item-btn {
-        margin-left: auto;
-        color: var(--la-accent);
-        cursor: pointer;
-    }
-
-    .la-path-row,
-    .la-scene-row {
-        margin-top: 8px;
-    }
-
-    .la-sourcematch {
-        padding: 7px 9px;
-        margin-top: 8px;
-        border-radius: 4px;
-        background: color-mix(in srgb, var(--la-accent), var(--la-plate) 91%);
-        border: 1px solid color-mix(in srgb, var(--la-accent), var(--la-plate) 66%);
-    }
-
-    .la-sourcematch label.checkbox {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-weight: 700;
-        margin: 0;
-    }
-
-    .la-sourcematch .notes {
-        margin-left: 22px;
-    }
-
-    .la-descriptions {
-        padding: 0 8px 8px;
-    }
-
-    .code-section {
-        margin-bottom: 6px;
-        border: 1px solid color-mix(in srgb, var(--primary-color), transparent 80%);
-        border-radius: 4px;
-        background: var(--la-plate);
-    }
-
-    .code-section-header {
-        cursor: pointer;
-        font-weight: bold;
-        font-size: 0.95em;
-        padding: 5px 8px;
-        color: var(--la-ink);
-        user-select: none;
-        list-style: none;
+    :where(#reaction-editor) .item-preview-container {
         display: flex;
         align-items: center;
         gap: 6px;
+        flex-wrap: wrap;
+        font-size: 11.5px;
+        margin-top: 4px;
     }
 
-    .code-section-header::-webkit-details-marker {
+    :where(#reaction-editor) .item-preview-container .show-item-btn {
+        color: var(--la-accent-text);
+        cursor: pointer;
+    }
+
+    :where(#reaction-editor) .item-preview-container .la-found-icon {
+        color: #2a9d2a;
+    }
+
+    :where(#reaction-editor) .item-preview-container.la-missing {
+        color: color-mix(in srgb, #c47a1a, var(--la-ink) 25%);
+    }
+
+    :where(#reaction-editor) .item-preview-container.la-found .la-missing-icon,
+    :where(#reaction-editor) .item-preview-container.la-missing .la-found-icon,
+    :where(#reaction-editor) .item-preview-container.la-missing .show-item-btn {
         display: none;
     }
 
-    .code-section-header::before {
-        content: '\f0da';
-        font-family: "Font Awesome 6 Pro", "Font Awesome 6 Free", "Font Awesome 5 Free", "FontAwesome";
-        font-weight: 900;
-        font-size: 0.8em;
-        color: var(--primary-color);
-        transition: transform 0.15s ease;
-        display: inline-block;
-        width: 10px;
+    :where(#reaction-editor) .item-preview-container .la-ed-preview-action {
+        margin-left: 10px;
     }
 
-    .code-section[open]>.code-section-header::before {
-        transform: rotate(90deg);
+    :where(#reaction-editor) .la-path-row,
+    :where(#reaction-editor) .la-scene-row {
+        margin-top: 8px;
     }
 
-    .code-section-header:hover {
-        background: color-mix(in srgb, var(--primary-color), transparent 95%);
+    :where(#reaction-editor) .la-source-cell .notes {
+        contain: inline-size;
+        margin: 2px 0 0;
     }
 
-    .code-section>.form-group {
-        padding: 0 8px 6px;
+    :where(#reaction-editor) .la-descriptions {
+        margin-top: 8px;
     }
 
-    .code-section .expand-editor {
-        margin-left: auto;
-        color: var(--la-accent);
+    #reaction-editor .window-content {
+        container-type: size;
     }
 
-    .code-section textarea {
+    #reaction-editor .la-ed-form {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+    }
+
+    #reaction-editor .sheet-footer {
+        margin-top: auto;
+    }
+
+    :where(#reaction-editor) .la-ed-summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 8px;
+        margin: 0 0 10px;
+        padding: 6px 10px;
+        border-left: 3px solid var(--la-accent);
+        border-radius: 0 3px 3px 0;
+        background: var(--la-raise);
+        font-size: 12.5px;
+        color: var(--la-ink);
+    }
+
+    :where(#reaction-editor) .la-ed-summary.la-empty {
+        border-left-color: var(--la-edge);
+        color: var(--la-ink-dim);
+    }
+
+    :where(#reaction-editor) .la-ed-summary .la-key {
         font-family: monospace;
-        white-space: pre;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--la-accent-text);
     }
 
-    .la-band-fold {
-        margin-top: 10px;
+    #reaction-editor .la-ed-summary code {
+        font-size: 11.5px;
     }
 
-    .la-band {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(420px, max-content);
+    :where(#reaction-editor) .la-ed-summary .la-sep {
+        color: var(--la-ink-dim);
+    }
+
+    :where(#reaction-editor) .la-ed-rail-wrap {
+        flex: 1 0 auto;
+        display: flex;
         gap: 12px;
-        align-items: stretch;
-        padding: 0 8px 8px;
+        align-items: flex-start;
     }
 
-    .la-fold-digest {
-        flex: 1 1 auto;
+    :where(#reaction-editor) .la-ed-rail {
+        flex: 0 0 60px;
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0;
+        border-right: 1px solid var(--la-edge);
+    }
+
+    #reaction-editor .la-ed-rail a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        padding: 8px 2px;
+        border-left: 3px solid transparent;
+        color: var(--la-ink);
+        text-align: center;
+        cursor: pointer;
+    }
+
+    :where(#reaction-editor) .la-ed-rail a i {
+        font-size: 15px;
+        color: var(--la-ink-dim);
+    }
+
+    :where(#reaction-editor) .la-ed-rail a span {
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.1;
+    }
+
+    #reaction-editor .la-ed-rail a:hover,
+    #reaction-editor .la-ed-rail a.active {
+        background: var(--la-raise);
+    }
+
+    #reaction-editor .la-ed-rail a.active {
+        border-left-color: var(--la-accent);
+    }
+
+    :where(#reaction-editor) .la-ed-rail a.active i {
+        color: var(--la-accent-text);
+    }
+
+    :where(#reaction-editor) .la-ed-body {
+        flex: 1;
         min-width: 0;
-        margin-left: 8px;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        font-size: 11px;
+    }
+
+    :where(#reaction-editor) .la-ed-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    :where(#reaction-editor) .la-ed-section[hidden] {
+        display: none;
+    }
+
+    :where(#reaction-editor) .la-ed-head,
+    :where(#reaction-editor) .la-ed-subhead {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: bold;
+        color: var(--la-ink);
+    }
+
+    :where(#reaction-editor) .la-ed-head {
+        padding-bottom: 4px;
+        border-bottom: 1px solid color-mix(in srgb, var(--primary-color), transparent 80%);
+        font-size: 0.95em;
+    }
+
+    :where(#reaction-editor) .la-ed-subhead {
+        font-size: 12px;
+        margin-bottom: 4px;
+    }
+
+    :where(#reaction-editor) .la-ed-section .expand-editor {
+        margin-left: auto;
+        color: var(--la-accent-text);
+    }
+
+    :where(#reaction-editor) .la-ed-when {
+        font-size: 11.5px;
         font-weight: 400;
         color: var(--la-ink-dim);
     }
 
-    .la-band-fold[open] .la-fold-digest {
-        display: none;
+    :where(#reaction-editor) .la-ed-code textarea {
+        font-family: monospace;
+        white-space: pre;
     }
 
-    #reaction-editor .la-fold-digest code {
-        background: none;
-        padding: 0;
-        font-size: 10.5px;
+    :where(#reaction-editor) .la-reminder-note {
+        margin: 0;
     }
 
-    .la-fold-digest .la-sep {
-        margin: 0 6px;
-        opacity: 0.6;
+    :where(#reaction-editor) .la-do-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
     }
 
-    .panel-section {
+    #reaction-editor .la-do-desc {
+        margin: 0;
+    }
+
+    :where(#reaction-editor) .la-seg {
+        display: inline-flex;
+        border: 1px solid var(--la-edge);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+
+    #reaction-editor .la-seg button {
+        all: unset;
+        padding: 3px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--la-ink-dim);
+        background: color-mix(in srgb, var(--la-plate), var(--la-ink) 4%);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    #reaction-editor .la-seg button + button {
+        border-left: 1px solid var(--la-edge);
+    }
+
+    #reaction-editor .la-seg button[aria-pressed="true"] {
+        background: var(--la-accent);
+        color: #fff;
+    }
+
+    #reaction-editor .la-seg button:focus-visible {
+        outline: 2px solid var(--la-accent);
+        outline-offset: -2px;
+    }
+
+    :where(#reaction-editor) .la-band {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(420px, max-content);
+        gap: 12px;
+        align-items: stretch;
+        margin-top: 4px;
+    }
+
+    :where(#reaction-editor) .panel-section {
         background: var(--la-raise);
         border: 1px solid var(--la-edge);
         border-radius: 4px;
         padding: 8px 10px 9px;
     }
 
-    .la-triggers-panel {
+    :where(#reaction-editor) .la-triggers-panel {
         display: flex;
         flex-direction: column;
         padding: 0;
         background: var(--la-raise);
     }
 
-    .la-panel-bar {
+    :where(#reaction-editor) .la-panel-bar {
         display: flex;
         gap: 8px;
         align-items: center;
@@ -749,28 +914,28 @@
         border-bottom: 1px solid var(--la-edge);
     }
 
-    .la-panel-bar input {
+    :where(#reaction-editor) .la-panel-bar input {
         flex: 1;
         min-width: 0;
         font-size: 12px;
         padding: 4px 8px;
     }
 
-    .trigger-selected-count {
+    :where(#reaction-editor) .trigger-selected-count {
         font-family: monospace;
         font-size: 10.5px;
         color: var(--la-ink-dim);
         white-space: nowrap;
     }
 
-    .trigger-groups-container {
+    :where(#reaction-editor) .trigger-groups-container {
         flex: 1 1 0;
         min-height: 180px;
         overflow-y: auto;
         padding: 3px 5px 6px;
     }
 
-    .la-custom-triggers {
+    :where(#reaction-editor) .la-custom-triggers {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -778,16 +943,16 @@
         border-top: 1px solid var(--la-edge);
     }
 
-    .la-custom-triggers label {
+    :where(#reaction-editor) .la-custom-triggers label {
         font-size: 10px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: var(--la-accent);
+        color: var(--la-accent-text);
         white-space: nowrap;
     }
 
-    .la-custom-triggers input {
+    :where(#reaction-editor) .la-custom-triggers input {
         flex: 1;
         min-width: 0;
         font-family: monospace;
@@ -795,14 +960,14 @@
         padding: 3px 8px;
     }
 
-    .trigger-pair {
+    :where(#reaction-editor) .trigger-pair {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         column-gap: 10px;
         margin-bottom: 2px;
     }
 
-    .trigger-group-header {
+    :where(#reaction-editor) .trigger-group-header {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -811,50 +976,50 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: var(--la-accent);
+        color: var(--la-accent-text);
         border-bottom: 1px solid color-mix(in srgb, var(--la-accent), transparent 82%);
         cursor: pointer;
         user-select: none;
     }
 
-    .trigger-group-header > span:not(.trigger-group-count) {
+    :where(#reaction-editor) .trigger-group-header > span:not(.trigger-group-count) {
         min-width: 0;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
     }
 
-    .trigger-group-header:hover {
+    :where(#reaction-editor) .trigger-group-header:hover {
         background: color-mix(in srgb, var(--la-accent), transparent 92%);
     }
 
-    .trigger-group-caret {
+    :where(#reaction-editor) .trigger-group-caret {
         transition: transform 0.15s ease;
         font-size: 0.9em;
     }
 
-    .trigger-group-header.collapsed .trigger-group-caret {
+    :where(#reaction-editor) .trigger-group-header.collapsed .trigger-group-caret {
         transform: rotate(-90deg);
     }
 
-    .trigger-group-body.collapsed {
+    :where(#reaction-editor) .trigger-group-body.collapsed {
         display: none;
     }
 
-    .trigger-group-count {
+    :where(#reaction-editor) .trigger-group-count {
         font-weight: 400;
         margin-left: auto;
         opacity: 0.75;
     }
 
-    .trigger-group-body {
+    :where(#reaction-editor) .trigger-group-body {
         display: flex;
         flex-wrap: wrap;
         gap: 4px;
         padding: 2px 0 6px 12px;
     }
 
-    .trigger-group-body-label {
+    :where(#reaction-editor) .trigger-group-body-label {
         flex: 0 0 100%;
         font-size: 9px;
         font-weight: 700;
@@ -900,6 +1065,18 @@
         font-weight: 600;
     }
 
+    #reaction-editor .trigger-item code.la-trigger-api {
+        padding: 0;
+        border: none;
+        background: none;
+        font-size: 10px;
+        color: var(--la-ink-dim);
+    }
+
+    #reaction-editor .trigger-item:has(input:checked) code.la-trigger-api {
+        color: rgba(255, 255, 255, 0.75);
+    }
+
     #reaction-editor .trigger-item:has(input:checked) .tmk {
         box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
     }
@@ -915,7 +1092,7 @@
         text-decoration: line-through;
     }
 
-    .tmk {
+    :where(#reaction-editor) .tmk {
         width: 6px;
         height: 6px;
         border-radius: 50%;
@@ -924,19 +1101,19 @@
         cursor: help;
     }
 
-    .tmk-cx {
+    :where(#reaction-editor) .tmk-cx {
         background: #a8341f;
     }
 
-    .tmk-tg {
+    :where(#reaction-editor) .tmk-tg {
         background: #0e6b61;
     }
 
-    .tmk-sm {
+    :where(#reaction-editor) .tmk-sm {
         background: #7a5aa8;
     }
 
-    .la-mark-legend {
+    :where(#reaction-editor) .la-mark-legend {
         display: flex;
         gap: 14px;
         flex-wrap: wrap;
@@ -948,13 +1125,13 @@
         border-top: 1px solid var(--la-edge);
     }
 
-    .la-mark-legend span {
+    :where(#reaction-editor) .la-mark-legend span {
         display: inline-flex;
         align-items: center;
         gap: 5px;
     }
 
-    .la-eligibility {
+    :where(#reaction-editor) .la-eligibility {
         display: grid;
         grid-template-columns: max-content minmax(0, 1fr);
         gap: 8px;
@@ -962,18 +1139,18 @@
         align-content: start;
     }
 
-    .la-eligibility .la-subhead {
+    :where(#reaction-editor) .la-eligibility .la-subhead {
         grid-column: 1;
         margin: 0;
         padding-top: 5px;
         white-space: nowrap;
     }
 
-    .la-runs-on {
+    :where(#reaction-editor) .la-runs-on {
         display: contents;
     }
 
-    .la-cells {
+    :where(#reaction-editor) .la-cells {
         grid-column: 2;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -986,11 +1163,11 @@
         text-overflow: ellipsis;
     }
 
-    .la-span {
+    :where(#reaction-editor) .la-span {
         grid-column: 2;
     }
 
-    .la-chip-cells {
+    :where(#reaction-editor) .la-chip-cells {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 4px;
@@ -1000,7 +1177,7 @@
         justify-content: center;
     }
 
-    .la-row-note {
+    :where(#reaction-editor) .la-row-note {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -1010,19 +1187,27 @@
         color: var(--la-ink-dim);
     }
 
-    .la-type-cells {
+    :where(#reaction-editor) .la-type-cells {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 8px;
         contain: inline-size;
     }
 
-    .la-type-cells label {
+    :where(#reaction-editor) .la-type-cells label {
         display: block;
         margin-bottom: 2px;
     }
 
-    .la-subhead {
+    :where(#reaction-editor) .la-type-cells + .la-type-cells {
+        margin-top: 8px;
+    }
+
+    :where(#reaction-editor) .la-type-cells .la-cell-wide {
+        grid-column: 1 / -1;
+    }
+
+    :where(#reaction-editor) .la-subhead {
         font-family: monospace;
         font-size: 9.5px;
         letter-spacing: 0.12em;
@@ -1059,7 +1244,7 @@
         margin: 0;
     }
 
-    .la-chip input {
+    :where(#reaction-editor) .la-chip input {
         position: absolute;
         opacity: 0;
         width: 0;
@@ -1097,12 +1282,12 @@
         color: #a566d6;
     }
 
-    .la-help {
+    :where(#reaction-editor) .la-help {
         color: var(--la-ink-dim);
         cursor: help;
     }
 
-    .la-ref-inline {
+    :where(#reaction-editor) .la-ref-inline {
         margin-left: auto;
         display: flex;
         gap: 14px;
@@ -1110,17 +1295,17 @@
         font-weight: 400;
     }
 
-    .la-ref-inline a {
-        color: var(--la-accent);
+    :where(#reaction-editor) .la-ref-inline a {
+        color: var(--la-accent-text);
         cursor: pointer;
         text-decoration: none;
     }
 
-    .code-section .la-ref-inline + .expand-editor {
+    :where(#reaction-editor) .la-ed-section .la-ref-inline + .expand-editor {
         margin-left: 10px;
     }
 
-    .la-warn {
+    :where(#reaction-editor) .la-warn {
         border-left: 3px solid #b3822d;
         background: color-mix(in srgb, #b3822d, transparent 90%);
         padding: 5px 8px;
@@ -1129,12 +1314,12 @@
         color: var(--la-ink);
     }
 
-    .la-warn-hot {
+    :where(#reaction-editor) .la-warn-hot {
         border-left-color: #a8341f;
         background: color-mix(in srgb, #a8341f, transparent 90%);
     }
 
-    .sheet-footer {
+    :where(#reaction-editor) .sheet-footer {
         position: sticky;
         bottom: 0;
         background: var(--la-plate);
@@ -1145,7 +1330,7 @@
         gap: 8px;
     }
 
-    .sheet-footer button {
+    :where(#reaction-editor) .sheet-footer button {
         flex: 1;
         background: var(--primary-color);
         color: #fff;
@@ -1158,47 +1343,467 @@
         cursor: pointer;
     }
 
-    .sheet-footer button:hover {
+    :where(#reaction-editor) .sheet-footer button:hover {
         background: color-mix(in srgb, var(--primary-color), black 25%);
     }
 
-    .sheet-footer button:focus,
-    .sheet-footer button:focus-visible {
+    :where(#reaction-editor) .sheet-footer button:focus,
+    :where(#reaction-editor) .sheet-footer button:focus-visible {
         outline: 2px solid var(--la-accent);
         outline-offset: 2px;
         box-shadow: none;
     }
 
-    .sheet-footer .la-close-btn {
+    :where(#reaction-editor) .sheet-footer .la-close-btn {
         background: var(--la-raise);
         color: var(--la-ink);
         border: 1px solid var(--la-edge);
     }
 
-    .sheet-footer .la-close-btn:hover {
+    :where(#reaction-editor) .sheet-footer .la-close-btn:hover {
         background: color-mix(in srgb, var(--la-raise), var(--la-ink) 12%);
     }
 
-    .la-dirty-star {
+    :where(#reaction-editor) .la-dirty-star {
         font-weight: 700;
     }
 
-    .optional {
+    :where(#reaction-editor) .optional {
         font-weight: normal;
         font-size: 0.85em;
         color: var(--la-ink-dim);
         margin-left: 4px;
     }
 
-    .hidden {
+    :where(#reaction-editor) .hidden {
         display: none !important;
     }
 
     @media (prefers-reduced-motion: reduce) {
 
-        .sheet-footer button,
-        .trigger-group-caret {
+        :where(#reaction-editor) .sheet-footer button,
+        :where(#reaction-editor) .trigger-group-caret {
             transition: none;
         }
     }
+
+    @layer variables.base {
+        body.game #reaction-editor {
+            --color-text-light-highlight: #f0f0e0;
+            --color-text-light-heading: #c9c7b8;
+            --color-text-light-primary: #b5b3a4;
+            --color-text-dark-primary: #191813;
+            --color-text-dark-secondary: #4b4a44;
+            --color-text-dark-header: #23221d;
+            --color-text-dark-inactive: #7a7971;
+            --color-text-selection: #f7f3e8;
+            --color-text-selection-bg: #777;
+            --color-text-primary: var(--color-text-dark-primary);
+            --color-text-emphatic: var(--color-text-dark-primary);
+            --color-text-light-0: #fff;
+            --color-text-light-1: #eee;
+            --color-text-light-2: #ddd;
+            --color-text-light-3: #ccc;
+            --color-text-light-4: #bbb;
+            --color-text-light-5: #aaa;
+            --color-text-light-6: #999;
+            --color-text-light-7: #888;
+            --color-text-dark-1: #111;
+            --color-text-dark-2: #222;
+            --color-text-dark-3: #444;
+            --color-text-dark-4: #555;
+            --color-text-dark-5: #666;
+            --color-text-dark-6: #777;
+            --color-border-light-1: #ddd;
+            --color-border-light-2: #999;
+            --color-border-dark-1: #111;
+            --color-border-dark-2: #222;
+            --color-border-dark-3: #333;
+            --color-border-dark-4: #444;
+            --color-border-dark-5: #666;
+            --color-shadow-dark: #000;
+            --color-underline-inactive: #7a7971;
+            --color-border-light-secondary: #c9c7b8;
+            --color-border-light-tertiary: #7a7971;
+            --color-border-dark: #000;
+            --color-border-dark-primary: #191813;
+            --color-border-dark-secondary: #23221d;
+            --color-border-dark-tertiary: #4b4a44;
+            --color-bg-btn-minor-inactive: #c9c7b8;
+            --color-bg-btn-minor-active: #b5b3a4;
+            --color-checkbox-checked: #666;
+            --sidebar-width: 300px;
+            --sidebar-header-height: 32px;
+            --sidebar-item-height: 48px;
+            --hotbar-width: 578px;
+            --macro-size: 50px;
+            --color-blind-bg: #f5eaf5;
+            --color-blind-border: #6b476b;
+            --color-emote-bg: #f3edde;
+            --color-emote-border: #887c5d;
+            --color-whisper-bg: #e8e8ef;
+            --color-whisper-border: #545469;
+            --form-field-height: 26px;
+            --font-primary: "Signika", sans-serif;
+            --line-height-12: 0.75rem;
+            --line-height-16: 1rem;
+            --line-height-20: 1.25rem;
+            --line-height-30: 1.875rem;
+            --background-parchment: url("/ui/parchment.jpg") repeat;
+        }
+    }
+
+    @layer applications {
+        #reaction-editor {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            max-height: 100%;
+            justify-content: flex-start;
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: none;
+            overflow: visible;
+        }
+
+        #reaction-editor .window-header {
+            cursor: var(--cursor-pointer);
+        }
+
+        #reaction-editor .window-content {
+            justify-content: flex-start;
+            overflow: hidden auto;
+            backdrop-filter: none;
+        }
+
+        #reaction-editor .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+
+    @layer compatibility.base {
+        body.game #reaction-editor .window-content h4 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+
+        body.game #reaction-editor .window-content a {
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game #reaction-editor .window-content p {
+            margin: 0.5em 0px;
+        }
+
+        body.game form#reaction-editor .window-content .form-group {
+            clear: both;
+            display: flex;
+            flex-flow: wrap;
+            margin: 3px 0px;
+            align-items: center;
+        }
+
+        body.game form#reaction-editor .window-content .form-group > * {
+            flex: 3 1 0%;
+        }
+
+        body.game form#reaction-editor .window-content .form-group > label {
+            flex: 2 1 0%;
+        }
+
+        body.game form#reaction-editor .window-content .form-group label {
+            line-height: var(--form-field-height);
+            cursor: var(--cursor-default);
+        }
+
+        body.game form#reaction-editor .window-content .form-group .form-fields {
+            display: flex;
+            flex-flow: row;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 4px;
+        }
+
+        body.game form#reaction-editor .window-content .form-group .form-fields > * {
+            flex: 1 1 0%;
+        }
+
+        body.game form#reaction-editor .window-content .form-group.stacked > * {
+            flex: 0 0 100%;
+        }
+
+        body.game form#reaction-editor .window-content .notes {
+            flex: 0 0 100%;
+            font-size: var(--font-size-12);
+            line-height: var(--line-height-16);
+            color: var(--color-text-dark-secondary);
+            margin: 3px 0px;
+        }
+
+        body.game #reaction-editor .window-content input[type="text"] {
+            width: calc(100% - 2px);
+            min-width: 20px;
+            height: var(--form-field-height);
+            background: rgba(0, 0, 0, 0.05);
+            padding: 1px 3px;
+            margin: 0px;
+            color: var(--color-text-dark-primary);
+            font-family: inherit;
+            font-size: inherit;
+            text-align: inherit;
+            line-height: inherit;
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            user-select: text;
+        }
+
+        body.game #reaction-editor .window-content input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+
+        body.game #reaction-editor .window-content input[type="radio"] {
+            position: relative;
+            top: 2px;
+            margin: 0px 0px 0px 5px;
+        }
+
+        body.game #reaction-editor .window-content input[type="checkbox"]:checked,
+        body.game #reaction-editor .window-content input[type="radio"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+
+        body.game #reaction-editor .window-content label.checkbox {
+            flex: 1 1 auto;
+            padding: 0px;
+            margin: 0px;
+            height: 22px;
+            line-height: 22px;
+            font-size: var(--font-size-11);
+        }
+
+        body.game #reaction-editor .window-content label.checkbox > input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin: 0px 3px;
+            position: relative;
+            top: 4px;
+        }
+
+        body.game #reaction-editor .window-content select {
+            height: calc(var(--form-field-height) + 1px);
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            padding: 0px 3px;
+            text-overflow: ellipsis;
+            font-family: inherit;
+            font-size: inherit;
+            color: inherit;
+        }
+
+        body.game #reaction-editor .window-content option {
+            font-family: inherit;
+            background: var(--color-select-option-bg);
+        }
+
+        body.game #reaction-editor .window-content textarea {
+            width: 100%;
+            min-height: 50px;
+            padding: 5px;
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-dark);
+            border-radius: 3px;
+            color: var(--color-text-dark-primary);
+            font-family: var(--font-monospace);
+            user-select: text;
+        }
+
+        body.game #reaction-editor .window-content button {
+            width: 100%;
+            margin: 0px 1px;
+            background: rgba(255, 255, 240, 0.8);
+            border: 1px solid var(--color-border-light-primary);
+            border-radius: 3px;
+            font-size: var(--font-size-14);
+            line-height: 28px;
+            font-family: var(--font-primary);
+            cursor: var(--cursor-pointer);
+            color: revert;
+        }
+
+        body.game #reaction-editor .window-content button > i {
+            margin-right: 3px;
+        }
+
+        body.game #reaction-editor .window-content button > * {
+            cursor: inherit;
+        }
+
+        body.game form#reaction-editor .window-content button {
+            background: rgba(0, 0, 0, 0.1);
+            border: 2px groove var(--color-border-light-highlight);
+        }
+
+        body.game #reaction-editor .window-content input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+
+        body.game #reaction-editor {
+            line-height: normal;
+            border-radius: 5px;
+        }
+
+        body.game #reaction-editor.application {
+            border: unset;
+        }
+
+        body.game #reaction-editor.application .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+
+        body.game #reaction-editor.application .window-content > * {
+            flex: 1 1 0%;
+        }
+
+        body.game #reaction-editor.application .window-content .flexrow {
+            align-items: initial;
+        }
+
+        body.game #reaction-editor .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+
+        body.game #reaction-editor .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+
+        body.game #reaction-editor .window-content h4 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+
+        body.game #reaction-editor .window-content h4 {
+            font-size: revert;
+        }
+
+        body.game #reaction-editor .window-content button {
+            display: unset;
+            height: unset;
+            min-height: unset;
+            padding: revert;
+        }
+
+        body.game #reaction-editor .window-content label.checkbox {
+            display: unset;
+        }
+
+        body.game #reaction-editor .window-content input[type="checkbox"],
+        body.game #reaction-editor .window-content input[type="radio"] {
+            appearance: revert;
+        }
+
+        body.game #reaction-editor .window-content input[type="checkbox"]::before,
+        body.game #reaction-editor .window-content input[type="radio"]::before,
+        body.game #reaction-editor .window-content input[type="checkbox"]::after,
+        body.game #reaction-editor .window-content input[type="radio"]::after {
+            content: unset;
+        }
+
+        body.game #reaction-editor .window-content select {
+            width: auto;
+        }
+    }
+
+    @layer system.lancer.overrides {
+        #reaction-editor header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+
+    @layer modules {
+        body.crlngn-ui.game #reaction-editor {
+            --color-scrollbar-track: transparent;
+            --color-fieldset-border: var(--color-cool-4);
+            --color-ownership-none: var(--color-secondary);
+            --color-ownership-observer: #7a7971;
+            --color-ownership-owner: #b5b3a4;
+        }
+
+        body.crlngn-ui form#reaction-editor:not(.default.sheet):not(.pokerole) .window-content button {
+            background-color: var(--crlngn-button-bg);
+            border: 1px solid transparent;
+            color: var(--color-text-primary);
+            margin: 2px 0px;
+        }
+
+        body.crlngn-ui #reaction-editor .window-content textarea {
+            color: var(--color-text-primary);
+        }
+
+        #reaction-editor .window-content {
+            font-family: inherit;
+        }
+
+        #reaction-editor.lancer-dialog-base {
+            background: var(--primary-color) !important;
+            color: var(--color-text-light-highlight);
+        }
+    }
+
+    #reaction-editor {
+        --color-border-highlight: rgba(68,147,173,1);
+        --color-border-highlight-alt: rgba(68,147,173,.9);
+        --color-border-light-highlight: rgba(68,147,173,1);
+        --color-border-light-primary: rgba(90,120,150,.5);
+        --color-form-hint: #8e8e9e;
+        --color-form-hint-hover: #bbbbca;
+        --color-form-label: #bbbbca;
+        --color-form-label-hover: #e6e6ef;
+        --color-highlights: rgb(68,147,173);
+        --color-highlights-15: rgba(68,147,173,.15);
+        --color-highlights-25: rgba(68,147,173,.25);
+        --color-highlights-50: rgba(68,147,173,.5);
+        --color-highlights-75: rgba(68,147,173,.75);
+        --color-highlights-90: rgba(68,147,173,.9);
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-scrollbar-border: rgba(68,147,173,.75);
+        --color-select-option-bg: #dad8cc;
+        --color-shadow-highlight: rgba(90,120,150,.5);
+        --color-shadow-primary: rgba(68,147,173,.5);
+        --color-tabs-border: #8e8e9e;
+        --color-text-accent: rgb(68,147,173);
+        --color-text-hyperlink: rgb(87,172,201);
+        --color-underline-active: rgba(68,147,173,1);
+        --color-underline-header: rgba(68,147,173,1);
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --color-warm-3: rgb(60,120,146);
+        --control-active-border-color: rgb(68,147,173);
+        --toggle-active-bg-color: rgba(68,147,173,.5);
+        --toggle-active-border-color: rgba(68,147,173,.75);
+    }
+
+    #reaction-editor option.la-detected-option {
+        color: #4caf50;
+        font-weight: bold;
+    }
 </style>
+</div>

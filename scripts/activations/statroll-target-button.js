@@ -7,7 +7,10 @@ import {
 import { createTokenTether } from '../interactive/canvas-helpers.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
+import { localizeFormat } from '../tools/string-utils.js';
 import { deriveSaveDc } from '../tools/misc-tools.js';
+import { STAT_PATHS } from '../utils/lancer-token.js';
 import { hoverSightlines, clearHoverSightlines } from '../vision/sightlines.js';
 import { targetInfoAllowed, targetInfoAllowedFor, UNKNOWN_CHANCE, haseSuccessChance, contestWinChance, injectWhenReady, chanceLabelsOn } from './targeting-ui.js';
 import { laInstallRollCardTags } from '../bonuses/roll-card-rows.js';
@@ -81,6 +84,64 @@ function statRollForm()
     return $form;
 }
 
+function targetRow($form)
+{
+    const $row = $form.find('.accdiff-ranges').first();
+    if ($row.length)
+        return $row;
+
+    const $section = $(htmlToElement(renderLATemplateSync('activations/target-section.html')));
+    const $footer = $form.find('.accdiff-footer').first();
+
+    if ($footer.length)
+        $footer.before($section);
+    else
+        $form.append($section);
+    return $section.find('.accdiff-ranges');
+}
+
+function injectContestMarks(state, $form)
+{
+    $form = $form || statRollForm();
+    if (!$form || !$form.length || $form.find('.la-statroll-vs-chip').length)
+        return;
+
+    const contest = state.la_extraData?.contest;
+    const opponent = contest?.actorUuid ? fromUuidSync(contest.actorUuid) : null;
+    const opponentToken = opponent?.token?.object ?? opponent?.getActiveTokens?.()[0] ?? null;
+    const opponentName = opponentToken?.name ?? opponent?.name ?? '?';
+    const stat = String(contest?.stat ?? '').toUpperCase();
+    const value = Number(foundry.utils.getProperty(opponent, STAT_PATHS[stat] ?? '')) || 0;
+    const roller = state.actor?.getActiveTokens?.()[0] ?? null;
+
+    const $chip = $(htmlToElement(renderLATemplateSync('activations/contest-chip.html', {
+        src: opponentToken?.document?.texture?.src ?? opponent?.img ?? '',
+        label: localizeFormat('LA.forceCheckCard.vs', { name: opponentName }),
+        stat,
+        value: value >= 0 ? `+${value}` : `${value}`,
+    })));
+    $chip.on('mouseenter', () => hoverSightlines(roller, opponentToken));
+    $chip.on('mouseleave', () => clearHoverSightlines());
+    targetRow($form).append($chip);
+
+    const challenger = contest?.winsTies ? (roller?.name ?? state.actor?.name ?? '?') : opponentName;
+    $form.prepend(renderLATemplateSync('activations/hud-strip.html', {
+        title: contest?.title ?? '',
+        note: localizeFormat('LA.contest.winsTies', { name: challenger }),
+    }));
+}
+
+function injectRequestStrip(state, $form)
+{
+    $form = $form || statRollForm();
+    if (!$form || !$form.length || $form.find('.la-hud-strip').length)
+        return;
+
+    const request = state.la_extraData?.request ?? {};
+    const title = [request.by, request.title].filter(Boolean).join(' · ');
+    $form.prepend(renderLATemplateSync('activations/hud-strip.html', { title, note: request.line ?? '', stakes: request.stakes ?? '' }));
+}
+
 function injectButton(state, $form)
 {
     $form = $form || statRollForm();
@@ -89,22 +150,9 @@ function injectButton(state, $form)
     if ($form.find('.la-statroll-target-button').length)
         return;
 
-    let $row = $form.find('.accdiff-ranges').first();
-
-    if (!$row.length)
-    {
-        const $section = $(htmlToElement('<div class="accdiff-grid__section svelte-13q4b2q"><span class="accdiff-weight flex-center flexrow">Targeting</span><div class="accdiff-ranges flexrow svelte-13q4b2q"></div></div>'));
-        const $footer = $form.find('.accdiff-footer').first();
-
-        if ($footer.length)
-            $footer.before($section);
-        else
-            $form.append($section);
-        $row = $section.find('.accdiff-ranges');
-    }
-
+    const $row = targetRow($form);
     const caster = () => state.actor?.getActiveTokens?.()[0] ?? null;
-    const $btn = $(htmlToElement('<button class="range-button la-statroll-target-button la-accdiff-target-button svelte-13q4b2q" type="button"><i class="fas fa-crosshairs"></i> SAVE</button>'));
+    const $btn = $(htmlToElement(renderLATemplateSync('activations/target-button-statroll.html')));
     $btn.on('click', async (ev) =>
     {
         ev.preventDefault();
@@ -196,7 +244,8 @@ export function registerStatRollTargetButton()
                 || state?.name === 'SkillTriggerOther'
                 || state?.data?.path === 'system.__generic_skill_trigger';
 
-            const active = isStatOrSkillRoll && !isTargetSessionActive() && (() =>
+            const isContest = !!state?.la_extraData?.contest;
+            const active = isStatOrSkillRoll && !isContest && !isTargetSessionActive() && (() =>
             {
                 return getModuleSetting('statRollTargeting') || !!state.la_extraData?.forceTargeting;
             })();
@@ -271,6 +320,11 @@ export function registerStatRollTargetButton()
                 catch
                 { /* */ }
             }
+
+            if (isStatOrSkillRoll && isContest)
+                injectWhenReady(state, statRollForm, injectContestMarks, 'contest marks');
+            else if (isStatOrSkillRoll && state.la_extraData?.request)
+                injectWhenReady(state, statRollForm, injectRequestStrip, 'request strip');
 
             injectWhenReady(state, statRollForm, laInstallRollCardTags, 'roll card tags');
             injectWhenReady(state, statRollForm, laInstallRollCardHeader, 'roll card header');

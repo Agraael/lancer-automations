@@ -1,0 +1,22 @@
+<div class="card clipped-bot la-check-result" style="margin: 0px;">
+    <div class="lancer-header lancer-primary">// {{title}} //</div>
+    {{#if line}}<div class="la-check-result-line">{{#if vsImg}}<img src="{{vsImg}}" alt="">{{/if}}{{{line}}}</div>{{/if}}
+    {{#if stakes}}<div class="la-check-result-stakes">{{{stakes}}}</div>{{/if}}
+    <div class="la-check-result-rows">
+        {{#each rows}}
+        <div class="la-check-result-row{{#if this.state}} is-{{this.state}}{{/if}}{{#if this.tooltip}} dice-roll{{/if}}"{{#if this.tooltip}} data-action="expandRoll"{{/if}}>
+            <img src="{{this.img}}" alt="">
+            <div class="la-check-result-main">
+                <span class="la-check-result-name">{{this.name}}</span>
+                <span class="la-check-result-owner">{{{this.owner}}}</span>
+            </div>
+            <div class="la-check-result-end">
+                {{#if this.formula}}<span class="la-check-result-formula">{{this.formula}}</span>{{/if}}
+                <span class="la-check-result-total">{{this.label}}</span>
+            </div>
+            {{#if this.tooltip}}{{{this.tooltip}}}{{/if}}
+        </div>
+        {{/each}}
+    </div>
+    {{#if foot}}<div class="la-check-result-foot">{{{foot}}}</div>{{/if}}
+</div>

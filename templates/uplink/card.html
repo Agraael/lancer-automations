@@ -1,0 +1,8 @@
+
+        <div class="lau-head lancer-header medium {{headCls}}">
+            {{#if weaponIcon}}<i class="lau-wicon" style="-webkit-mask-image:url('{{weaponIcon}}');mask-image:url('{{weaponIcon}}')"></i>{{else}}<i class="{{headIcon}} i--m i--light"></i>{{/if}}
+            <span class="lau-title"><span class="lau-title-text">{{title}}</span></span>
+            <span class="lau-who">{{#if actorImg}}<img class="lau-who-img" src="{{actorImg}}" alt=""{{#if panUuid}} data-pan-uuid="{{panUuid}}"{{/if}} onerror="this.remove()">{{/if}}{{who}}</span>
+        </div>
+        {{#if live}}<div class="lau-profile">{{#each live.ranges}}<span data-hover-range="{{hover}}"><i class="cci cci-{{type}}"></i>{{val}}</span>{{/each}}{{#if live.sep}}<span class="lau-sep">//</span>{{/if}}{{#each live.damage}}<span><i class="cci cci-{{type}} damage--{{type}}"></i>{{val}}</span>{{/each}}</div>{{/if}}
+        <div class="lau-hud-body">{{{body}}}</div>

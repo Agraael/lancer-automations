@@ -1,0 +1,4 @@
+{{#each blocks}}<div class="la-dp-section is-spaced">{{{label}}}{{#if hasEffect}}<div class="la-dp-text">{{#if name}}<b>{{{name}}}</b><br>{{/if}}{{{effect}}}</div>{{/if}}{{{actions}}}</div>{{/each}}{{#if counters}}<div class="la-dp-section">{{{countersLabel}}}{{#each counters}}<div class="la-dp-counter">
+    <span class="la-dp-counter-name">{{{name}}}</span>
+    <span class="la-dp-counter-value">{{{value}}} / {{{max}}}</span>
+</div>{{/each}}</div>{{/if}}

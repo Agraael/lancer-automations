@@ -2,6 +2,7 @@
 
 import { MODULE_ID } from '../tools/constants.js';
 import { getModuleSetting, getExternalSetting } from '../tools/settings-utils.js';
+import { LA_SEQUENCE_MODULE, LWFX_SEQUENCE_MODULE } from '../fx/sequence.js';
 
 export const ISO_PERSPECTIVE_ID = 'isometric-perspective';
 export const GRAPE_ISO_ID = 'grape_juice-isometrics';
@@ -9,7 +10,6 @@ export const GRAPE_ISO_ID = 'grape_juice-isometrics';
 export const ISO_SETTINGS = {
     statBar: 'iso.statBar',
     tacticalDistance: 'iso.tacticalDistance',
-    waypointLabel: 'iso.waypointLabel',
     elevationAnimation: 'iso.elevationAnimation',
     restoreAnchor: 'iso.restoreAnchor',
     scrollingText: 'iso.scrollingText',
@@ -18,6 +18,12 @@ export const ISO_SETTINGS = {
     selectionMarquee: 'iso.selectionMarquee',
     moduleLabels: 'iso.moduleLabels',
     effectAspect: 'iso.effectAspect',
+    tokenFx: 'iso.tokenFx',
+    rangeReach: 'iso.rangeReach',
+    rangeDetail: 'iso.rangeDetail',
+    areaShape: 'iso.areaShape',
+    areaDetail: 'iso.areaDetail',
+    sightlineHeight: 'iso.sightlineHeight',
     debugSelectionOverlay: 'iso.debugSelectionOverlay',
 };
 
@@ -31,11 +37,6 @@ const DEFS = [
         key: ISO_SETTINGS.tacticalDistance,
         name: 'LA.settings.iso.tacticalDistance.name',
         hint: 'LA.settings.iso.tacticalDistance.hint',
-    },
-    {
-        key: ISO_SETTINGS.waypointLabel,
-        name: 'LA.settings.iso.waypointLabel.name',
-        hint: 'LA.settings.iso.waypointLabel.hint',
     },
     {
         key: ISO_SETTINGS.elevationAnimation,
@@ -78,6 +79,54 @@ const DEFS = [
         hint: 'LA.settings.iso.effectAspect.hint',
     },
     {
+        key: ISO_SETTINGS.tokenFx,
+        name: 'LA.settings.iso.tokenFx.name',
+        hint: 'LA.settings.iso.tokenFx.hint',
+        onChange: () => Hooks.callAll('lancer-automations.isoTokenFx'),
+    },
+    {
+        key: ISO_SETTINGS.rangeReach,
+        name: 'LA.settings.iso.rangeReach.name',
+        hint: 'LA.settings.iso.rangeReach.hint',
+        type: String,
+        defaultValue: 'forcefield',
+        choices: {
+            off: 'LA.settings.iso.rangeReach.choices.off',
+            forcefield: 'LA.settings.iso.rangeReach.choices.forcefield',
+            forcefieldDome: 'LA.settings.iso.rangeReach.choices.forcefieldDome',
+            forcefieldCylinder: 'LA.settings.iso.rangeReach.choices.forcefieldCylinder',
+        },
+    },
+    {
+        key: ISO_SETTINGS.rangeDetail,
+        name: 'LA.settings.iso.rangeDetail.name',
+        hint: 'LA.settings.iso.rangeDetail.hint',
+        defaultValue: false,
+    },
+    {
+        key: ISO_SETTINGS.areaShape,
+        name: 'LA.settings.iso.areaShape.name',
+        hint: 'LA.settings.iso.areaShape.hint',
+        type: String,
+        defaultValue: 'forcefield',
+        choices: {
+            off: 'LA.settings.iso.areaShape.choices.off',
+            forcefield: 'LA.settings.iso.areaShape.choices.forcefield',
+            forcefieldGrape: 'LA.settings.iso.areaShape.choices.forcefieldGrape',
+            forcefieldCylinder: 'LA.settings.iso.areaShape.choices.forcefieldCylinder',
+        },
+    },
+    {
+        key: ISO_SETTINGS.areaDetail,
+        name: 'LA.settings.iso.areaDetail.name',
+        hint: 'LA.settings.iso.areaDetail.hint',
+    },
+    {
+        key: ISO_SETTINGS.sightlineHeight,
+        name: 'LA.settings.iso.sightlineHeight.name',
+        hint: 'LA.settings.iso.sightlineHeight.hint',
+    },
+    {
         key: ISO_SETTINGS.debugSelectionOverlay,
         name: 'LA.settings.iso.debugSelectionOverlay.name',
         hint: 'LA.settings.iso.debugSelectionOverlay.hint',
@@ -95,9 +144,10 @@ export function registerIsoSettings()
             hint: def.hint,
             scope: /** @type {'world' | 'client'} */ (def.scope ?? 'world'),
             config: false,
-            type: Boolean,
+            type: def.type ?? Boolean,
+            choices: def.choices,
             default: def.defaultValue ?? true,
-            onChange: def.key === ISO_SETTINGS.debugSelectionOverlay ? _refreshAllTokensIsoDebug : undefined,
+            onChange: def.onChange ?? (def.key === ISO_SETTINGS.debugSelectionOverlay ? _refreshAllTokensIsoDebug : undefined),
         });
     }
 }
@@ -140,6 +190,25 @@ export function getIsoStateForToken(token, featureKey = null)
     };
 }
 
+let _uprightFxFrame = -1;
+let _uprightFxScene = null;
+let _uprightFxProvider = null;
+
+export function isTokenFxUpright(token)
+{
+    const scene = token?.scene;
+    const frame = canvas.app?.ticker?.lastTime ?? 0;
+
+    if (frame !== _uprightFxFrame || scene !== _uprightFxScene)
+    {
+        _uprightFxFrame = frame;
+        _uprightFxScene = scene;
+        _uprightFxProvider = scene && getModuleSetting(ISO_SETTINGS.tokenFx) ? getIsoProvider(scene) : null;
+    }
+
+    return !!_uprightFxProvider && !_uprightFxProvider.isTokenDisabled(token);
+}
+
 // Active iso provider for the scene, or null.
 export function getIsoProvider(scene)
 {
@@ -160,6 +229,13 @@ export function getIsoProvider(scene)
     }
 
     return null;
+}
+
+export function isoArtLifted(provider)
+{
+    return provider.id === ISO_PERSPECTIVE_ID
+        ? getExternalSetting(ISO_PERSPECTIVE_ID, 'enableHeightAdjustment', false)
+        : getExternalSetting(GRAPE_ISO_ID, 'token_elevation', true);
 }
 
 const COUNTER_SCALE = 0.76; // 1/sqrt(sqrt(3)), cancels True Iso aspect on both modules.
@@ -192,10 +268,13 @@ const GRAPE_PROVIDER = {
     reverseSkewX: 0,
     reverseSkewY: 0,
     counterScale: COUNTER_SCALE,
-    // Grape moves elevation through mesh.anchor.y rather than mesh.position, so a position delta does nothing.
-    elevationDelta()
+    elevationDelta(elevation)
     {
-        return { x: 0, y: 0 };
+        const multiplier = Number(getExternalSetting(GRAPE_ISO_ID, 'iso_elevation_multiplier', 1)) || 1;
+        const lift = canvas.scene.grid.size * (elevation / canvas.scene.grid.distance) * multiplier;
+        const ground = canvas.stage.toLocal(new PIXI.Point(0, 0));
+        const raised = canvas.stage.toLocal(new PIXI.Point(0, lift));
+        return { x: (ground.x - raised.x) * canvas.stage.scale.x, y: (ground.y - raised.y) * canvas.stage.scale.y };
     },
 };
 
@@ -280,6 +359,33 @@ Hooks.on('updateScene', (scene, changes) =>
     if (getIsoProvider(scene))
         return; // turned on instead, iso handles it
     requestAnimationFrame(() => canvas.draw());
+});
+
+Hooks.once('setup', () =>
+{
+    if (!game.modules.get(ISO_PERSPECTIVE_ID)?.active)
+        return;
+
+    let proto = CONFIG.Token.objectClass?.prototype;
+    while (proto && !(proto.constructor?.name === 'DepthSortPlaceable' && Object.hasOwn(proto, 'applyRenderFlags')))
+        proto = Object.getPrototypeOf(proto);
+    if (!proto)
+        return;
+
+    const parent = Object.getPrototypeOf(proto);
+    const onIsoScene = token => getIsoProvider(token.scene)?.id === ISO_PERSPECTIVE_ID;
+
+    for (const name of ['applyRenderFlags', '_onAnimationUpdate'])
+    {
+        const sorted = Object.hasOwn(proto, name) ? proto[name] : null;
+        if (typeof sorted !== 'function' || typeof parent[name] !== 'function')
+            continue;
+
+        proto[name] = function (...args)
+        {
+            return (onIsoScene(this) ? sorted : parent[name]).apply(this, args);
+        };
+    }
 });
 
 // Scrolling combat text (damage / status) over the sprite.
@@ -606,11 +712,17 @@ function _patchSequencerFlatScenes(effect)
 
 Hooks.on('createSequencerEffect', _patchSequencerFlatScenes);
 
+const ASPECT_FX_MODULES = new Set([LA_SEQUENCE_MODULE, LWFX_SEQUENCE_MODULE]);
+
 // Sequencer's iso plugin stands effects up (45deg on isometricContainer) but skips the aspect
 // counter-scale, so billboarded FX render squashed. Overlay and beam effects use other paths.
 Hooks.on('createSequencerEffect', (effect) =>
 {
     if (!isIsoFeatureEnabled(ISO_SETTINGS.effectAspect))
+        return;
+    if (effect?.data?.screenSpace || effect?.data?.screenSpaceAboveUI)
+        return;
+    if (!ASPECT_FX_MODULES.has(effect?.data?.moduleName))
         return;
 
     const iso = getIsoProvider(canvas.scene);
@@ -637,3 +749,76 @@ Hooks.on('createSequencerEffect', (effect) =>
 
     apply();
 });
+
+const ATTACH_ALIGNS = {
+    'top-left': { x: 0.5, y: 0.5 },
+    top: { x: 0, y: 0.5 },
+    'top-right': { x: -0.5, y: 0.5 },
+    left: { x: 0.5, y: 0 },
+    center: { x: 0, y: 0 },
+    right: { x: -0.5, y: 0 },
+    'bottom-left': { x: 0.5, y: -0.5 },
+    bottom: { x: 0, y: -0.5 },
+    'bottom-right': { x: -0.5, y: -0.5 },
+};
+
+let _artAttachPatched = false;
+
+function _artAttachedMesh(effect)
+{
+    const data = effect?.data;
+    if (!data?.attachTo?.active || !ASPECT_FX_MODULES.has(data.moduleName))
+        return null;
+    if (data.screenSpace || data.screenSpaceAboveUI || data.stretchTo || data.rotateTowards)
+        return null;
+    if (!isIsoFeatureEnabled(ISO_SETTINGS.effectAspect))
+        return null;
+
+    const scene = game.scenes.get(data.sceneId) ?? canvas.scene;
+    if (!getIsoProvider(scene))
+        return null;
+
+    const mesh = effect.source?.mesh;
+    if (!mesh || mesh.destroyed || !effect.sprite || effect.sprite.destroyed)
+        return null;
+    return mesh;
+}
+
+function _artAttachedPosition(effect, mesh)
+{
+    const art = mesh.getBounds(false);
+    const sprite = effect.sprite.getBounds(false);
+    const zoom = canvas.stage.scale.x || 1;
+    const ratio = ATTACH_ALIGNS[effect.data.attachTo.align] ?? ATTACH_ALIGNS.center;
+    const edge = effect.data.attachTo.edge;
+    const edgeSign = edge === 'outer' ? 1 : (edge === 'inner' ? -1 : 0);
+    const userOffset = effect._getOffset(effect.data.source, true);
+
+    return canvas.stage.worldTransform.applyInverse({
+        x: art.x + art.width / 2 - (ratio.x * (art.width + edgeSign * sprite.width) + userOffset.x * zoom),
+        y: art.y + art.height / 2 - (ratio.y * (art.height + edgeSign * sprite.height) + userOffset.y * zoom),
+    });
+}
+
+function _patchSequencerArtAttach(effect)
+{
+    if (_artAttachPatched)
+        return;
+
+    let proto = Object.getPrototypeOf(effect);
+    while (proto && !Object.hasOwn(proto, '_resolveSourcePosition'))
+        proto = Object.getPrototypeOf(proto);
+    if (!proto)
+        return;
+    _artAttachPatched = true;
+
+    const original = proto._resolveSourcePosition;
+
+    proto._resolveSourcePosition = function (sourceData)
+    {
+        const mesh = _artAttachedMesh(this);
+        return mesh ? _artAttachedPosition(this, mesh) : original.call(this, sourceData);
+    };
+}
+
+Hooks.on('createSequencerEffect', _patchSequencerArtAttach);

@@ -1,0 +1,10 @@
+<div class="la-io-intro is-pack">
+    Pack <b>{{name}}</b>{{#if exportDate}} <span class="la-io-dim">({{exportDate}})</span>{{/if}}.
+    Activations import into a folder named <b>{{name}}</b>.
+</div>
+{{> "modules/lancer-automations/templates/import-export/select-all-bar.html" prefix="la-pack"}}
+<div class="lancer-scroll io-scroll is-pack">
+    {{#each sections}}
+    {{#> "modules/lancer-automations/templates/import-export/pick-section.html"}}{{> "modules/lancer-automations/templates/import-export/pack-row.html"}}{{/"modules/lancer-automations/templates/import-export/pick-section.html"}}
+    {{/each}}
+</div>

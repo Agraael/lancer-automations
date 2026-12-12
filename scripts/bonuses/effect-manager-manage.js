@@ -14,8 +14,8 @@ import {
 } from "./genericBonuses.js";
 import { getBonusConditionHint } from "./bonus-condition.js";
 import { tierGateControl, bindTierGate, tierGateApplies } from "../interactive/tier-gate.js";
-import { escapeHtml } from "../tools/string-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { durationText, sourceName } from "./status-tooltip.js";
 import { v3ConditionLabel } from "../tools/v3-condition.js";
 import { updateRouted, deleteRouted } from "../tools/routed-update.js";
@@ -173,7 +173,7 @@ export function updateManageList(html, dialog)
     );
 
     if (effects.length === 0)
-        list.html('<p style="text-align:center; color:var(--la-ink-dim)">No effects found.</p>');
+        list.html('<p class="te-manage-empty">No effects found.</p>');
 
     effects.forEach(effect =>
     {
@@ -189,11 +189,11 @@ export function updateManageList(html, dialog)
         else if (dur)
             durText = `${dur.label}, ${dur.turns}t`;
 
-        let consumptionText = '';
+        let triggerLabel = null;
 
         if (consumption?.trigger)
         {
-            let triggerLabel = Array.isArray(consumption.trigger)
+            triggerLabel = Array.isArray(consumption.trigger)
                 ? consumption.trigger.join(', ')
                 : consumption.trigger;
 
@@ -201,29 +201,17 @@ export function updateManageList(html, dialog)
                 triggerLabel += ` ID:${consumption.itemId}`;
             else if (consumption.itemLid)
                 triggerLabel += ` ${consumption.itemLid}`;
-            consumptionText = `<span style="font-size:0.75em; color:var(--la-accent); margin-left:4px;">[${triggerLabel}]</span>`;
         }
 
-        const item = $(htmlToElement(`
-            <div class="te-effect-item">
-                <div class="te-effect-info">
-                    <img src="${effect.img}" width="24" height="24" style="border:none; background:#1a1a1a; border-radius:3px; padding:1px; object-fit:contain;">
-                    <span>${effect.name}</span>
-                    <span style="font-size:0.8em; opacity:0.7; display:inline-block; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom;">(${escapeHtml(durText)})</span>
-                    ${consumptionText}
-                    ${stack > 0 ? `<span style="font-weight:bold; margin-left:4px;">x${stack}</span>` : ''}
-                </div>
-                <div style="display:flex; gap: 5px; align-items: center;">
-                    ${isTemplateAE(effect) && tierGateApplies(actor) ? tierGateControl(getLAFlag(effect,'tier'), `data-effect-id="${effect.id}"`) : ''}
-                    ${stack > 0 ? `
-                    <div class="te-stack-ctrl">
-                        <i class="fas fa-minus stack-btn" data-action="dec"></i>
-                        <i class="fas fa-plus stack-btn" data-action="inc"></i>
-                    </div>` : ''}
-                    <div class="te-delete-btn" title="Remove"><i class="fas fa-trash"></i></div>
-                </div>
-            </div>
-        `));
+        const item = $(htmlToElement(renderLATemplateSync('effect-manager/manage-effect-row.html', {
+            img: effect.img,
+            name: effect.name,
+            duration: durText,
+            trigger: triggerLabel,
+            hasTrigger: triggerLabel !== null,
+            stack: stack > 0 ? stack : 0,
+            tierGate: isTemplateAE(effect) && tierGateApplies(actor) ? tierGateControl(getLAFlag(effect,'tier'), `data-effect-id="${effect.id}"`) : '',
+        })));
 
         bindTierGate(item, async (tier) =>
         {
@@ -267,75 +255,56 @@ export function updateManageList(html, dialog)
 
     if (allBonuses.length > 0)
     {
-        bonusList.append(htmlToElement('<p style="margin:8px 0 4px; font-weight:bold; border-top:1px solid var(--la-edge); padding-top:6px;">Bonuses</p>'));
+        bonusList.append(htmlToElement('<p class="te-manage-heading">Bonuses</p>'));
         allBonuses.forEach(bonus =>
         {
-            const details = renderBonusDetails(bonus);
-            const lids = (bonus.itemLids && bonus.itemLids.length > 0) ? ` <span style="font-size:0.8em; opacity:0.7;">[${bonus.itemLids.join(', ')}]</span>` : '';
-            const types = (bonus.rollTypes && bonus.rollTypes.length > 0) ? ` <span style="font-size:0.8em; opacity:0.7;">[Flows: ${bonus.rollTypes.join(', ')}]</span>` : '';
-            const itemIdInfo = bonus.itemId ? ` <span style="font-size:0.8em; opacity:0.7;">[Item: ${bonus.itemId}]</span>` : '';
-            let kindLabel = '';
-
-            if (bonus._kind === 'constant')
-                kindLabel = ' <span style="font-size:0.75em; color:var(--la-ink-dim);">(constant)</span>';
-            else if (bonus._kind === 'template')
-                kindLabel = ' <span style="font-size:0.75em; color:var(--la-ink-dim);">(template)</span>';
-            else if (bonus._kind === 'data')
-                kindLabel = ' <span style="font-size:0.75em; color:#2a9d8f;">(data)</span>';
-
             const source = sourceName(bonus);
             const origin = itemAttachmentOrigin(bonus);
-            let sourceText = source ? `<i class="fas fa-link"></i> ${escapeHtml(source)}` : '';
+            let sourceIcon = 'fa-link';
+            let sourceText = source || '';
 
             if (source && origin === 'automation')
-                sourceText = `<i class="fas fa-gear"></i> Automation on ${escapeHtml(source)}`;
-            else if (source && origin === 'hand')
-                sourceText = `<i class="fas fa-link"></i> ${escapeHtml(source)} · remove it in its L.A menu`;
-            if (bonus._replaced)
-                sourceText = '<i class="fas fa-right-left"></i> Replaced by automation';
-
-            const sourceLine = sourceText
-                ? `<span style="display:block; font-size:0.8em; color:var(--la-ink-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sourceText}</span>`
-                : '';
-
-            const laMark = origin ? '<span style="font-family:var(--la-mono, ui-monospace, monospace); font-size:0.78em; letter-spacing:0.04em; padding-right:4px; margin-right:4px; border-right:1px solid currentColor;">L.A</span>' : '';
-
-            const dataConditionLine = bonus.dataCondition
-                ? `<span style="display:block; font-size:0.8em; color:${bonus._inactive ? 'var(--la-ink-dim)' : '#2a9d8f'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><i class="fas fa-code-branch"></i> ${escapeHtml(`while ${v3ConditionLabel(bonus.dataCondition)}`)}</span>`
-                : '';
-
-            const switchable = !bonus._replaced && (bonus._kind === 'data' || (bonus._kind !== 'template' && !!bonus.sourceItemUuid));
-
-            let actionBtn = switchable
-                ? `<div class="te-delete-btn manage-bonus-toggle-btn" title="${bonus._off ? 'Switch on' : 'Switch off'}" style="color:${bonus._kind === 'data' ? '#2a9d8f' : 'var(--la-ink)'};"><i class="fas ${bonus._off ? 'fa-toggle-off' : 'fa-toggle-on'}"></i></div>`
-                : `<div class="te-delete-btn manage-bonus-remove-btn" data-id="${bonus.id}" data-kind="${bonus._kind}" title="Remove"><i class="fas fa-trash"></i></div>`;
-
-            if (bonus._replaced)
-                actionBtn = '<div style="color:var(--la-ink); opacity:0.75; padding:2px 6px;"><i class="fas fa-right-left"></i></div>';
-
-            const condHint = getBonusConditionHint(bonus);
-
-            const condLabel = condHint
-                ? ' <span class="te-bonus-cond" style="font-size:0.75em; color:var(--la-accent); cursor:help;"><i class="fas fa-code-branch"></i> conditional</span>'
-                : '';
-
-            let usesInfo = '';
-            const uses = getBonusUsesInfo(actor, bonus);
-
-            if (uses)
             {
-                usesInfo = ` <span style="color:var(--la-accent);">[${uses.label}]</span>`;
-                if (uses.onUse)
-                    usesInfo += ' <span style="font-size:0.75em; color:var(--la-ink-dim);">[on-use]</span>';
+                sourceIcon = 'fa-gear';
+                sourceText = `Automation on ${source}`;
+            }
+            else if (source && origin === 'hand')
+                sourceText = `${source} · remove it in its L.A menu`;
+
+            if (bonus._replaced)
+            {
+                sourceIcon = 'fa-right-left';
+                sourceText = 'Replaced by automation';
             }
 
-            const bonusRow = $(htmlToElement(`
-                <div class="te-bonus-item"${bonus._off || bonus._inactive || bonus._replaced ? ' style="opacity:0.5;"' : ''}>
-                    <span style="min-width:0;">${laMark}<strong>${bonus.name}</strong>${kindLabel}${condLabel} ${bonus._replaced ? `<span style="text-decoration:line-through;">${details}</span>` : details}${usesInfo}${lids}${itemIdInfo}${types}${sourceLine}${dataConditionLine}</span>
-                    ${tierGateApplies(actor) && bonus._kind !== 'data' ? tierGateControl(bonus.tier, `data-bonus-id="${bonus.id}"`) : ''}
-                    ${actionBtn}
-                </div>
-            `));
+            const condHint = getBonusConditionHint(bonus);
+            const uses = getBonusUsesInfo(actor, bonus);
+
+            const bonusRow = $(htmlToElement(renderLATemplateSync('effect-manager/manage-bonus-row.html', {
+                id: bonus.id,
+                name: bonus.name,
+                kindKey: bonus._kind,
+                kind: { constant: 'constant', template: 'template', data: 'data' }[bonus._kind] ?? '',
+                isData: bonus._kind === 'data',
+                laMark: !!origin,
+                conditional: !!condHint,
+                details: renderBonusDetails(bonus),
+                replaced: !!bonus._replaced,
+                off: !!bonus._off,
+                inactive: !!bonus._inactive,
+                dimmed: !!(bonus._off || bonus._inactive || bonus._replaced),
+                switchable: !bonus._replaced && (bonus._kind === 'data' || (bonus._kind !== 'template' && !!bonus.sourceItemUuid)),
+                hasUses: !!uses,
+                uses: uses?.label,
+                onUse: !!uses?.onUse,
+                lids: bonus.itemLids?.length > 0 ? bonus.itemLids.join(', ') : '',
+                itemId: bonus.itemId,
+                flows: bonus.rollTypes?.length > 0 ? bonus.rollTypes.join(', ') : '',
+                sourceIcon,
+                sourceText,
+                dataCondition: bonus.dataCondition ? `while ${v3ConditionLabel(bonus.dataCondition)}` : '',
+                tierGate: tierGateApplies(actor) && bonus._kind !== 'data' ? tierGateControl(bonus.tier, `data-bonus-id="${bonus.id}"`) : '',
+            })));
 
             bonusRow.find('.manage-bonus-toggle-btn').click(async () =>
             {

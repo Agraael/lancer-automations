@@ -137,6 +137,9 @@ const LA_FILTERS = {
 };
 
 let FilterType = null;
+let bundleFilterType = null;
+
+export const tokenMagicFilterTypes = () => [FilterType, bundleFilterType].filter(Boolean);
 
 // Register the LA custom filters on both TMFX FilterType objects (source + minified bundle, found by shape), at init because TokenMagic rebuilds from flags on the first canvasReady.
 Hooks.once('init', async () =>
@@ -219,6 +222,7 @@ Hooks.once('init', async () =>
 
         if (bundleFT && bundleFT !== FilterType)
         {
+            bundleFilterType = bundleFT;
             Object.assign(bundleFT, LA_FILTERS);
             console.log('lancer-automations | Registered custom filters on bundle FilterType');
         }

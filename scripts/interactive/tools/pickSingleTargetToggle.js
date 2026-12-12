@@ -5,7 +5,7 @@ import { pixelToOffset } from "../../combat/grid-helpers.js";
 import {
     pointerToWorld, suppressTokenInteraction, createPickerSession, createCursorPreview, createMultiPlusIndicator, hitLabelAnchor,
     makeText, gridTextResolution, applyTargetInfoLabel, HIT_LABEL_STYLE, hitLabelFontSize, paintSingleMarkCursor,
-    suppressEvent, showOverlapStackPicker, isShiftDown,
+    suppressEvent, showOverlapStackPicker, isShiftDown, tokenHitTest,
 } from "../canvas-helpers.js";
 import { playTargetingMove, playUiSound } from "../../tah/sound.js";
 import { broadcastToolPresence, clearToolPresence } from "../presence.js";
@@ -161,11 +161,7 @@ export function pickSingleTargetToggle(casterToken = null, { includeSelf = false
             const shift = isShiftDown(event);
             const { x: tx, y: ty } = pointerToWorld(event);
 
-            const tokensHere = allTokens.filter(token =>
-            {
-                const b = token.bounds;
-                return tx >= b.left && tx <= b.right && ty >= b.top && ty <= b.bottom;
-            });
+            const tokensHere = allTokens.filter(token => tokenHitTest(token, tx, ty));
 
             if (tokensHere.length === 0)
                 return;

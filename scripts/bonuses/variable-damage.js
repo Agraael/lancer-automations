@@ -2,7 +2,8 @@ import { setLAFlag } from '../tools/flag-utils.js';
 import { accDiffTargetToken } from '../combat/grid-helpers.js';
 import { itemAllTags } from '../combat/per-frequency-tags.js';
 import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
-import { htmlToElement } from '../tools/dom-utils.js';
+import { htmlToElement, setGridAreaRow } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { startChoiceCard } from '../interactive/network.js';
 import { _detectSvelteScope } from './bonus-roll-hud.js';
 import { watchDamageHud } from './damage-hud-watch.js';
@@ -66,26 +67,9 @@ function defaultPick(state, hud)
 
 export function variableRowHtml({ pick, hudScope })
 {
-    const buttons = VARIABLE_PICKS.map((type) =>
-    {
-        const lower = type.toLowerCase();
-        return `<span class="la-variable-type${type === pick ? ' active' : ''}" role="button" data-type="${type}" data-tooltip="${type}"><i class="cci cci-${lower} damage--${lower} i--2 ${hudScope}"></i></span>`;
-    }).join('');
+    const types = VARIABLE_PICKS.map(type => ({ type, lower: type.toLowerCase(), active: type === pick }));
 
-    return `<div class="flexrow la-variable-row" style="grid-area: variable;">`
-        + `<span class="la-variable-label" data-tooltip="${escapeHtml(localize('LA.bonus.variableHint'))}"><i class="cci cci-variable damage--variable i--2 ${hudScope}"></i>${escapeHtml(localize('LA.bonus.variable'))}</span>`
-        + `<span class="la-variable-pick">${buttons}</span></div>`;
-}
-
-function setGridRow($grid, shown)
-{
-    const areas = $grid.css('grid-template-areas') || '';
-    const has = areas.includes(AREA_ROW);
-
-    if (shown && !has)
-        $grid.css('grid-template-areas', `${areas} ${AREA_ROW}`);
-    else if (!shown && has)
-        $grid.css('grid-template-areas', areas.replace(AREA_ROW, '').trim());
+    return renderLATemplateSync('damage-hud/variable-row.html', { types, hudScope, hint: localize('LA.bonus.variableHint'), label: localize('LA.bonus.variable') });
 }
 
 export function injectVariablePicker(state)
@@ -104,7 +88,7 @@ export function injectVariablePicker(state)
         if (!hudHasVariable(hud))
         {
             $form.find('.la-variable-row').remove();
-            setGridRow($grid, false);
+            setGridAreaRow($grid, AREA_ROW, false);
             store.shown = null;
             lastSignature = null;
             return;
@@ -118,7 +102,7 @@ export function injectVariablePicker(state)
 
         lastSignature = pick;
         $form.find('.la-variable-row').remove();
-        setGridRow($grid, true);
+        setGridAreaRow($grid, AREA_ROW, true);
 
         const $row = $(htmlToElement(variableRowHtml({ pick, hudScope: _detectSvelteScope($form, '.damage-hud-section') })));
         $grid.append($row);

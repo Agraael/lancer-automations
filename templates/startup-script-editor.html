@@ -1,28 +1,28 @@
-<form autocomplete="off" class="sse-form">
+<div class="sse-form">
     <input type="hidden" name="id" value="{{id}}">
     <input type="hidden" name="workshopId" value="{{workshopId}}">
 
     <!-- Fixed top section: Name, Description, Enabled -->
     <div class="sse-top">
         {{#if workshopPreview}}
-        <div style="margin: 10px 0; padding: 8px 10px; border-radius: 4px; background: color-mix(in srgb, var(--la-accent), transparent 88%); border: 1px solid color-mix(in srgb, var(--la-accent), transparent 60%);">
+        <div class="sse-preview-note">
             <i class="fas fa-globe"></i> Workshop file preview ({{workshopId}}). Saving imports it into your startup scripts.
         </div>
         {{else if workshopId}}
-        <div style="margin: 10px 0; padding: 8px 10px; border-radius: 4px; background: color-mix(in srgb, #b3822d, transparent 85%); border: 1px solid color-mix(in srgb, #b3822d, transparent 55%);">
+        <div class="sse-import-note">
             <i class="fas fa-exclamation-triangle"></i> Imported from the workshop ({{workshopId}}). A workshop update will overwrite local changes.
         </div>
         {{/if}}
         <!-- Name & Description -->
         <div class="form-group">
-            <div class="form-fields flexrow" style="gap: 10px;">
-                <div style="flex: 2;">
-                    <label style="font-weight: bold;">{{localize "LA.startupScript.name"}}</label>
+            <div class="form-fields flexrow sse-meta-row">
+                <div class="sse-name-col">
+                    <label class="sse-field-label">{{localize "LA.startupScript.name"}}</label>
                     <input type="text" name="name" value="{{name}}" placeholder="e.g. My Helper Library" {{#if builtin}}readonly{{/if}}>
                     <p class="notes">{{localize "LA.startupScript.aUniqueNameForThisStartup"}}</p>
                 </div>
-                <div style="flex: 3;">
-                    <label style="font-weight: bold;">{{localize "LA.startupScript.description"}} <span class="optional">(optional)</span></label>
+                <div class="sse-desc-col">
+                    <label class="sse-field-label">{{localize "LA.startupScript.description"}} <span class="optional">(optional)</span></label>
                     <input type="text" name="description" value="{{description}}" placeholder="Brief notes shown in the list..." {{#if builtin}}readonly{{/if}}>
                     <p class="notes">{{localize "LA.startupScript.shownInTheStartupTabList"}}</p>
                 </div>
@@ -30,30 +30,30 @@
         </div>
 
         <!-- Enabled Toggle -->
-        <div class="form-group" style="margin-bottom: 10px; padding: 8px 10px; background: color-mix(in srgb, var(--la-ink), transparent 95%); border-radius: 4px;">
-            <label class="checkbox" style="display: flex; align-items: center; gap: 8px; font-weight: bold; margin: 0;">
+        <div class="form-group sse-enabled-box">
+            <label class="checkbox sse-enabled-toggle">
                 <input type="checkbox" name="enabled" {{#if enabled}}checked{{/if}} {{#if builtin}}disabled{{/if}}>
                 <span>{{localize "LA.startupScript.enabled"}}</span>
-                <span style="font-weight: normal; font-size: 0.85em; color: var(--la-ink-dim);">{{localize "LA.startupScript.disabledScriptsAreSkippedOnStartup"}}</span>
+                <span class="sse-enabled-hint">{{localize "LA.startupScript.disabledScriptsAreSkippedOnStartup"}}</span>
             </label>
         </div>
 
-        <label style="font-weight: bold; display: block; margin-bottom: 4px;">{{localize "LA.startupScript.code"}}</label>
+        <label class="sse-code-label">{{localize "LA.startupScript.code"}}</label>
     </div>
 
     <!-- Stretchy code editor -->
     <div class="sse-editor">
-        <textarea name="code" style="font-family: monospace; white-space: pre; display: none;">{{code}}</textarea>
+        <textarea name="code" class="sse-code-source">{{code}}</textarea>
         <div class="sse-codemirror-host"></div>
     </div>
 
     <!-- Fixed bottom: notes + save -->
     <div class="sse-bottom">
-        <p class="notes" style="margin: 6px 0 8px;">
+        <p class="notes sse-scripts-note">
             {{{localize "LA.startupEditor.scriptsNote"}}}
         </p>
         {{#if builtin}}
-        <button type="button" onclick="this.closest('.app')?.querySelector('.close')?.click()">
+        <button type="button" data-action="close">
             <i class="fas fa-times"></i> {{localize "LA.startupScript.close"}}
         </button>
         {{else}}
@@ -62,7 +62,6 @@
         </button>
         {{/if}}
     </div>
-</form>
 
 <style>
     /* ===== Window Chrome ===== */
@@ -96,19 +95,19 @@
     }
 
     /* ===== Flex layout ===== */
-    .sse-form {
+    :where(#startup-script-editor) .sse-form {
         display: flex;
         flex-direction: column;
         height: 100%;
         overflow: hidden;
     }
 
-    .sse-top {
+    :where(#startup-script-editor) .sse-top {
         flex: 0 0 auto;
         padding: 10px 10px 0;
     }
 
-    .sse-editor {
+    :where(#startup-script-editor) .sse-editor {
         flex: 1 1 0;
         min-height: 0;
         padding: 0 10px;
@@ -116,7 +115,7 @@
         flex-direction: column;
     }
 
-    .sse-codemirror-host {
+    :where(#startup-script-editor) .sse-codemirror-host {
         flex: 1 1 0;
         min-height: 0;
         border: 2px solid var(--la-edge);
@@ -124,18 +123,18 @@
         overflow: hidden;
     }
 
-    .sse-codemirror-host .CodeMirror {
+    :where(#startup-script-editor) .sse-codemirror-host .CodeMirror {
         height: auto;
     }
 
-    .sse-bottom {
+    :where(#startup-script-editor) .sse-bottom {
         flex: 0 0 auto;
         padding: 6px 10px 10px;
         border-top: 1px solid var(--la-edge);
         background: var(--la-plate);
     }
 
-    .sse-bottom button[type="submit"] {
+    :where(#startup-script-editor) .sse-bottom button[type="submit"] {
         width: 100%;
         background: var(--primary-color);
         color: #fff;
@@ -149,7 +148,7 @@
         transition: all 0.2s ease;
     }
 
-    .sse-bottom button[type="submit"]:hover {
+    :where(#startup-script-editor) .sse-bottom button[type="submit"]:hover {
         background: #7a1822;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
@@ -160,6 +159,12 @@
         background: #fff;
         color: #000;
         border-radius: 4px;
+    }
+
+    :root.la-dark #startup-script-editor input[type="text"] {
+        border-color: var(--la-edge);
+        background: color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);
+        color: var(--la-ink);
     }
 
     #startup-script-editor input[type="text"]:focus {
@@ -178,23 +183,485 @@
 
     #startup-script-editor code {
         background: color-mix(in srgb, var(--primary-color), transparent 92%);
-        color: var(--primary-color);
+        color: var(--la-accent-text);
         padding: 1px 4px;
         border-radius: 3px;
         font-size: 0.9em;
     }
 
     /* ===== Utility ===== */
-    .optional {
+    :where(#startup-script-editor) .optional {
         font-weight: normal;
         font-size: 0.8em;
         color: var(--la-ink-dim);
         margin-left: 4px;
     }
 
-    label.checkbox {
+    :where(#startup-script-editor) label.checkbox {
         margin: 0;
         padding: 0;
         align-items: center;
     }
+
+    @layer variables.base {
+        body.game #startup-script-editor {
+            --color-text-light-highlight: #f0f0e0;
+            --color-text-light-heading: #c9c7b8;
+            --color-text-light-primary: #b5b3a4;
+            --color-text-dark-primary: #191813;
+            --color-text-dark-secondary: #4b4a44;
+            --color-text-dark-header: #23221d;
+            --color-text-dark-inactive: #7a7971;
+            --color-text-selection: #f7f3e8;
+            --color-text-selection-bg: #777;
+            --color-text-primary: var(--color-text-dark-primary);
+            --color-text-emphatic: var(--color-text-dark-primary);
+            --color-text-light-0: #fff;
+            --color-text-light-1: #eee;
+            --color-text-light-2: #ddd;
+            --color-text-light-3: #ccc;
+            --color-text-light-4: #bbb;
+            --color-text-light-5: #aaa;
+            --color-text-light-6: #999;
+            --color-text-light-7: #888;
+            --color-text-dark-1: #111;
+            --color-text-dark-2: #222;
+            --color-text-dark-3: #444;
+            --color-text-dark-4: #555;
+            --color-text-dark-5: #666;
+            --color-text-dark-6: #777;
+            --color-border-light-1: #ddd;
+            --color-border-light-2: #999;
+            --color-border-dark-1: #111;
+            --color-border-dark-2: #222;
+            --color-border-dark-3: #333;
+            --color-border-dark-4: #444;
+            --color-border-dark-5: #666;
+            --color-shadow-dark: #000;
+            --color-underline-inactive: #7a7971;
+            --color-border-light-secondary: #c9c7b8;
+            --color-border-light-tertiary: #7a7971;
+            --color-border-dark: #000;
+            --color-border-dark-primary: #191813;
+            --color-border-dark-secondary: #23221d;
+            --color-border-dark-tertiary: #4b4a44;
+            --color-bg-btn-minor-inactive: #c9c7b8;
+            --color-bg-btn-minor-active: #b5b3a4;
+            --color-checkbox-checked: #666;
+            --sidebar-width: 300px;
+            --sidebar-header-height: 32px;
+            --sidebar-item-height: 48px;
+            --hotbar-width: 578px;
+            --macro-size: 50px;
+            --color-blind-bg: #f5eaf5;
+            --color-blind-border: #6b476b;
+            --color-emote-bg: #f3edde;
+            --color-emote-border: #887c5d;
+            --color-whisper-bg: #e8e8ef;
+            --color-whisper-border: #545469;
+            --form-field-height: 26px;
+            --font-primary: "Signika", sans-serif;
+            --line-height-12: 0.75rem;
+            --line-height-16: 1rem;
+            --line-height-20: 1.25rem;
+            --line-height-30: 1.875rem;
+            --background-parchment: url("/ui/parchment.jpg") repeat;
+        }
+    }
+
+    @layer applications {
+        #startup-script-editor {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            max-height: 100%;
+            justify-content: flex-start;
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: none;
+            overflow: visible;
+        }
+
+        #startup-script-editor .window-header {
+            cursor: var(--cursor-pointer);
+        }
+
+        #startup-script-editor .window-content {
+            justify-content: flex-start;
+            overflow: hidden auto;
+            backdrop-filter: none;
+        }
+
+        #startup-script-editor .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+
+    @layer compatibility.base {
+        body.game #startup-script-editor .window-content h4 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+
+        body.game #startup-script-editor .window-content a {
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game #startup-script-editor .window-content p {
+            margin: 0.5em 0px;
+        }
+
+        body.game form#startup-script-editor .window-content .form-group {
+            clear: both;
+            display: flex;
+            flex-flow: wrap;
+            margin: 3px 0px;
+            align-items: center;
+        }
+
+        body.game form#startup-script-editor .window-content .form-group > * {
+            flex: 3 1 0%;
+        }
+
+        body.game form#startup-script-editor .window-content .form-group > label {
+            flex: 2 1 0%;
+        }
+
+        body.game form#startup-script-editor .window-content .form-group label {
+            line-height: var(--form-field-height);
+            cursor: var(--cursor-default);
+        }
+
+        body.game form#startup-script-editor .window-content .form-group .form-fields {
+            display: flex;
+            flex-flow: row;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 4px;
+        }
+
+        body.game form#startup-script-editor .window-content .form-group .form-fields > * {
+            flex: 1 1 0%;
+        }
+
+        body.game form#startup-script-editor .window-content .notes {
+            flex: 0 0 100%;
+            font-size: var(--font-size-12);
+            line-height: var(--line-height-16);
+            color: var(--color-text-dark-secondary);
+            margin: 3px 0px;
+        }
+
+        body.game #startup-script-editor .window-content input[type="text"] {
+            width: calc(100% - 2px);
+            min-width: 20px;
+            height: var(--form-field-height);
+            background: rgba(0, 0, 0, 0.05);
+            padding: 1px 3px;
+            margin: 0px;
+            color: var(--color-text-dark-primary);
+            font-family: inherit;
+            font-size: inherit;
+            text-align: inherit;
+            line-height: inherit;
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            user-select: text;
+        }
+
+        body.game #startup-script-editor .window-content input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+
+        body.game #startup-script-editor .window-content input[type="checkbox"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+
+        body.game #startup-script-editor .window-content label.checkbox {
+            flex: 1 1 auto;
+            padding: 0px;
+            margin: 0px;
+            height: 22px;
+            line-height: 22px;
+            font-size: var(--font-size-11);
+        }
+
+        body.game #startup-script-editor .window-content label.checkbox > input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin: 0px 3px;
+            position: relative;
+            top: 4px;
+        }
+
+        body.game #startup-script-editor .window-content textarea {
+            width: 100%;
+            min-height: 50px;
+            padding: 5px;
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-dark);
+            border-radius: 3px;
+            color: var(--color-text-dark-primary);
+            font-family: var(--font-monospace);
+            user-select: text;
+        }
+
+        body.game #startup-script-editor .window-content textarea:read-only {
+            color: var(--color-text-dark-secondary);
+            box-shadow: none;
+        }
+
+        body.game #startup-script-editor .window-content button {
+            width: 100%;
+            margin: 0px 1px;
+            background: rgba(255, 255, 240, 0.8);
+            border: 1px solid var(--color-border-light-primary);
+            border-radius: 3px;
+            font-size: var(--font-size-14);
+            line-height: 28px;
+            font-family: var(--font-primary);
+            cursor: var(--cursor-pointer);
+            color: revert;
+        }
+
+        body.game #startup-script-editor .window-content button > i {
+            margin-right: 3px;
+        }
+
+        body.game #startup-script-editor .window-content button > * {
+            cursor: inherit;
+        }
+
+        body.game form#startup-script-editor .window-content button {
+            background: rgba(0, 0, 0, 0.1);
+            border: 2px groove var(--color-border-light-highlight);
+        }
+
+        body.game #startup-script-editor .window-content input:disabled {
+            border-width: medium;
+            border-style: none;
+            border-color: currentcolor;
+            border-image: none;
+            color: var(--color-text-dark-secondary);
+        }
+
+        body.game #startup-script-editor .window-content input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+
+        body.game #startup-script-editor {
+            line-height: normal;
+            border-radius: 5px;
+        }
+
+        body.game #startup-script-editor.application {
+            border: unset;
+        }
+
+        body.game #startup-script-editor.application .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+
+        body.game #startup-script-editor.application .window-content > * {
+            flex: 1 1 0%;
+        }
+
+        body.game #startup-script-editor.application .window-content .flexrow {
+            align-items: initial;
+        }
+
+        body.game #startup-script-editor .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+
+        body.game #startup-script-editor .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+
+        body.game #startup-script-editor .window-content h4 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+
+        body.game #startup-script-editor .window-content h4 {
+            font-size: revert;
+        }
+
+        body.game #startup-script-editor .window-content button {
+            display: unset;
+            height: unset;
+            min-height: unset;
+            padding: revert;
+        }
+
+        body.game #startup-script-editor .window-content label.checkbox {
+            display: unset;
+        }
+
+        body.game #startup-script-editor .window-content input[type="checkbox"] {
+            appearance: revert;
+        }
+
+        body.game #startup-script-editor .window-content input[type="checkbox"]::before,
+        body.game #startup-script-editor .window-content input[type="checkbox"]::after {
+            content: unset;
+        }
+    }
+
+    @layer system.lancer.overrides {
+        #startup-script-editor header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+
+    @layer modules {
+        body.crlngn-ui.game #startup-script-editor {
+            --color-scrollbar-track: transparent;
+            --color-fieldset-border: var(--color-cool-4);
+            --color-ownership-none: var(--color-secondary);
+            --color-ownership-observer: #7a7971;
+            --color-ownership-owner: #b5b3a4;
+        }
+
+        body.crlngn-ui form#startup-script-editor:not(.default.sheet):not(.pokerole) .window-content button {
+            background-color: var(--crlngn-button-bg);
+            border: 1px solid transparent;
+            color: var(--color-text-primary);
+            margin: 2px 0px;
+        }
+
+        body.crlngn-ui #startup-script-editor .window-content textarea {
+            color: var(--color-text-primary);
+        }
+
+        #startup-script-editor .window-content {
+            font-family: inherit;
+        }
+
+        #startup-script-editor.lancer-dialog-base {
+            background: var(--primary-color) !important;
+            color: var(--color-text-light-highlight);
+        }
+    }
+
+    #startup-script-editor {
+        --color-border-highlight: rgba(68,147,173,1);
+        --color-border-highlight-alt: rgba(68,147,173,.9);
+        --color-border-light-highlight: rgba(68,147,173,1);
+        --color-border-light-primary: rgba(90,120,150,.5);
+        --color-form-hint: #8e8e9e;
+        --color-form-hint-hover: #bbbbca;
+        --color-form-label: #bbbbca;
+        --color-form-label-hover: #e6e6ef;
+        --color-highlights: rgb(68,147,173);
+        --color-highlights-15: rgba(68,147,173,.15);
+        --color-highlights-25: rgba(68,147,173,.25);
+        --color-highlights-50: rgba(68,147,173,.5);
+        --color-highlights-75: rgba(68,147,173,.75);
+        --color-highlights-90: rgba(68,147,173,.9);
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-scrollbar-border: rgba(68,147,173,.75);
+        --color-select-option-bg: #dad8cc;
+        --color-shadow-highlight: rgba(90,120,150,.5);
+        --color-shadow-primary: rgba(68,147,173,.5);
+        --color-tabs-border: #8e8e9e;
+        --color-text-accent: rgb(68,147,173);
+        --color-text-hyperlink: rgb(87,172,201);
+        --color-underline-active: rgba(68,147,173,1);
+        --color-underline-header: rgba(68,147,173,1);
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --color-warm-3: rgb(60,120,146);
+        --control-active-border-color: rgb(68,147,173);
+        --toggle-active-bg-color: rgba(68,147,173,.5);
+        --toggle-active-border-color: rgba(68,147,173,.75);
+    }
+
+    #startup-script-editor .sse-preview-note {
+        margin: 10px 0;
+        padding: 8px 10px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--la-accent), transparent 88%);
+        border: 1px solid color-mix(in srgb, var(--la-accent), transparent 60%);
+    }
+
+    #startup-script-editor .sse-import-note {
+        margin: 10px 0;
+        padding: 8px 10px;
+        border-radius: 4px;
+        background: color-mix(in srgb, #b3822d, transparent 85%);
+        border: 1px solid color-mix(in srgb, #b3822d, transparent 55%);
+    }
+
+    #startup-script-editor .sse-meta-row {
+        gap: 10px;
+    }
+
+    #startup-script-editor .sse-name-col {
+        flex: 2;
+    }
+
+    #startup-script-editor .sse-desc-col {
+        flex: 3;
+    }
+
+    #startup-script-editor .sse-field-label {
+        font-weight: bold;
+    }
+
+    #startup-script-editor .sse-enabled-box {
+        margin-bottom: 10px;
+        padding: 8px 10px;
+        background: color-mix(in srgb, var(--la-ink), transparent 95%);
+        border-radius: 4px;
+    }
+
+    #startup-script-editor .sse-enabled-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: bold;
+        margin: 0;
+    }
+
+    #startup-script-editor .sse-enabled-hint {
+        font-weight: normal;
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+    }
+
+    #startup-script-editor .sse-code-label {
+        font-weight: bold;
+        display: block;
+        margin-bottom: 4px;
+    }
+
+    #startup-script-editor .sse-code-source {
+        font-family: monospace;
+        white-space: pre;
+        display: none;
+    }
+
+    #startup-script-editor .sse-scripts-note {
+        margin: 6px 0 8px;
+    }
 </style>
+</div>

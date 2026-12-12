@@ -218,7 +218,12 @@ async function v3ValueBonuses()
         { path: 'bonuses.7', data: { bonuses: [{ id: 'thrown', val: 5, weapon_types: ['Melee'], weapon_sizes: ['Auxiliary'] }] } },
         { path: 'bonuses.8', data: { bonuses: [{ id: 'min_range', val: 3 }] } },
         { path: 'bonuses.9', data: { bonuses: [{ id: 'min_range', val: 3, range_types: ['threat'] }] } },
-        { path: 'bonuses.10', data: { bonuses: [{ id: 'extra_action', val: 'reaction' }] } }
+        { path: 'bonuses.10', data: { bonuses: [{ id: 'extra_action', val: 'reaction' }] } },
+        { path: 'bonuses.11', data: { bonuses: [{ id: 'hp', val: '5/10/15' }] } },
+        { path: 'bonuses.12', data: { bonuses: [{ id: 'hp', val: '({hp}/2)', replace: true }] } },
+        { path: 'bonuses.13', data: { bonuses: [{ id: 'evasion', val: 3, override: true }] } },
+        { path: 'bonuses.14', data: { bonuses: [{ id: 'heatcap', val: 2, overwrite: true }] } },
+        { path: 'bonuses.15', data: { bonuses: [{ id: 'sensor', val: [1, 2, 3] }] } }
     ]);
     const byId = Object.fromEntries(v3DataRows(item).map((/** @type {any} */ row) => [row.bonus.id, row.bonus]));
     const at = (index, extra = '') => byId[`v3_${item.id}_bonuses_${index}_b0v${extra}`] ?? null;
@@ -236,6 +241,11 @@ async function v3ValueBonuses()
     check('min_range without types: Range and Threat at least 3', [pick(at(8), ['rangeType', 'rangeMode', 'val']), pick(at(8, '1'), ['rangeType', 'rangeMode', 'val'])], [{ rangeType: 'Range', rangeMode: 'at_least', val: 3 }, { rangeType: 'Threat', rangeMode: 'at_least', val: 3 }]);
     check('min_range with range_types threat: Threat only, not a weapon filter', [pick(at(9), ['rangeType', 'weaponRangeTypes']), at(9, '1')], [{ rangeType: 'Threat', weaponRangeTypes: undefined }, null]);
     check('extra_action reaction: Action Extra, 1 extra reaction', pick(at(10), ['type', 'subtype', 'val']), { type: 'action_extra', subtype: 'reaction', val: 1 });
+    check('hp per tier: Stat on HP, add, tier value kept', pick(at(11), ['type', 'stat', 'statMode', 'val']), { type: 'stat', stat: 'system.hp.max', statMode: 'add', val: '5/10/15' });
+    check('hp replace with an expression: replace base', pick(at(12), ['stat', 'statMode', 'val']), { stat: 'system.hp.max', statMode: 'replace_base', val: '({hp}/2)' });
+    check('legacy override: sets the final value', pick(at(13), ['stat', 'statMode']), { stat: 'system.evasion', statMode: 'replace' });
+    check('heatcap overwrite: highest wins on Heat Cap', pick(at(14), ['stat', 'statMode']), { stat: 'system.heat.max', statMode: 'overwrite' });
+    check('sensor per tier array: Stat on Sensor Range', pick(at(15), ['stat', 'statMode']), { stat: 'system.sensor_range', statMode: 'add' });
 
     const thrownState = (val) => ({ data: { tags: val === null ? [] : [{ id: 'tg_thrown', lid: 'tg_thrown', val }] } });
     const thrownAfter = (val) =>

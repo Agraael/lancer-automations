@@ -1,4 +1,5 @@
-import { escapeHtml, localize, localizeFormat } from "../tools/string-utils.js";
+import { localize, localizeFormat } from "../tools/string-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 const DRAWER_WIDTH = 300;
 
@@ -180,19 +181,17 @@ const typeIcon = (entry) =>
     return entry.actionBased ? 'fa-input-text' : 'fa-globe';
 };
 
-function renderRow(entry, refIndex, { source, editable })
+function rowView(entry, ref, { source, editable })
 {
-    const indexLabel = entry.multi && Number.isFinite(entry.index) ? ` <span class="la-conflict-index">#${entry.index + 1}</span>` : '';
-    return `
-        <div class="la-conflict-row" data-ref="${refIndex}" tabindex="0" title="${escapeHtml(localize('LA.reactionConfig.showInList'))}">
-            <i class="fas ${typeIcon(entry)} la-conflict-type"></i>
-            <div class="la-conflict-text">
-                <div class="la-conflict-name">${escapeHtml(entry.name)}${indexLabel}</div>
-                <div class="la-conflict-detail" title="${escapeHtml(entry.detail)}">${escapeHtml(entry.detail)}</div>
-            </div>
-            ${source ? `<span class="la-conflict-source">${escapeHtml(source)}</span>` : ''}
-            ${editable ? `<a class="la-conflict-edit" title="${escapeHtml(localize('LA.reactionConfig.edit'))}"><i class="fas fa-pen"></i></a>` : ''}
-        </div>`;
+    return {
+        ref,
+        icon: typeIcon(entry),
+        name: entry.name,
+        index: entry.multi && Number.isFinite(entry.index) ? entry.index + 1 : null,
+        detail: entry.detail,
+        source,
+        editable,
+    };
 }
 
 function renderDrawer(report, refs)
@@ -200,54 +199,44 @@ function renderDrawer(report, refs)
     const sourceCustom = localize('LA.reactionConfig.conflictFromCustom');
     const sourceDefault = localize('LA.reactionConfig.conflictFromDefault');
 
-    const cards = report.conflicts.map(card =>
-    {
-        const rows = card.members.map(member =>
+    const cards = report.conflicts.map(card => ({
+        triggers: card.triggers,
+        keyLabel: localize(card.keyLabel),
+        keyValue: card.keyValue,
+        note: card.note,
+        rows: card.members.map(member =>
         {
             refs.push({ revealRef: member, editRef: member.isCustom ? member : null });
-            return renderRow(member, refs.length - 1, { source: member.isCustom ? sourceCustom : sourceDefault, editable: member.isCustom });
-        }).join('');
+            return rowView(member, refs.length - 1, { source: member.isCustom ? sourceCustom : sourceDefault, editable: member.isCustom });
+        }),
+    }));
 
-        return `
-            <div class="la-conflict-card">
-                <div class="la-conflict-head">
-                    <span class="la-conflict-badge">${escapeHtml(localize('LA.reactionConfig.conflictBothFire'))}</span>
-                    <span class="la-conflict-triggers">${card.triggers.map(trigger => `<code>${escapeHtml(trigger)}</code>`).join(' ')}</span>
-                </div>
-                <div class="la-conflict-key">${escapeHtml(localize(card.keyLabel))} <span>${escapeHtml(card.keyValue)}</span></div>
-                <div class="la-conflict-list">${rows}</div>
-                <div class="la-conflict-note">${escapeHtml(card.note)}</div>
-            </div>`;
-    }).join('');
-
-    const editedRows = report.edited.map(entry =>
+    const edited = report.edited.map(entry =>
     {
         refs.push({ revealRef: entry, editRef: { ...entry, isCustom: true } });
-        return renderRow(entry, refs.length - 1, { source: null, editable: true });
-    }).join('');
+        return rowView(entry, refs.length - 1, { source: null, editable: true });
+    });
 
-    const editedSection = report.edited.length ? `
-        <div class="la-conflict-section">
-            <div class="la-conflict-section-title"><span>${escapeHtml(localize('LA.reactionConfig.editedDefaults'))}</span><span>${report.edited.length}</span></div>
-            <div class="la-conflict-note">${escapeHtml(localize('LA.reactionConfig.editedDefaultsHint'))}</div>
-            <div class="la-conflict-list">${editedRows}</div>
-        </div>` : '';
-
-    return `
-        <div class="la-conflict-top">
-            <div class="la-conflict-title">${escapeHtml(localize('LA.reactionConfig.conflicts'))}</div>
-            <a class="la-conflict-close" title="${escapeHtml(localize('LA.common.close'))}">&times;</a>
-        </div>
-        <div class="la-conflict-summary">${escapeHtml(localizeFormat('LA.reactionConfig.conflictsSummary', { conflicts: report.conflicts.length, edited: report.edited.length }))}</div>
-        <div class="la-conflict-body">
-            ${cards || `<div class="la-conflict-empty">${escapeHtml(localize('LA.reactionConfig.noConflicts'))}</div>`}
-            ${editedSection}
-        </div>`;
+    return renderLATemplateSync('activations/conflict-drawer.html', {
+        text: {
+            conflicts: localize('LA.reactionConfig.conflicts'),
+            close: localize('LA.common.close'),
+            summary: localizeFormat('LA.reactionConfig.conflictsSummary', { conflicts: report.conflicts.length, edited: report.edited.length }),
+            bothFire: localize('LA.reactionConfig.conflictBothFire'),
+            noConflicts: localize('LA.reactionConfig.noConflicts'),
+            editedDefaults: localize('LA.reactionConfig.editedDefaults'),
+            editedHint: localize('LA.reactionConfig.editedDefaultsHint'),
+            showInList: localize('LA.reactionConfig.showInList'),
+            edit: localize('LA.reactionConfig.edit'),
+        },
+        cards,
+        edited,
+    });
 }
 
 function findRows(app, tab, ref)
 {
-    const rows = app.element.find(`.tab[data-tab="${tab}"] .scrollable:not(.scrollable-by-trigger) .reaction-item:not(.group-header):not(.folder-header)`).toArray();
+    const rows = $(app.element).find(`.tab[data-tab="${tab}"] .scrollable:not(.scrollable-by-trigger) .reaction-item:not(.group-header):not(.folder-header)`).toArray();
 
     const sameKey = rows.filter(el => (el.dataset.isGeneral === 'true') === (ref.kind === 'general')
         && (ref.kind === 'general' ? el.dataset.name : el.dataset.lid) === ref.key);
@@ -261,7 +250,7 @@ function revealRow(app, ref)
 {
     const tab = ref.isCustom ? 'custom' : 'defaults';
     app._tabs?.[0]?.activate(tab);
-    const tabEl = app.element.find(`.tab[data-tab="${tab}"]`);
+    const tabEl = $(app.element).find(`.tab[data-tab="${tab}"]`);
     tabEl.find('.group-by-trigger-toggle.active').trigger('click');
     const row = findRows(app, tab, ref)[0];
     if (!row)
@@ -311,7 +300,7 @@ function setDrawerOpen(app, open)
     app._conflictDrawerOpen = open;
     app._conflictFollow?.disconnect();
     app._conflictFollow = null;
-    const appEl = app.element?.[0];
+    const appEl = app.element;
 
     if (!open || !appEl)
     {

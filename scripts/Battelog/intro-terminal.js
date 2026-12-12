@@ -2,6 +2,7 @@
 import { playBattleLogSound, playBattleLogTheme } from '../tah/sound.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { escapeHtml as _escape, localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const INTRO_SPEED = 1.7;
 
@@ -233,24 +234,7 @@ export function playTerminal({
             overlay.className = ['battelog-intro-terminal', ...(dismissOnClick ? [] : ['no-dismiss']), ...extraClasses].join(' ');
             overlay.style.setProperty('--terminal-accent', color);
             overlay.style.setProperty('--terminal-text', textColor);
-            overlay.innerHTML = `
-                <div class="battelog-intro-crt-flash"></div>
-                <div class="battelog-intro-crt-noise"></div>
-                <div class="battelog-intro-crt">
-                    <div class="battelog-intro-scan"></div>
-                    ${_dressingHtml(color, dress)}
-                    <div class="battelog-intro-inner">
-                        ${emblemSrc ? `<img class="battelog-intro-emblem" src="${emblemSrc}" alt=""/>` : ''}
-                        ${header ? `<div class="battelog-intro-head">${_escape(header)}</div>` : ''}
-                        <div class="battelog-intro-scroll">
-                            <div class="battelog-intro-body"></div>
-                            <div class="battelog-intro-edge top"></div>
-                            <div class="battelog-intro-edge bot"></div>
-                            <div class="battelog-intro-rail" aria-hidden="true"></div>
-                        </div>
-                    </div>
-                </div>
-            `;
+            overlay.innerHTML = renderLATemplateSync('battelog/intro-overlay.html', { dressing: _dressingHtml(color, dress), emblemSrc, header });
             document.body.appendChild(overlay);
             scroller = _mountScroller(overlay);
             preamble.remove();
@@ -310,18 +294,7 @@ export function revealVerdict(pane, { tone, word, subtitle, label = 'RESULT >>',
     const bar = '═'.repeat(60);
     const wrap = document.createElement('div');
     wrap.className = 'battelog-intro-final-wrap';
-    wrap.innerHTML = `
-        <div class="battelog-intro-hr">${bar}</div>
-        <div class="battelog-intro-final">
-            <span class="battelog-intro-final-label">${_escape(label)}</span>
-            <span class="battelog-intro-final-nowrap">
-                <span class="battelog-intro-final-word ${tone}" data-text="${_escape(word)}">${_escape(word)}</span>
-                <span class="battelog-intro-final-caret">▊</span>
-            </span>
-        </div>
-        <div class="battelog-intro-final-subtitle ${tone}">${_escape(subtitle)}</div>
-        <div class="battelog-intro-hr">${bar}</div>
-    `;
+    wrap.innerHTML = renderLATemplateSync('battelog/intro-verdict.html', { bar, label, tone, word, subtitle });
     pane.appendChild(wrap);
     pane.closest('.battelog-intro-terminal')?.classList.add('battelog-flash-' + tone);
 
@@ -379,18 +352,7 @@ export function horusText(text)
 /** @param {string} color */
 function _preambleHtml(color)
 {
-    return `
-        <div class="battelog-intro-preamble-inner">
-            <div class="battelog-intro-preamble-row">
-                <span class="battelog-intro-preamble-dot" style="background:${color};box-shadow:0 0 10px ${color};"></span>
-                <span class="battelog-intro-preamble-title">INCOMING TRANSMISSION</span>
-            </div>
-            <span class="battelog-intro-preamble-sub battelog-intro-preamble-dots">ESTABLISHING SECURE UPLINK</span>
-            <div class="battelog-intro-preamble-track">
-                <div class="battelog-intro-preamble-track-fill" style="background:linear-gradient(90deg, transparent, ${color}, transparent);"></div>
-            </div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/intro-preamble.html', { color });
 }
 
 function _run(overlay, { outcome, battle, mvpId, extraLines = [], speed, onDone, body })
@@ -479,13 +441,9 @@ function _run(overlay, { outcome, battle, mvpId, extraLines = [], speed, onDone,
 
     if (players.length > 0)
     {
-        const chips = players.map(player =>
-            `<span class="battelog-mechs-deployed-chip">${_escape(player.callsign)}</span>`,
-        ).join('');
-
         const deployed = document.createElement('div');
         deployed.className = 'battelog-mechs-deployed';
-        deployed.innerHTML = `<span class="battelog-mechs-deployed-label">◇ MECHS DEPLOYED</span>${chips}`;
+        deployed.innerHTML = renderLATemplateSync('battelog/intro-deployed.html', { callsigns: players.map(player => player.callsign) });
         body.appendChild(deployed);
     }
 
@@ -778,55 +736,14 @@ function _dressingHtml(color, {
     // Scale duration with copies to hold ~67 px/s scroll speed regardless of copy count.
     const tickerDurationS = Math.round((copies * copyPx) / 67);
 
-    const eqBars = [0, 1, 2, 3, 4].map(i =>
-        `<span class="battelog-dress-eq" style="background:${color};animation-delay:${i * 0.12}s;"></span>`,
-    ).join('');
-
-    const ticks = Array.from({ length: 11 }).map((_, i) =>
-        `<span class="battelog-dress-tick${i % 5 === 0 ? ' long' : ''}"></span>`,
-    ).join('');
-
-    return `
-        <div class="battelog-dress">
-            <div class="battelog-dress-corner tl"></div>
-            <div class="battelog-dress-corner tr"></div>
-            <div class="battelog-dress-corner bl"></div>
-            <div class="battelog-dress-corner br"></div>
-            <div class="battelog-dress-inner-frame"></div>
-
-            <div class="battelog-dress-topbar">
-                <span class="battelog-dress-brand">
-                    <span class="battelog-dress-dot" style="border-color:${color};box-shadow:0 0 8px color-mix(in srgb,${color} 60%,transparent);">
-                        <span style="background:${color};"></span>
-                    </span>
-                    LANCER//NET
-                </span>
-                <span class="battelog-dress-sep">│</span>
-                <span>${_escape(channel)}</span>
-                <span class="battelog-dress-sep">│</span>
-                <span>${_escape(node)}</span>
-                <span class="battelog-dress-spacer"></span>
-                <span class="battelog-dress-eqrow">${eqBars}</span>
-                <span class="battelog-dress-sep">│</span>
-                <span class="battelog-dress-rec">
-                    <span class="battelog-dress-recdot"></span>REC
-                </span>
-            </div>
-
-            <div class="battelog-dress-tickrail">${ticks}</div>
-
-            <div class="battelog-dress-readout">
-                ${readout.map(row => `<div>${_escape(row)}</div>`).join('')}
-            </div>
-
-            <div class="battelog-dress-vscan" style="background:linear-gradient(90deg, transparent, color-mix(in srgb,${color} 55%,transparent), transparent);"></div>
-
-            <div class="battelog-dress-ticker">
-                <div class="battelog-dress-ticker-inner" style="animation-duration:${tickerDurationS}s;">
-                    <span>${tickerPayload}</span>
-                    <span>${tickerPayload}</span>
-                </div>
-            </div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/intro-dressing.html', {
+        color,
+        channel,
+        node,
+        readout,
+        eqDelays: [0, 1, 2, 3, 4].map(index => index * 0.12),
+        ticks: Array.from({ length: 11 }, (_, index) => index % 5 === 0),
+        tickerPayload,
+        tickerDuration: tickerDurationS,
+    });
 }

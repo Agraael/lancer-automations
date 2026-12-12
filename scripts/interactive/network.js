@@ -9,6 +9,8 @@ import { drawMovementTrace } from "./canvas.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
 import { laDetailPopup, laRenderTextSection, laRenderActions, laRenderTags } from "./detail-renderers.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 // GM-controlled choice cards
 export const _pendingGMChoices = new Map(); // cardId → { resolve, cardEl, choices, mode }
@@ -35,15 +37,7 @@ export function _bindItemChip(cardEl, item)
     if (!item)
         return;
 
-    const img = item.img || '';
-    const name = item.name || '';
-
-    const chipHtml = `
-        <div data-role="item-chip" style="display:flex;align-items:center;gap:6px;padding:4px 8px;margin-bottom:6px;background:rgba(255,255,255,0.04);border:1px solid #333;border-radius:3px;cursor:pointer;">
-            ${img ? `<img src="${img}" style="width:22px;height:22px;object-fit:contain;border:none;flex-shrink:0;">` : ''}
-            <span style="font-size:0.82em;color:#888;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${name}</span>
-            <i class="fas fa-info-circle" style="color:#666;font-size:0.75em;flex-shrink:0;"></i>
-        </div>`;
+    const chipHtml = renderLATemplateSync('interactive/item-chip.html', { img: item.img || '', name: item.name || '' });
 
     const sectionHeader = cardEl.find('.la-info-card-body .la-section-header').first();
     if (sectionHeader.length)
@@ -376,7 +370,7 @@ export function startChoiceCard(options = {})
                     if (dismissed)
                         return;
 
-                    const confirm = await Dialog.confirm({
+                    const confirm = await LADialog.confirm({
                         title: localize('LA.dialogTitle.cancelChoice'),
                         content: localizeFormat('LA.choiceCard.confirmCancelCard', { title }),
                         yes: () => true,
@@ -458,7 +452,7 @@ export function startChoiceCard(options = {})
                 // REQUIESTER ONLY: Show waiting card.
                 const onCancel = async () =>
                 {
-                    const confirm = await Dialog.confirm({
+                    const confirm = await LADialog.confirm({
                         title: localize('LA.dialogTitle.cancelChoice'),
                         content: localizeFormat('LA.choiceCard.confirmCancelCard', { title }),
                         yes: () => true,
@@ -1069,7 +1063,7 @@ export function startVoteCard(options = {})
                 tieButtons.cancel = cancelButton(() => null);
                 const tiedNames = winners.map(i => `<b>${choices[i].text}</b>`).join(', ');
 
-                const picked = await Dialog.wait({
+                const picked = await LADialog.wait({
                     title: localize('LA.dialogTitle.voteTie'),
                     content: localizeFormat('LA.choiceCard.voteTieBody', { names: tiedNames }),
                     buttons: tieButtons,
@@ -1110,7 +1104,7 @@ export function startVoteCard(options = {})
             if (dismissed)
                 return;
 
-            const confirm = await Dialog.confirm({
+            const confirm = await LADialog.confirm({
                 title: localize('LA.dialogTitle.cancelVote'),
                 content: localizeFormat('LA.choiceCard.confirmCancelVote', { title }),
                 yes: () => true,

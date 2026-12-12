@@ -1,0 +1,286 @@
+.application .window-content .la-dlg-spaced {
+    margin-bottom: 10px;
+}
+
+.application .window-content .la-dlg-help {
+    font-family: 'Roboto', sans-serif;
+    line-height: 1.5;
+}
+
+.application .window-content .la-dlg-reset {
+    margin-bottom: 20px;
+}
+
+.application .window-content .la-dlg-reset-warning {
+    text-align: center;
+    font-size: 1.2em;
+    color: var(--color-text-dark-primary);
+}
+
+.application .window-content .la-dlg-reset-warning i {
+    color: #ffcc00;
+}
+
+.application .window-content .la-dlg-reset-list {
+    list-style: disc;
+    margin-left: 20px;
+}
+
+.application .window-content .la-dlg-action-header {
+    margin: -8px -8px 10px -8px;
+}
+
+.application.lancer-action-browser-dialog .window-content #action-list {
+    max-height: 350px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid #ddd;
+    background: var(--la-plate);
+    border-radius: 4px;
+}
+
+.application .window-content .la-dlg-action-card {
+    margin-bottom: 6px;
+    padding: 10px;
+}
+
+.application .window-content .la-dlg-save-icon {
+    margin-right: 8px !important;
+}
+
+.expanded-editor-dialog .window-content {
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #272822;
+}
+
+.expanded-editor-dialog .dialog-buttons {
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    background: #333 !important;
+    border-top: 1px solid #111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    overflow: hidden !important;
+}
+
+.expanded-editor-dialog button.dialog-button {
+    background: #444 !important;
+    color: #fff !important;
+    border: none !important;
+    border-right: 1px solid #222 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 1em !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.expanded-editor-dialog button.dialog-button:last-child {
+    border-right: none !important;
+}
+
+.expanded-editor-dialog button.dialog-button:hover {
+    background: #555 !important;
+}
+
+.lcm-dialog .window-content {
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #272822;
+}
+
+.lcm-dialog .dialog-buttons {
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    background: #333 !important;
+    border-top: 1px solid #111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+}
+
+.lcm-dialog button.dialog-button {
+    background: #444 !important;
+    color: #fff !important;
+    border: none !important;
+    border-right: 1px solid #222 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 1em !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.lcm-dialog button.dialog-button:last-child {
+    border-right: none !important;
+}
+
+.lcm-dialog .lcm-icon {
+    margin-right: 8px !important;
+}
+
+.lcm-dialog .lcm-fallback {
+    width: 100%;
+    height: 100%;
+    font-family: var(--font-mono, monospace);
+    font-size: 12px;
+    white-space: pre;
+    resize: none;
+}
+
+.application .window-content .te-dialog-note {
+    padding: 6px 8px;
+}
+
+.application .window-content .te-preset-input {
+    width: 100%;
+    padding: 4px;
+}
+
+.application .window-content .te-picker-header {
+    margin: -8px -8px 10px -8px;
+}
+
+.application .window-content .te-item-list {
+    height: 350px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--la-edge);
+    background: var(--la-plate);
+    border-radius: 4px;
+}
+
+.application .window-content .te-item-list.is-tall {
+    height: 400px;
+}
+
+.application .window-content .te-item-card {
+    margin-bottom: 6px;
+    padding: 10px;
+    cursor: pointer;
+    display: flex;
+    gap: 10px;
+}
+
+.application .window-content .te-item-icon {
+    width: 32px;
+    height: 32px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    flex-shrink: 0;
+}
+
+.application .window-content .te-item-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.application .window-content .te-item-name {
+    font-weight: bold;
+}
+
+.application .window-content .te-item-details {
+    font-size: 0.85em;
+    color: var(--la-ink-dim);
+}
+
+.application .window-content .te-status-pick-scroll {
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.application .window-content .te-status-pick-grid {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.application .window-content .te-status-pick-entry {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    width: 56px;
+    margin: 3px;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    border: 2px solid transparent;
+}
+
+.application .window-content .te-status-pick-icon {
+    width: 40px;
+    height: 40px;
+    background: #1a1a1a;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.application .window-content .te-status-pick-img {
+    object-fit: contain;
+}
+
+.application .window-content .te-status-pick-label {
+    font-size: 0.6em;
+    text-align: center;
+    word-break: break-all;
+    margin-top: 2px;
+    max-width: 54px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.la-tier-gate {
+    display: inline-flex;
+    vertical-align: middle;
+}
+
+.la-tier-gate .la-tier-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 0.7em;
+    font-weight: bold;
+    border: 1px solid #555;
+    cursor: pointer;
+    user-select: none;
+    background: rgba(255, 255, 255, 0.05);
+    color: #999;
+}
+
+.la-tier-gate .la-tier-pill[data-tier="1"] {
+    border-radius: 3px 0 0 3px;
+}
+
+.la-tier-gate .la-tier-pill[data-tier="2"] {
+    border-left: none;
+}
+
+.la-tier-gate .la-tier-pill[data-tier="3"] {
+    border-radius: 0 3px 3px 0;
+    border-left: none;
+}
+
+.la-tier-gate .la-tier-pill.is-active {
+    background: #c8641e;
+    border-color: #e0821e;
+    color: #fff;
+}

@@ -118,9 +118,9 @@ With **Wall Height** installed it's elevation-aware: a token can see over anothe
 
 ## Token height (Wall Height)
 
-For the elevation-aware blocking above to work, tokens need a height. **Auto Token Height (Wall Height)** (`autoTokenHeight`, on by default) sets each token's Wall-Height height to its size, so it peeks over walls and tokens of its own size. The setting is in the Vision tab under **Token Height (Wall Height)**.
+For the elevation-aware blocking above to work, tokens need a height. **Auto Token Height (Wall Height)** (`autoTokenHeight`, on by default) sets each token's height to its size + 0.1, so it peeks over walls and tokens of its own size. The setting is in the Vision tab under **Token Height (Wall Height)**. To set a height by hand, untick **Auto** next to the Token Height field in the token config.
 
-**Vehicle & Squad Height Adjustments** (`autoTokenHeightVehicleSquad`) lowers that for vehicles and squads (my own interpretation of their heights, not an official rule), and the **Apply Token Heights to All Actors** button writes it onto every existing actor and token at once.
+**Vehicle Height Adjustment** and **Squad Height Adjustment** lower vehicles and squads (my own interpretation, not an official rule). **Reapply Automatic Heights** updates every existing token at once.
 
 ---
 

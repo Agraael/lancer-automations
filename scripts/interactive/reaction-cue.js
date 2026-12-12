@@ -23,10 +23,10 @@ function pingReactor(token)
     const position = token.center;
     const types = /** @type {any} */ (CONFIG.Canvas.pings.types);
     const style = getExternalSetting('core', 'photosensitiveMode') ? types.PULL : types.PULSE;
-    controls.drawPing(position, { style, color: TG.cardOrigin });
+    controls.drawPing(position, { style, color: TG.placed });
     playUiSound('locateToken');
     if (canvas.isOffscreen(position))
-        controls.drawOffscreenPing(position, { style: types.ARROW, color: TG.cardOrigin });
+        controls.drawOffscreenPing(position, { style: types.ARROW, color: TG.placed });
 }
 
 function addSender(originId, relatedId, userId)
@@ -42,11 +42,11 @@ function addSender(originId, relatedId, userId)
         _cues.set(key, cue);
 
         if (seenByMe(related))
-            cue.marks.push(createTokenMark(related, TG.cardRelated, { broadcast: false }));
+            cue.marks.push(createTokenMark(related, TG.inRange, { broadcast: false }));
 
         if (seenByMe(origin))
         {
-            cue.marks.push(createTokenMark(origin, TG.cardOrigin, { broadcast: false }));
+            cue.marks.push(createTokenMark(origin, TG.placed, { broadcast: false }));
             pingReactor(origin);
         }
     }

@@ -3,6 +3,8 @@ import { getModuleSetting } from "../tools/settings-utils.js";
 import { escapeHtml as esc, localize, localizeFormat } from "../tools/string-utils.js";
 import { getSupabase } from "../setup/supabase-client.js";
 import { getOrCreateInstallId } from "../setup/telemetry.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 const REPO_OWNER = 'Agraael';
 const REPO_NAME = 'Lancer-automations-workshop';
@@ -673,19 +675,26 @@ function matchesSearch(path, query)
 
 // Rendering helpers
 
-function statsHtml(workshopId)
+function statsView(workshopId)
 {
     if (!state.statsFetchedAt)
-        return '';
+        return null;
 
     const row = state.stats.get(workshopId);
-    const likes = row?.likes || 0;
     const installs = row?.installs || 0;
-    const liked = state.liked.has(workshopId);
-    return `<span class="la-ws-stats" data-id="${esc(workshopId)}">
-        <a class="la-ws-like${liked ? ' liked' : ''}" title="${liked ? 'Unlike' : 'Like'}"><i class="${liked ? 'fas' : 'far'} fa-heart"></i> ${likes}</a>
-        <span class="la-ws-dl" title="Imported by ${installs} install${installs === 1 ? '' : 's'}"><i class="fas fa-download"></i> ${installs}</span>
-    </span>`;
+    return {
+        id: workshopId,
+        likes: row?.likes || 0,
+        installs,
+        liked: state.liked.has(workshopId),
+        installTitle: `Imported by ${installs} install${installs === 1 ? '' : 's'}`,
+    };
+}
+
+function statsHtml(workshopId)
+{
+    const view = statsView(workshopId);
+    return view ? renderLATemplateSync('workshop/stats.html', view) : '';
 }
 
 function bindLike(statsEl)
@@ -736,27 +745,25 @@ async function toggleLike(workshopId)
     }
 }
 
-function statusBadge(status)
+function badgeView(status)
 {
-    const badges = {
-        new: ['NEW', 'var(--la-accent)'],
-        update: ['UPDATE', '#b3822d'],
-        ok: ['OK', '#3c8c4a'],
-        broken: ['BROKEN', '#a33']
+    const labels = {
+        new: 'NEW',
+        update: 'UPDATE',
+        ok: 'OK',
+        broken: 'BROKEN'
     };
 
-    if (!status || !badges[status])
-        return '';
-
-    const [label, color] = badges[status];
-    return `<span style="font-size: 0.75em; font-weight: bold; color: ${color}; border: 1px solid ${color}; border-radius: 3px; padding: 0 5px; margin-left: 6px;">${label}</span>`;
+    if (!status || !labels[status])
+        return null;
+    return { status, label: labels[status] };
 }
 
 function renderMarkdown(markdown)
 {
     const showdownLib = globalThis.showdown;
     if (!showdownLib)
-        return `<pre style="white-space: pre-wrap;">${esc(markdown)}</pre>`;
+        return `<pre class="la-ws-raw">${esc(markdown)}</pre>`;
 
     let html;
 
@@ -767,7 +774,7 @@ function renderMarkdown(markdown)
     }
     catch
     {
-        return `<pre style="white-space: pre-wrap;">${esc(markdown)}</pre>`;
+        return `<pre class="la-ws-raw">${esc(markdown)}</pre>`;
     }
 
     if (globalThis.DOMPurify)
@@ -808,31 +815,29 @@ function contributorSummary(contributor)
     return parts.join(', ') || 'empty';
 }
 
-function contributorBadgeSummary(contributor)
+function contributorProgress(contributor)
 {
     const paths = [...contributor.automations, ...contributor.packs, ...contributor.startups];
     if (!paths.length || !paths.every(path => state.files.has(path)))
-        return '';
+        return null;
 
     const statuses = paths.map(path => fileStatus(path));
     const news = statuses.filter(status => status === 'new').length;
     const updates = statuses.filter(status => status === 'update').length;
 
     if (!news && !updates)
-        return '<span style="color: #3c8c4a; font-size: 0.85em;">all imported</span>';
-
-    const parts = [];
-    if (news)
-        parts.push(`${news} new`);
-    if (updates)
-        parts.push(`<b style="color: #b3822d;">${updates} update${updates === 1 ? '' : 's'}</b>`);
-    return `<span style="font-size: 0.85em; color: var(--la-ink-dim);">${parts.join(', ')}</span>`;
+        return { done: true };
+    return {
+        news: news ? `${news} new` : '',
+        both: !!(news && updates),
+        updates: updates ? `${updates} update${updates === 1 ? '' : 's'}` : '',
+    };
 }
 
-function contributorStatsHtml(contributor)
+function contributorStatsView(contributor)
 {
     if (!state.statsFetchedAt)
-        return '';
+        return null;
 
     const paths = [...contributor.automations, ...contributor.packs, ...contributor.startups];
     let likes = 0;
@@ -845,36 +850,28 @@ function contributorStatsHtml(contributor)
         installs += row?.installs || 0;
     }
 
-    return `<span class="la-ws-stats">
-        <span class="la-ws-dl" title="${likes} like${likes === 1 ? '' : 's'}"><i class="fas fa-heart"></i> ${likes}</span>
-        <span class="la-ws-dl" title="${installs} import${installs === 1 ? '' : 's'}"><i class="fas fa-download"></i> ${installs}</span>
-    </span>`;
+    return {
+        likes,
+        installs,
+        likeTitle: `${likes} like${likes === 1 ? '' : 's'}`,
+        installTitle: `${installs} import${installs === 1 ? '' : 's'}`,
+    };
 }
 
-function contributorRows()
+function contributorRowViews()
 {
-    return getContributors().map(contributor => `
-        <div class="reaction-item flexrow la-ws-contrib" data-author="${esc(contributor.author)}" style="cursor: pointer;">
-            <span class="col-enabled"></span>
-            <span class="col-type"><i class="fas fa-folder" title="Contributor" style="color: var(--primary-color);"></i></span>
-            <span class="col-name"><strong>${esc(contributor.author)}</strong>
-                <span style="font-size: 0.85em; color: var(--la-ink-dim); margin-left: 6px;">${contributorSummary(contributor)}</span>
-                ${contributorStatsHtml(contributor)}
-            </span>
-            <span class="col-triggers">${contributorBadgeSummary(contributor)}</span>
-            <span class="col-controls"><i class="fas fa-chevron-right"></i></span>
-        </div>`).join('');
+    return getContributors().map(contributor => ({
+        author: contributor.author,
+        summary: contributorSummary(contributor),
+        stats: contributorStatsView(contributor),
+        progress: contributorProgress(contributor),
+    }));
 }
 
-function searchRows()
+function searchRowViews()
 {
     const hits = allWorkshopPaths().filter(path => matchesSearch(path, state.search));
-    return hits.map(path => `
-        <div class="reaction-item flexrow">
-            <span class="col-name"><span class="la-ws-file" data-path="${esc(path)}">${fileControlHtml(path)}</span></span>
-            <span class="col-triggers" style="color: var(--la-ink-dim);">${esc(authorOfId(pathWorkshopId(path)))}</span>
-            <span class="col-controls"></span>
-        </div>`).join('');
+    return hits.map(path => ({ path, control: fileControlView(path), author: authorOfId(pathWorkshopId(path)) }));
 }
 
 /** Fills the list shell: contributor folders, or flat file hits while a search is typed. */
@@ -882,17 +879,11 @@ function renderListBody(root)
 {
     const searching = state.search.trim() !== '';
 
-    const header = searching
-        ? `<span class="col-name">File</span><span class="col-triggers">Contributor</span><span class="col-controls"></span>`
-        : `<span class="col-enabled"></span><span class="col-type">Type</span><span class="col-name">Contributor</span><span class="col-triggers">Status</span><span class="col-controls"></span>`;
-
-    const rows = searching ? searchRows() : contributorRows();
-    const empty = searching ? 'No match.' : 'No contributors found.';
-    root.querySelector('.la-ws-body').innerHTML = `
-        <div class="reaction-header flexrow">${header}</div>
-        <div class="scrollable">
-            ${rows || `<p class="notes" style="text-align: center; padding: 16px;">${empty}</p>`}
-        </div>`;
+    root.querySelector('.la-ws-body').innerHTML = renderLATemplateSync('workshop/list-body.html', {
+        searching,
+        rows: searching ? searchRowViews() : contributorRowViews(),
+        empty: searching ? 'No match.' : 'No contributors found.',
+    });
 
     const importBar = root.querySelector('.la-ws-import-bar');
     importBar.style.display = searching ? '' : 'none';
@@ -938,19 +929,7 @@ async function importSelected()
 function renderListView()
 {
     const root = state.root;
-    root.innerHTML = `
-        <div class="lancer-action-buttons" style="margin: 0 0 8px 0;">
-            <button type="button" class="lancer-action-btn la-ws-refresh"><i class="fas fa-rotate"></i> Refresh</button>
-            <input type="search" class="la-ws-search" placeholder="Search name, LID or contributor" value="${esc(state.search)}">
-        </div>
-        <p class="notes" style="margin-bottom: 8px; font-size: 11px; color: var(--la-ink-dim);">
-            Want to share your own? <a class="la-ws-contribute" style="cursor: pointer; color: var(--primary-color); font-weight: bold;">Contribute on GitHub</a>
-            <span style="float: right;">last sync: ${lastSyncLabel()}</span>
-        </p>
-        <div class="reaction-list flexcol la-ws-body" style="flex: 1; display: flex; flex-direction: column; min-height: 0;"></div>
-        <div class="lancer-action-buttons la-ws-import-bar" style="margin: 8px 0 0 0; display: none;">
-            <button type="button" class="lancer-action-btn la-ws-import-selected"><i class="fas fa-file-import"></i> Import selected (<span class="la-ws-count">${state.checked.size}</span>)</button>
-        </div>`;
+    root.innerHTML = renderLATemplateSync('workshop/list-view.html', { search: state.search, lastSync: lastSyncLabel(), count: state.checked.size });
 
     root.querySelector('.la-ws-refresh')?.addEventListener('click', async () =>
     {
@@ -1011,7 +990,7 @@ async function openContributor(author)
     if (!contributor)
         return renderListView();
 
-    state.root.innerHTML = '<p class="notes" style="text-align: center; padding: 16px;"><i class="fas fa-spinner fa-spin"></i> Loading files...</p>';
+    state.root.innerHTML = renderLATemplateSync('workshop/notice.html', { loading: true, text: 'Loading files...' });
     const paths = [...contributor.automations, ...contributor.packs, ...contributor.startups];
     if (contributor.listMd)
         paths.push(contributor.listMd);
@@ -1019,19 +998,14 @@ async function openContributor(author)
     renderContributorView(author);
 }
 
-function fileControlHtml(path)
+function fileControlView(path)
 {
-    const checked = state.checked.has(path) ? 'checked' : '';
-    return `<input type="checkbox" class="la-ws-check" ${checked}><a class="la-ws-open">${esc(fileNameOf(path))}</a>${statusBadge(fileStatus(path))}${statsHtml(pathWorkshopId(path))}`;
-}
-
-function fileRow(path)
-{
-    return `
-        <div class="reaction-item flexrow">
-            <span class="col-name"><span class="la-ws-file" data-path="${esc(path)}">${fileControlHtml(path)}</span></span>
-            <span class="col-controls"></span>
-        </div>`;
+    return {
+        checked: state.checked.has(path),
+        name: fileNameOf(path),
+        badge: badgeView(fileStatus(path)),
+        stats: statsView(pathWorkshopId(path)),
+    };
 }
 
 /** Replaces file references inside the rendered List.md with the interactive controls. */
@@ -1064,7 +1038,7 @@ function buildEnhancedList(contributor, allPaths)
         const control = document.createElement('span');
         control.className = 'la-ws-file';
         control.dataset.path = path;
-        control.innerHTML = fileControlHtml(path);
+        control.innerHTML = renderLATemplateSync('workshop/file-control.html', fileControlView(path));
         codeEl.replaceWith(control);
     }
 
@@ -1106,31 +1080,19 @@ function renderContributorView(author)
     const allPaths = [...contributor.automations, ...contributor.packs, ...contributor.startups];
     const { container, matched } = buildEnhancedList(contributor, allPaths);
     const unlisted = allPaths.filter(path => !matched.has(path));
+    const hasList = container.innerHTML.trim() !== '';
 
-    state.root.innerHTML = `
-        <div class="lancer-action-buttons" style="margin: 0 0 8px 0;">
-            <button type="button" class="lancer-action-btn la-ws-back"><i class="fas fa-arrow-left"></i> Back</button>
-            <span style="flex: 1; align-self: center; text-align: center; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">${esc(author)}</span>
-            <button type="button" class="lancer-action-btn la-ws-github"><i class="fab fa-github"></i> Open on GitHub</button>
-        </div>
-        <div class="scrollable" style="flex: 1;">
-            ${unlisted.length ? `
-            <div class="reaction-list flexcol" style="margin-top: 8px;">
-                <div class="reaction-header flexrow"><span class="col-name">Not listed in List.md</span><span class="col-controls"></span></div>
-                ${unlisted.map(fileRow).join('')}
-            </div>` : ''}
-        </div>
-        <div class="lancer-action-buttons" style="margin: 8px 0 0 0;">
-            <button type="button" class="lancer-action-btn la-ws-import-selected"><i class="fas fa-file-import"></i> Import selected (<span class="la-ws-count">${state.checked.size}</span>)</button>
-        </div>`;
+    state.root.innerHTML = renderLATemplateSync('workshop/contributor-view.html', {
+        author,
+        hasList,
+        unlisted: unlisted.map(path => ({ path, control: fileControlView(path) })),
+        count: state.checked.size,
+    });
 
     const root = state.root;
-    const scrollable = root.querySelector('.scrollable');
 
-    if (container.innerHTML.trim())
-        scrollable.prepend(container);
-    else
-        scrollable.insertAdjacentHTML('afterbegin', '<p class="notes" style="padding: 8px;">No List.md provided.</p>');
+    if (hasList)
+        root.querySelector('.scrollable').prepend(container);
 
     root.querySelector('.la-ws-back')?.addEventListener('click', () =>
     {
@@ -1167,25 +1129,22 @@ function openWorkshopPackDialog(path, json)
         ['startup', 'Startup scripts']
     ];
 
-    const body = sections.map(([section, label]) =>
-    {
-        const rows = entries.filter(entry => entry.section === section).map(entry => `
-            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.9em;">
-                <input type="checkbox" class="la-wsp-check" data-id="${esc(entry.workshopId)}" ${entry.status === 'ok' ? '' : 'checked'}>
-                <a class="la-wsp-open" data-id="${esc(entry.workshopId)}" style="cursor: pointer; color: var(--primary-color);">${esc(entry.label)}</a>
-                ${statusBadge(entry.status)}
-            </label>`);
+    const view = {
+        stats: statsView(workshopId),
+        sections: sections.map(([section, label]) => ({
+            label,
+            rows: entries.filter(entry => entry.section === section).map(entry => ({
+                id: entry.workshopId,
+                label: entry.label,
+                checked: entry.status !== 'ok',
+                badge: badgeView(entry.status),
+            })),
+        })).filter(section => section.rows.length),
+    };
 
-        if (!rows.length)
-            return '';
-        return `<div style="font-weight: bold; margin-top: 8px;">${label}</div>${rows.join('')}`;
-    }).join('');
-
-    new Dialog({
+    new LADialog({
         title: localizeFormat('LA.dialogTitle.packTitle', { name: json.name || fileNameOf(path), author }),
-        content: `
-            <div style="margin-bottom: 4px;">${statsHtml(workshopId)}</div>
-            <div class="lancer-scroll" style="max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;">${body || '<p class="notes">Empty pack.</p>'}</div>`,
+        content: renderLATemplateSync('workshop/pack-dialog.html', view),
         buttons: {
             import: {
                 icon: '<i class="fas fa-file-import"></i>',
@@ -1234,7 +1193,7 @@ export async function renderWorkshopTab(manager, root)
 
     if (!state.tree)
     {
-        root.innerHTML = '<p class="notes" style="text-align: center; padding: 16px;"><i class="fas fa-spinner fa-spin"></i> Loading the workshop...</p>';
+        root.innerHTML = renderLATemplateSync('workshop/notice.html', { loading: true, text: 'Loading the workshop...' });
 
         try
         {
@@ -1242,9 +1201,7 @@ export async function renderWorkshopTab(manager, root)
         }
         catch (err)
         {
-            root.innerHTML = `
-                <p class="notes" style="text-align: center; padding: 16px; color: #a33;">Could not reach the workshop: ${esc(err.message)}</p>
-                <div style="text-align: center;"><button type="button" class="lancer-action-btn la-ws-retry"><i class="fas fa-rotate"></i> Retry</button></div>`;
+            root.innerHTML = renderLATemplateSync('workshop/notice.html', { error: true, retry: true, text: `Could not reach the workshop: ${err.message}` });
             root.querySelector('.la-ws-retry')?.addEventListener('click', () => renderWorkshopTab(manager, root));
             return;
         }

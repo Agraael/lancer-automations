@@ -1,0 +1,29 @@
+<div class="battelog-recap-section-title">
+    <i class="fas {{icon}}"></i> Encounter · Contact Log
+    <span class="battelog-recap-section-rule"></span>
+    <span class="battelog-recap-section-note">{{totalTypes}} TYPE{{#unless oneType}}S{{/unless}} · {{total}} UNIT{{#unless oneUnit}}S{{/unless}}</span>
+</div>
+{{{filter}}}
+<div class="battelog-hostiles-kpi">
+    <div class="battelog-hostiles-kpi-cell danger">
+        <i class="battelog-hostiles-kpi-icon fas fa-skull-crossbones"></i>
+        <span class="battelog-hostiles-kpi-val">{{killedCount}} / {{total}}</span>
+        <span class="battelog-hostiles-kpi-lbl">DESTROYED · ENGAGED</span>
+    </div>
+    <div class="battelog-hostiles-kpi-cell">
+        <i class="battelog-hostiles-kpi-icon fas fa-satellite-dish"></i>
+        <span class="battelog-hostiles-kpi-val">{{scannedTypes}} / {{totalTypes}}</span>
+        <span class="battelog-hostiles-kpi-lbl">SCANNED · INTEL</span>
+    </div>
+    <div class="battelog-hostiles-kpi-cell">
+        <i class="battelog-hostiles-kpi-icon fas fa-burst"></i>
+        <span class="battelog-hostiles-kpi-val">{{dmgInflicted}}</span>
+        <span class="battelog-hostiles-kpi-lbl">DAMAGE INFLICTED</span>
+    </div>
+    <div class="battelog-hostiles-kpi-cell heat">
+        <i class="battelog-hostiles-kpi-icon fas fa-heart-crack"></i>
+        <span class="battelog-hostiles-kpi-val">{{dmgTaken}}</span>
+        <span class="battelog-hostiles-kpi-lbl">DAMAGE TAKEN</span>
+    </div>
+</div>
+{{#if cards}}<div class="battelog-hostiles-grid">{{{cards}}}</div>{{else}}<div class="battelog-encounter-empty">No contacts match this filter.</div>{{/if}}

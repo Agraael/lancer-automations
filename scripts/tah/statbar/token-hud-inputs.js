@@ -12,7 +12,7 @@ import { localize } from '../../tools/string-utils.js';
 function resourceCell({ name, value, color, title })
 {
     const border = cssHex(color);
-    return `<input type="text" name="${name}" value="${value}" title="${title}" class="la-hud-resource" style="width: 40%; height: 30px; font-size: 20px; margin: 2px; min-width: 40px; padding-inline: 1px; text-align: center; border: 1px solid ${border};" />`;
+    return `<input type="text" name="${name}" value="${value}" title="${title}" class="la-hud-resource" style="border-color: ${border};" />`;
 }
 
 export function injectLancerHud(hud, html, actor)
@@ -35,9 +35,6 @@ export function injectLancerHud(hud, html, actor)
 
     const cell = (name, value, color, title) => resourceCell({ name, value, color, title });
 
-    // 100px wide, 2 inputs per row.
-    const containerStyle = 'display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; width: 100px; height: fit-content;';
-
     const isPilot = actor.type === 'pilot';
     const pilotStressOn = isPilot && showsPilotStress(hud?.object?.document ?? null);
 
@@ -50,7 +47,7 @@ export function injectLancerHud(hud, html, actor)
         (infectionOn && !isPilot ? cell('system.infection', sys?.infection ?? 0, COLORS.infection, 'Infection') : '') +
         cell('system.burn',              sys?.burn ?? 0,              COLORS.burn,       'Burn');
 
-    const topAttribute = `<div class="attribute la-hud-top" style="${containerStyle} position: absolute; top: 44px; left: 50%; transform: translate(-50%, -100%);">${topInner}</div>`;
+    const topAttribute = `<div class="attribute la-hud-top">${topInner}</div>`;
 
     // Bottom: Structure, HP, Stress, Heat (pilots/deployables skip struct/stress; pilots also skip heat).
     const mechStats = hasMechStats(actor);
@@ -62,7 +59,7 @@ export function injectLancerHud(hud, html, actor)
         (pilotStressOn ? cell('system.bond_state.stress.value', sys?.bond_state?.stress?.value ?? 0, 0xd9b800, `Stress (max ${sys?.bond_state?.stress?.max ?? 8})`) : '') +
         (isPilot ? '' : cell('system.heat.value',      sys?.heat?.value ?? 0,      COLORS.heat,      `Heat (max ${sys?.heat?.max ?? 0})`));
 
-    const bottomAttribute = `<div class="attribute la-hud-bottom" style="${containerStyle} position: absolute; top: calc(100% - 44px); left: 50%; transform: translateX(-50%);">${bottomInner}</div>`;
+    const bottomAttribute = `<div class="attribute la-hud-bottom">${bottomInner}</div>`;
 
     const middleCol = $html.find('.col.middle');
     // Drop vanilla bar1/bar2 fields, we replace them.
@@ -82,7 +79,7 @@ export function injectLancerHud(hud, html, actor)
             title: localize('LA.tokenStatBar.reactionHint'),
         });
 
-        const reactionBox = `<div class="attribute la-hud-reaction" style="position: absolute; right: 100%; top: 50%; transform: translateY(-50%); width: 50px; display: flex; justify-content: center;">${reactionInput}</div>`;
+        const reactionBox = `<div class="attribute la-hud-reaction">${reactionInput}</div>`;
         $html.find('.col.left').prepend(reactionBox);
     }
 
@@ -141,10 +138,10 @@ export function injectLancerHud(hud, html, actor)
             const primary = extra.color?.stops?.[0] ?? '#888888';
             const readOnly = extra.valueSource?.kind !== 'manual';
             const title = (extra.label || 'Extra') + ` (${value}/${max})` + (readOnly ? ' - read-only (path-bound)' : '');
-            return `<input type="text" class="la-hud-extra-input" data-entry-id="${_escAttr(extra.id)}" value="${value}" title="${_escAttr(title)}" ${readOnly ? 'readonly' : ''} style="width:40px;height:30px;font-size:20px;margin:2px;padding-inline:1px;text-align:center;border:1px solid ${_escAttr(primary)};${readOnly ? 'opacity:0.55;' : ''}">`;
+            return `<input type="text" class="la-hud-extra-input" data-entry-id="${_escAttr(extra.id)}" value="${value}" title="${_escAttr(title)}" ${readOnly ? 'readonly' : ''} style="border-color:${_escAttr(primary)};">`;
         }).join('');
 
-        const extraBlock = `<div class="attribute la-hud-extras" style="position:absolute;left:100%;top:50%;transform:translateY(-50%);width:50px;display:flex;flex-direction:column;justify-content:center;align-items:center;">${extraInputs}</div>`;
+        const extraBlock = `<div class="attribute la-hud-extras">${extraInputs}</div>`;
         const rightCol = $html.find('.col.right');
 
         if (rightCol.length)

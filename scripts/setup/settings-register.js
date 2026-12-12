@@ -25,7 +25,7 @@ export function getBoostOfferMode()
 export function registerSettings()
 {
     // Core
-    // LEGACY KEYS `reactionNotificationMode`, `reactionEditorBandFolded`. See the note on AutomationManager.
+    // LEGACY KEY `reactionNotificationMode`. See the note on AutomationManager.
     game.settings.register(MODULE_ID,'reactionNotificationMode', {
         name: 'LA.settings.reactionNotificationMode.name',
         hint: 'LA.settings.reactionNotificationMode.hint',
@@ -38,6 +38,22 @@ export function registerSettings()
             "owner": "LA.settings.reactionNotificationMode.choices.owner"
         },
         default: "both"
+    });
+
+    game.settings.register(MODULE_ID,'reminderShrinkDelay', {
+        name: 'LA.settings.reminderShrinkDelay.name',
+        hint: 'LA.settings.reminderShrinkDelay.hint',
+        scope: 'client',
+        config: false,
+        type: String,
+        choices: {
+            "0": "LA.settings.reminderShrinkDelay.choices.full",
+            "15": "LA.settings.reminderShrinkDelay.choices.15",
+            "30": "LA.settings.reminderShrinkDelay.choices.30",
+            "60": "LA.settings.reminderShrinkDelay.choices.60"
+        },
+        default: "15",
+        onChange: () => Hooks.callAll('lancer-automations.refreshReminderLane')
     });
 
     game.settings.register(MODULE_ID,'effectNotificationMode', {
@@ -75,13 +91,6 @@ export function registerSettings()
         config: false,
         type: Array,
         default: []
-    });
-
-    game.settings.register(MODULE_ID,'reactionEditorBandFolded', {
-        scope: 'client',
-        config: false,
-        type: Boolean,
-        default: false
     });
 
     game.settings.register(MODULE_ID,'consumeAction', {
@@ -546,6 +555,15 @@ export function registerSettings()
         default: false
     });
 
+    game.settings.register(MODULE_ID,'areaSideView', {
+        name: 'LA.settings.areaSideView.name',
+        hint: 'LA.settings.areaSideView.hint',
+        scope: 'client',
+        config: false,
+        type: Boolean,
+        default: false
+    });
+
     game.settings.register(MODULE_ID,'displayToolsToOthers', {
         name: 'LA.settings.displayToolsToOthers.name',
         hint: 'LA.settings.displayToolsToOthers.hint',
@@ -661,7 +679,17 @@ export function registerSettings()
         scope: 'client',
         config: false,
         type: Number,
-        range: { min: 0.1, max: 1, step: 0.05 },
+        range: { min: 0, max: 1, step: 0.05 },
+        default: 0.75
+    });
+
+    game.settings.register(MODULE_ID,'rangePulseEdgeOpacity', {
+        name: 'LA.settings.rangePulseEdgeOpacity.name',
+        hint: 'LA.settings.rangePulseEdgeOpacity.hint',
+        scope: 'client',
+        config: false,
+        type: Number,
+        range: { min: 0, max: 1, step: 0.05 },
         default: 0.75
     });
 
@@ -671,7 +699,7 @@ export function registerSettings()
         scope: 'client',
         config: false,
         type: Number,
-        range: { min: 1, max: 4, step: 0.25 },
+        range: { min: 0.25, max: 4, step: 0.25 },
         default: 1.25
     });
 
@@ -705,6 +733,19 @@ export function registerSettings()
             bracket: 'LA.settings.rangePulseStyle.choices.bracket'
         },
         default: 'inset'
+    });
+
+    game.settings.register(MODULE_ID,'tokenMarkStyle', {
+        name: 'LA.settings.tokenMarkStyle.name',
+        hint: 'LA.settings.tokenMarkStyle.hint',
+        scope: 'client',
+        config: false,
+        type: String,
+        choices: {
+            footprint: 'LA.settings.tokenMarkStyle.choices.footprint',
+            outline: 'LA.settings.tokenMarkStyle.choices.outline'
+        },
+        default: 'footprint'
     });
 
     game.settings.register(MODULE_ID,'rangePulseMotion', {

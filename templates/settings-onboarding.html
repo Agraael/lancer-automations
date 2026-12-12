@@ -1,27 +1,27 @@
-<form class="lancer-dialog-base la-onboarding-form" autocomplete="off" style="display:flex; flex-direction:column; height:100%; gap:0;">
+<div class="la-onboarding-form lancer-dialog-base">
 
-    <header class="lancer-dialog-header" style="margin-bottom:0; flex:0 0 auto;">
+    <header class="lancer-dialog-header la-onb-head">
         <div class="lancer-dialog-title">{{localize "LA.onboardingUi.lancerAutomationsSetup"}}</div>
         <div class="lancer-dialog-subtitle">{{localize "LA.onboardingUi.aFewYesNoQuestionsTo"}}</div>
     </header>
 
-    <div class="la-onb-body" style="flex:1 1 auto; overflow-y:auto; margin-top:8px; padding:4px 16px 12px;">
+    <div class="la-onb-body">
         {{#each pages}}
         <div class="la-onb-page" data-index="{{this.index}}" data-type="{{this.type}}"{{#if this.hidden}} style="display:none;"{{/if}}>
 
             {{#if this.isIntro}}
-            <div style="padding:6px 2px; line-height:1.55; color:var(--la-ink);">
-                <p style="margin:0 0 10px;">{{{localize "LA.onboardingUi.intro"}}}</p>
-                <p style="margin:0 0 10px;">{{{localize "LA.onboardingUi.introLater"}}}</p>
-                <div style="margin:12px 0 0; display:flex; align-items:center; gap:10px; padding:9px 11px; border-left:3px solid var(--primary-color, #782e22); background:color-mix(in srgb, var(--primary-color, #782e22) 8%, transparent);">
-                    <button type="button" class="la-onb-reco" style="width:auto; margin:0; flex:0 0 auto; background:var(--primary-color, #991e2a); border:1px solid var(--primary-color, #991e2a); color:#fff; padding:7px 16px; cursor:pointer; font-weight:bold; white-space:nowrap;"><i class="fas fa-wand-magic-sparkles"></i> {{localize "LA.onboardingUi.useRecommendedSetup"}}</button>
-                    <span style="font-size:0.85em; color:var(--la-ink-dim); line-height:1.4;">{{localize "LA.onboardingUi.myRecommendedAnswersForEverythingThen"}}</span>
+            <div class="la-onb-intro">
+                <p class="la-onb-para">{{{localize "LA.onboardingUi.intro"}}}</p>
+                <p class="la-onb-para">{{{localize "LA.onboardingUi.introLater"}}}</p>
+                <div class="la-onb-reco-row">
+                    <button type="button" class="la-onb-reco"><i class="fas fa-wand-magic-sparkles"></i> {{localize "LA.onboardingUi.useRecommendedSetup"}}</button>
+                    <span class="la-onb-reco-hint">{{localize "LA.onboardingUi.myRecommendedAnswersForEverythingThen"}}</span>
                 </div>
-                <div style="margin:12px 0 0; padding:9px 11px; border-left:3px solid var(--la-edge); background:rgba(0,0,0,0.03); font-size:0.9em; line-height:1.5;">
+                <div class="la-onb-import-tip">
                     {{{localize "LA.onboardingUi.importTip"}}}
                 </div>
                 {{#unless ../fcsActive}}
-                <div style="margin:12px 0 0; padding:9px 11px; border-left:3px solid var(--primary-color, #782e22); background:color-mix(in srgb, var(--primary-color, #782e22) 8%, transparent); font-size:0.9em; line-height:1.5;">
+                <div class="la-onb-fcs-tip">
                     {{{localize "LA.onboardingUi.fcsTip"}}}
                 </div>
                 {{/unless}}
@@ -29,44 +29,43 @@
             {{/if}}
 
             {{#if this.isGroup}}
-            <h2 style="border-bottom:1px solid var(--primary-color, #782e22); margin:4px 0 4px; font-size:1.05em; display:flex; align-items:center; gap:8px;">
+            <h2 class="la-onb-group-title">
                 <i class="{{this.icon}}"></i> {{this.label}}
             </h2>
-            <p style="margin:0 0 8px; font-size:0.85em; color:var(--la-ink-dim); line-height:1.45;">{{this.blurb}}</p>
+            <p class="la-onb-blurb">{{this.blurb}}</p>
             {{#if this.note}}
-            <div class="la-onb-note" style="margin:0 0 8px; padding:6px 8px; border-left:3px solid #ff6400; background:rgba(255,100,0,0.08); font-size:0.84em; line-height:1.45; color:var(--la-ink);">{{{this.note}}}</div>
+            <div class="la-onb-note">{{{this.note}}}</div>
             {{/if}}
 
             {{#each this.questions}}
-            <div class="la-onb-q{{#if this.advanced}} la-onb-adv{{/if}}" data-qid="{{this.id}}" {{#if this.needs}}data-needs="{{this.needs}}"{{/if}} data-original="{{this.originalValue}}" data-label="{{this.label}}" style="{{#if this.advanced}}display:none; {{/if}}padding:11px 0; border-bottom:1px solid color-mix(in srgb, var(--primary-color, #782e22) 15%, transparent);">
-                <div style="display:flex; align-items:flex-start; gap:12px;">
-                    <div style="flex:1 1 auto; min-width:0;">
-                        <div style="font-weight:bold; color:var(--la-ink); line-height:1.3;">{{this.label}}</div>
-                        <p style="margin:3px 0 0; font-size:0.84em; color:var(--la-ink-dim); line-height:1.45;">{{this.explain}}</p>
+            <div class="la-onb-q{{#if this.advanced}} la-onb-adv{{/if}}" data-qid="{{this.id}}" {{#if this.needs}}data-needs="{{this.needs}}"{{/if}} data-original="{{this.originalValue}}" data-label="{{this.label}}"{{#if this.advanced}} style="display:none;"{{/if}}>
+                <div class="la-onb-q-row">
+                    <div class="la-onb-q-text">
+                        <div class="la-onb-q-label">{{this.label}}</div>
+                        <p class="la-onb-q-explain">{{this.explain}}</p>
                         {{#if this.warn}}
-                        <p style="margin:4px 0 0; font-size:0.8em; color:#b35c00; line-height:1.4;"><i class="fas fa-triangle-exclamation"></i> {{this.warn}}</p>
+                        <p class="la-onb-q-warn"><i class="fas fa-triangle-exclamation"></i> {{this.warn}}</p>
                         {{/if}}
                         {{#if this.link}}
-                        <p style="margin:6px 0 0;">
-                            <a href="{{this.link.url}}" download target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:6px; font-size:0.8em; padding:3px 10px; border:1px solid var(--primary-color, #782e22); border-radius:3px; color:var(--primary-color, #782e22); text-decoration:none;"><i class="fas fa-download"></i> {{this.link.label}}</a>
+                        <p class="la-onb-q-link">
+                            <a href="{{this.link.url}}" download target="_blank" rel="noopener" class="la-onb-download"><i class="fas fa-download"></i> {{this.link.label}}</a>
                         </p>
                         {{/if}}
                     </div>
-                    <div style="flex:0 0 auto; display:flex; align-items:center; gap:14px; padding-top:1px;">
+                    <div class="la-onb-q-controls">
                         {{#if this.isChoice}}
-                        <select name="q.{{this.id}}" style="max-width:150px;">
+                        <select name="q.{{this.id}}" class="la-onb-select">
                             {{#each this.choices}}
                             <option value="{{this.value}}"{{#if this.selected}} selected{{/if}}>{{this.label}}</option>
                             {{/each}}
                         </select>
                         {{else}}
-                        <label style="cursor:pointer; white-space:nowrap;"><input type="radio" name="q.{{this.id}}" value="yes"{{#if this.isYes}} checked{{/if}}> {{localize "LA.onboardingUi.yes"}}</label>
-                        <label style="cursor:pointer; white-space:nowrap;"><input type="radio" name="q.{{this.id}}" value="no"{{#unless this.isYes}} checked{{/unless}}> {{localize "LA.onboardingUi.no"}}</label>
+                        <label class="la-onb-radio"><input type="radio" name="q.{{this.id}}" value="yes"{{#if this.isYes}} checked{{/if}}> {{localize "LA.onboardingUi.yes"}}</label>
+                        <label class="la-onb-radio"><input type="radio" name="q.{{this.id}}" value="no"{{#unless this.isYes}} checked{{/unless}}> {{localize "LA.onboardingUi.no"}}</label>
                         {{/if}}
 
                         {{#if this.forceable}}
-                        <label class="la-onb-force" title="{{localize 'LA.onboardingUi.forceTitle'}}"
-                               style="display:flex; align-items:center; gap:5px; font-size:0.76em; padding-left:12px; border-left:1px solid var(--la-edge); color:var(--la-ink-dim); white-space:nowrap;">
+                        <label class="la-onb-force" title="{{localize 'LA.onboardingUi.forceTitle'}}">
                             <input type="checkbox" name="fcs.{{this.id}}"{{#if this.forced}} checked{{/if}}>
                             <i class="fas fa-lock"></i> {{localize "LA.onboardingUi.force"}}
                         </label>
@@ -76,16 +75,16 @@
             </div>
             {{/each}}
             {{#if this.advCount}}
-            <button type="button" class="la-onb-more" style="width:auto; margin:10px 0 0; background:transparent; border:1px dashed var(--la-edge); color:var(--la-ink-dim); padding:5px 14px; cursor:pointer; font-size:0.82em;"><i class="fas fa-chevron-down"></i> {{this.moreLabel}}</button>
+            <button type="button" class="la-onb-more"><i class="fas fa-chevron-down"></i> {{this.moreLabel}}</button>
             {{/if}}
             {{/if}}
 
             {{#if this.isSummary}}
-            <div style="padding:14px 4px; line-height:1.55; color:var(--la-ink);">
-                <h2 style="border-bottom:1px solid var(--primary-color, #782e22); margin:0 0 10px; font-size:1.05em;"><i class="fas fa-flag-checkered"></i> {{localize "LA.onboardingUi.reviewYourChanges"}}</h2>
-                <p style="margin:0 0 10px;">{{{localize "LA.onboardingUi.summaryIntro"}}}</p>
-                <div class="la-onb-summary-list" style="margin:10px 0;"></div>
-                <p style="margin:0; font-size:0.85em; color:var(--la-ink-dim);">{{localize "LA.onboardingUi.reloadNote"}}</p>
+            <div class="la-onb-summary">
+                <h2 class="la-onb-summary-title"><i class="fas fa-flag-checkered"></i> {{localize "LA.onboardingUi.reviewYourChanges"}}</h2>
+                <p class="la-onb-para">{{{localize "LA.onboardingUi.summaryIntro"}}}</p>
+                <div class="la-onb-summary-list"></div>
+                <p class="la-onb-reload">{{localize "LA.onboardingUi.reloadNote"}}</p>
             </div>
             {{/if}}
 
@@ -93,13 +92,702 @@
         {{/each}}
     </div>
 
-    <footer class="la-onb-footer" style="flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 14px; border-top:1px solid var(--la-edge);">
-        <button type="button" class="la-onb-skip" style="width:auto; margin:0; flex:0 0 auto; background:transparent; border:1px solid var(--la-edge); color:var(--la-ink-dim); padding:5px 12px; cursor:pointer; font-size:0.85em; white-space:nowrap;">{{localize "LA.onboardingUi.skipSetup"}}</button>
-        <span class="la-onb-step" style="flex:1 1 auto; text-align:center; font-size:0.78em; color:var(--la-ink-dim);"></span>
-        <div style="flex:0 0 auto; display:flex; align-items:center; gap:8px;">
-            <button type="button" class="la-onb-back" style="visibility:hidden; width:auto; margin:0; flex:0 0 auto; background:rgba(0,0,0,0.04); border:1px solid var(--la-edge); color:var(--la-ink); padding:6px 16px; cursor:pointer; white-space:nowrap;"><i class="fas fa-arrow-left"></i> {{localize "LA.onboardingUi.back"}}</button>
-            <button type="button" class="la-onb-next" style="width:auto; margin:0; flex:0 0 auto; background:var(--primary-color, #991e2a); border:1px solid var(--primary-color, #991e2a); color:#fff; padding:6px 18px; cursor:pointer; font-weight:bold; white-space:nowrap;">{{localize "LA.onboardingUi.next"}} <i class="fas fa-arrow-right"></i></button>
+    <footer class="la-onb-footer">
+        <button type="button" class="la-onb-skip">{{localize "LA.onboardingUi.skipSetup"}}</button>
+        <span class="la-onb-step"></span>
+        <div class="la-onb-nav">
+            <button type="button" class="la-onb-back" style="visibility:hidden;"><i class="fas fa-arrow-left"></i> {{localize "LA.onboardingUi.back"}}</button>
+            <button type="button" class="la-onb-next">{{localize "LA.onboardingUi.next"}} <i class="fas fa-arrow-right"></i></button>
         </div>
     </footer>
 
-</form>
+<style>
+    @layer variables.base {
+        body.game .application:where(#lancer-automations-onboarding) {
+            --color-text-light-highlight: #f0f0e0;
+            --color-text-light-heading: #c9c7b8;
+            --color-text-light-primary: #b5b3a4;
+            --color-text-dark-primary: #191813;
+            --color-text-dark-secondary: #4b4a44;
+            --color-text-dark-header: #23221d;
+            --color-text-dark-inactive: #7a7971;
+            --color-text-selection: #f7f3e8;
+            --color-text-selection-bg: #777;
+            --color-text-primary: var(--color-text-dark-primary);
+            --color-text-emphatic: var(--color-text-dark-primary);
+            --color-text-light-0: #fff;
+            --color-text-light-1: #eee;
+            --color-text-light-2: #ddd;
+            --color-text-light-3: #ccc;
+            --color-text-light-4: #bbb;
+            --color-text-light-5: #aaa;
+            --color-text-light-6: #999;
+            --color-text-light-7: #888;
+            --color-text-dark-1: #111;
+            --color-text-dark-2: #222;
+            --color-text-dark-3: #444;
+            --color-text-dark-4: #555;
+            --color-text-dark-5: #666;
+            --color-text-dark-6: #777;
+            --color-border-light-1: #ddd;
+            --color-border-light-2: #999;
+            --color-border-dark-1: #111;
+            --color-border-dark-2: #222;
+            --color-border-dark-3: #333;
+            --color-border-dark-4: #444;
+            --color-border-dark-5: #666;
+            --color-shadow-dark: #000;
+            --color-underline-inactive: #7a7971;
+            --color-border-light-secondary: #c9c7b8;
+            --color-border-light-tertiary: #7a7971;
+            --color-border-dark: #000;
+            --color-border-dark-primary: #191813;
+            --color-border-dark-secondary: #23221d;
+            --color-border-dark-tertiary: #4b4a44;
+            --color-bg-btn-minor-inactive: #c9c7b8;
+            --color-bg-btn-minor-active: #b5b3a4;
+            --color-checkbox-checked: #666;
+            --sidebar-width: 300px;
+            --sidebar-header-height: 32px;
+            --sidebar-item-height: 48px;
+            --hotbar-width: 578px;
+            --macro-size: 50px;
+            --color-blind-bg: #f5eaf5;
+            --color-blind-border: #6b476b;
+            --color-emote-bg: #f3edde;
+            --color-emote-border: #887c5d;
+            --color-whisper-bg: #e8e8ef;
+            --color-whisper-border: #545469;
+            --form-field-height: 26px;
+            --font-primary: "Signika", sans-serif;
+            --line-height-12: 0.75rem;
+            --line-height-16: 1rem;
+            --line-height-20: 1.25rem;
+            --line-height-30: 1.875rem;
+            --background-parchment: url("/ui/parchment.jpg") repeat;
+        }
+    }
+
+    @layer applications {
+        #lancer-automations-onboarding {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            max-height: 100%;
+            justify-content: flex-start;
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: none;
+            overflow: visible;
+        }
+
+        #lancer-automations-onboarding .window-header {
+            cursor: var(--cursor-pointer);
+        }
+
+        #lancer-automations-onboarding .window-content {
+            justify-content: flex-start;
+            overflow: hidden auto;
+            backdrop-filter: none;
+        }
+
+        #lancer-automations-onboarding .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+
+    @layer compatibility.base {
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h2,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h4,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h3 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h2 {
+            font-size: 1.5em;
+            border-bottom: 1px solid var(--color-underline-header);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h3 {
+            font-size: 1.25em;
+            border-bottom: 1px solid var(--color-underline-header);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) a {
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) a[href] {
+            color: var(--color-text-hyperlink);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) p {
+            margin: 0.5em 0px;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="radio"] {
+            position: relative;
+            top: 2px;
+            margin: 0px 0px 0px 5px;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="checkbox"]:checked,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="radio"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) select {
+            height: calc(var(--form-field-height) + 1px);
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            padding: 0px 3px;
+            text-overflow: ellipsis;
+            font-family: inherit;
+            font-size: inherit;
+            color: inherit;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) option {
+            font-family: inherit;
+            background: var(--color-select-option-bg);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) button {
+            width: 100%;
+            margin: 0px 1px;
+            background: rgba(255, 255, 240, 0.8);
+            border: 1px solid var(--color-border-light-primary);
+            border-radius: 3px;
+            font-size: var(--font-size-14);
+            line-height: 28px;
+            font-family: var(--font-primary);
+            cursor: var(--cursor-pointer);
+            color: revert;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) button > i {
+            margin-right: 3px;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) button > * {
+            cursor: inherit;
+        }
+
+        body.game form.application:where(#lancer-automations-onboarding) :where(.window-content) button {
+            background: rgba(0, 0, 0, 0.1);
+            border: 2px groove var(--color-border-light-highlight);
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) {
+            line-height: normal;
+            background: url("/ui/denim075.png") repeat;
+            border-radius: 5px;
+            color: var(--color-text-light-highlight);
+            font-size: var(--font-size-14);
+            backdrop-filter: unset;
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) {
+            border: unset;
+            color-scheme: var(--color-scheme);
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) > * {
+            flex: 1 1 0%;
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) .window-content {
+            background: url("/ui/parchment.jpg") repeat;
+            padding: 8px;
+            color: var(--color-text-dark-primary);
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) .window-content > * {
+            flex: 1 1 0%;
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) :where(.window-content) .flexrow {
+            align-items: initial;
+        }
+
+        body.game .application.application:where(#lancer-automations-onboarding) .flexrow.window-header {
+            align-items: center;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h2,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h4,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h3 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) h4 {
+            font-size: revert;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) button {
+            display: unset;
+            height: unset;
+            min-height: unset;
+            padding: revert;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="checkbox"],
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="radio"] {
+            appearance: revert;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="checkbox"]::before,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="radio"]::before,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="checkbox"]::after,
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) input[type="radio"]::after {
+            content: unset;
+        }
+
+        body.game .application:where(#lancer-automations-onboarding) :where(.window-content) select {
+            width: auto;
+        }
+    }
+
+    @layer system.lancer.overrides {
+        .application:where(#lancer-automations-onboarding) header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+
+    @layer modules {
+        body.crlngn-ui.game .application:where(#lancer-automations-onboarding) {
+            --color-scrollbar-track: transparent;
+            --color-fieldset-border: var(--color-cool-4);
+            --color-ownership-none: var(--color-secondary);
+            --color-ownership-observer: #7a7971;
+            --color-ownership-owner: #b5b3a4;
+        }
+
+        body.crlngn-ui form.application:where(#lancer-automations-onboarding):not(.default.sheet):not(.pokerole) :where(.window-content) button {
+            background-color: var(--crlngn-button-bg);
+            border: 1px solid transparent;
+            color: var(--color-text-primary);
+            margin: 2px 0px;
+        }
+
+        #lancer-automations-onboarding .window-content {
+            font-family: inherit;
+        }
+
+        #lancer-automations-onboarding.lancer-dialog-base {
+            background: url("ui/denim075.png") repeat !important;
+            color: var(--color-text-light-highlight);
+        }
+    }
+
+    #lancer-automations-onboarding {
+        --background-parchment: url("/ui/parchment.jpg") repeat;
+        --color-bg-btn-minor-active: #b5b3a4;
+        --color-bg-btn-minor-inactive: #c9c7b8;
+        --color-blind-bg: #f5eaf5;
+        --color-blind-border: #6b476b;
+        --color-border-dark: #000;
+        --color-border-dark-1: #111;
+        --color-border-dark-2: #222;
+        --color-border-dark-3: #333;
+        --color-border-dark-4: #444;
+        --color-border-dark-5: #666;
+        --color-border-dark-primary: #191813;
+        --color-border-dark-secondary: #23221d;
+        --color-border-dark-tertiary: #4b4a44;
+        --color-border-highlight: rgba(68,147,173,1);
+        --color-border-highlight-alt: rgba(68,147,173,.9);
+        --color-border-light-1: #ddd;
+        --color-border-light-2: #999;
+        --color-border-light-highlight: rgba(68,147,173,1);
+        --color-border-light-primary: rgba(90,120,150,.5);
+        --color-border-light-secondary: #c9c7b8;
+        --color-border-light-tertiary: #7a7971;
+        --color-checkbox-checked: #666;
+        --color-emote-bg: #f3edde;
+        --color-emote-border: #887c5d;
+        --color-form-hint: #8e8e9e;
+        --color-form-hint-hover: #bbbbca;
+        --color-form-label: #bbbbca;
+        --color-form-label-hover: #e6e6ef;
+        --color-highlights: rgb(68,147,173);
+        --color-highlights-15: rgba(68,147,173,.15);
+        --color-highlights-25: rgba(68,147,173,.25);
+        --color-highlights-50: rgba(68,147,173,.5);
+        --color-highlights-75: rgba(68,147,173,.75);
+        --color-highlights-90: rgba(68,147,173,.9);
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-scrollbar-border: rgba(68,147,173,.75);
+        --color-select-option-bg: #dad8cc;
+        --color-shadow-dark: #000;
+        --color-shadow-highlight: rgba(90,120,150,.5);
+        --color-shadow-primary: rgba(68,147,173,.5);
+        --color-tabs-border: #8e8e9e;
+        --color-text-accent: rgb(68,147,173);
+        --color-text-dark-1: #111;
+        --color-text-dark-2: #222;
+        --color-text-dark-3: #444;
+        --color-text-dark-4: #555;
+        --color-text-dark-5: #666;
+        --color-text-dark-6: #777;
+        --color-text-dark-header: #23221d;
+        --color-text-dark-inactive: #7a7971;
+        --color-text-dark-primary: #191813;
+        --color-text-dark-secondary: #4b4a44;
+        --color-text-hyperlink: rgb(87,172,201);
+        --color-text-light-0: #fff;
+        --color-text-light-1: #eee;
+        --color-text-light-2: #ddd;
+        --color-text-light-3: #ccc;
+        --color-text-light-4: #bbb;
+        --color-text-light-5: #aaa;
+        --color-text-light-6: #999;
+        --color-text-light-7: #888;
+        --color-text-light-heading: #c9c7b8;
+        --color-text-light-highlight: #f0f0e0;
+        --color-text-light-primary: #b5b3a4;
+        --color-underline-active: rgba(68,147,173,1);
+        --color-underline-header: rgba(68,147,173,1);
+        --color-underline-inactive: #7a7971;
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --color-warm-3: rgb(60,120,146);
+        --color-whisper-bg: #e8e8ef;
+        --color-whisper-border: #545469;
+        --control-active-border-color: rgb(68,147,173);
+        --font-primary: "Signika", sans-serif;
+        --form-field-height: 26px;
+        --headerHeight: 30px;
+        --hotbar-width: 578px;
+        --line-height-12: 0.75rem;
+        --line-height-16: 1rem;
+        --line-height-20: 1.25rem;
+        --line-height-30: 1.875rem;
+        --macro-size: 50px;
+        --paddingX: 1.5rem;
+        --paddingY: 1rem;
+        --sidebar-header-height: 32px;
+        --sidebar-item-height: 48px;
+        --toggle-active-bg-color: rgba(68,147,173,.5);
+        --toggle-active-border-color: rgba(68,147,173,.75);
+    }
+
+    #lancer-automations-onboarding .la-onboarding-form {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        gap: 0;
+    }
+
+    #lancer-automations-onboarding .la-onb-head {
+        margin-bottom: 0;
+        flex: 0 0 auto;
+    }
+
+    #lancer-automations-onboarding .la-onb-body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        margin-top: 8px;
+        padding: 4px 16px 12px;
+    }
+
+    #lancer-automations-onboarding .la-onb-intro {
+        padding: 6px 2px;
+        line-height: 1.55;
+        color: var(--la-ink);
+    }
+
+    #lancer-automations-onboarding .la-onb-para {
+        margin: 0 0 10px;
+    }
+
+    #lancer-automations-onboarding .la-onb-reco-row {
+        margin: 12px 0 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 11px;
+        border-left: 3px solid var(--primary-color, #782e22);
+        background: color-mix(in srgb, var(--primary-color, #782e22) 8%, transparent);
+    }
+
+    #lancer-automations-onboarding .la-onb-reco {
+        width: auto;
+        margin: 0;
+        flex: 0 0 auto;
+        background: var(--primary-color, #991e2a);
+        border: 1px solid var(--primary-color, #991e2a);
+        color: #fff;
+        padding: 7px 16px;
+        cursor: pointer;
+        font-weight: bold;
+        white-space: nowrap;
+    }
+
+    #lancer-automations-onboarding .la-onb-reco-hint {
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+        line-height: 1.4;
+    }
+
+    #lancer-automations-onboarding .la-onb-import-tip {
+        margin: 12px 0 0;
+        padding: 9px 11px;
+        border-left: 3px solid var(--la-edge);
+        background: rgba(0,0,0,0.03);
+        font-size: 0.9em;
+        line-height: 1.5;
+    }
+
+    #lancer-automations-onboarding .la-onb-fcs-tip {
+        margin: 12px 0 0;
+        padding: 9px 11px;
+        border-left: 3px solid var(--primary-color, #782e22);
+        background: color-mix(in srgb, var(--primary-color, #782e22) 8%, transparent);
+        font-size: 0.9em;
+        line-height: 1.5;
+    }
+
+    #lancer-automations-onboarding .la-onb-group-title {
+        border-bottom: 1px solid var(--primary-color, #782e22);
+        margin: 4px 0 4px;
+        font-size: 1.05em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    #lancer-automations-onboarding .la-onb-blurb {
+        margin: 0 0 8px;
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+        line-height: 1.45;
+    }
+
+    #lancer-automations-onboarding .la-onb-note {
+        margin: 0 0 8px;
+        padding: 6px 8px;
+        border-left: 3px solid #ff6400;
+        background: rgba(255,100,0,0.08);
+        font-size: 0.84em;
+        line-height: 1.45;
+        color: var(--la-ink);
+    }
+
+    #lancer-automations-onboarding .la-onb-q {
+        padding: 11px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--primary-color, #782e22) 15%, transparent);
+    }
+
+    #lancer-automations-onboarding .la-onb-q-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-text {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-label {
+        font-weight: bold;
+        color: var(--la-ink);
+        line-height: 1.3;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-explain {
+        margin: 3px 0 0;
+        font-size: 0.84em;
+        color: var(--la-ink-dim);
+        line-height: 1.45;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-warn {
+        margin: 4px 0 0;
+        font-size: 0.8em;
+        color: #b35c00;
+        line-height: 1.4;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-link {
+        margin: 6px 0 0;
+    }
+
+    #lancer-automations-onboarding .la-onb-download {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.8em;
+        padding: 3px 10px;
+        border: 1px solid var(--primary-color, #782e22);
+        border-radius: 3px;
+        color: var(--la-accent-text);
+        text-decoration: none;
+    }
+
+    #lancer-automations-onboarding .la-onb-q-controls {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-top: 1px;
+    }
+
+    #lancer-automations-onboarding .la-onb-select {
+        max-width: 150px;
+    }
+
+    #lancer-automations-onboarding .la-onb-radio {
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    #lancer-automations-onboarding .la-onb-force {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.76em;
+        padding-left: 12px;
+        border-left: 1px solid var(--la-edge);
+        color: var(--la-ink-dim);
+        white-space: nowrap;
+    }
+
+    #lancer-automations-onboarding .la-onb-more {
+        width: auto;
+        margin: 10px 0 0;
+        background: transparent;
+        border: 1px dashed var(--la-edge);
+        color: var(--la-ink-dim);
+        padding: 5px 14px;
+        cursor: pointer;
+        font-size: 0.82em;
+    }
+
+    #lancer-automations-onboarding .la-onb-summary {
+        padding: 14px 4px;
+        line-height: 1.55;
+        color: var(--la-ink);
+    }
+
+    #lancer-automations-onboarding .la-onb-summary-title {
+        border-bottom: 1px solid var(--primary-color, #782e22);
+        margin: 0 0 10px;
+        font-size: 1.05em;
+    }
+
+    #lancer-automations-onboarding .la-onb-summary-list {
+        margin: 10px 0;
+    }
+
+    #lancer-automations-onboarding .la-onb-reload {
+        margin: 0;
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+    }
+
+    #lancer-automations-onboarding .la-onb-footer {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 14px;
+        border-top: 1px solid var(--la-edge);
+    }
+
+    #lancer-automations-onboarding .la-onb-skip {
+        width: auto;
+        margin: 0;
+        flex: 0 0 auto;
+        background: transparent;
+        border: 1px solid var(--la-edge);
+        color: var(--la-ink-dim);
+        padding: 5px 12px;
+        cursor: pointer;
+        font-size: 0.85em;
+        white-space: nowrap;
+    }
+
+    #lancer-automations-onboarding .la-onb-step {
+        flex: 1 1 auto;
+        text-align: center;
+        font-size: 0.78em;
+        color: var(--la-ink-dim);
+    }
+
+    #lancer-automations-onboarding .la-onb-nav {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    #lancer-automations-onboarding .la-onb-back {
+        width: auto;
+        margin: 0;
+        flex: 0 0 auto;
+        background: rgba(0,0,0,0.04);
+        border: 1px solid var(--la-edge);
+        color: var(--la-ink);
+        padding: 6px 16px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    #lancer-automations-onboarding .la-onb-next {
+        width: auto;
+        margin: 0;
+        flex: 0 0 auto;
+        background: var(--primary-color, #991e2a);
+        border: 1px solid var(--primary-color, #991e2a);
+        color: #fff;
+        padding: 6px 18px;
+        cursor: pointer;
+        font-weight: bold;
+        white-space: nowrap;
+    }
+</style>
+</div>

@@ -1,0 +1,27 @@
+<div class="battelog-debug-head">
+    {{#if combats}}<select class="battelog-debug-combat">{{#each combats}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}{{#if active}} (active){{/if}}</option>{{/each}}</select>{{/if}}
+    <span>ROUND {{round}} · SEQ {{seq}} · {{eventCount}} EVENTS</span>
+    <span class="battelog-debug-tools">
+        <a class="battelog-debug-copy" title="Copy raw telemetry JSON"><i class="fas fa-copy"></i></a>
+        <a class="battelog-debug-refresh" title="Refresh"><i class="fas fa-rotate"></i></a>
+    </span>
+</div>
+<table class="battelog-debug-table">
+    <thead><tr><th>bucket</th><th>name</th><th>tokenId</th><th class="battelog-debug-num">events</th></tr></thead>
+    <tbody>{{#each rows}}
+        <tr>
+            <td style="color:{{color}};">{{bucket}}</td>
+            <td>{{name}}{{#if destroyed}} <i class="fas fa-skull" title="destroyed"></i>{{/if}}</td>
+            <td class="battelog-debug-id" title="actorId: {{actorId}}">{{tokenId}}</td>
+            <td class="battelog-debug-num">{{count}}</td>
+        </tr>{{/each}}</tbody>
+</table>
+<div class="battelog-debug-chips">{{#each chips}}<span class="battelog-debug-chip{{#if off}} off{{/if}}" data-type="{{type}}">{{type}} <b>{{count}}</b></span>{{/each}}</div>
+<div class="battelog-debug-feed">{{#each feed}}
+    <div class="battelog-debug-line">
+        <span class="battelog-debug-round">R{{round}}</span>
+        <span class="battelog-debug-seq">#{{seq}}</span>
+        <span class="battelog-debug-type">{{type}}</span>
+        <span class="battelog-debug-owner" style="color:{{color}};">{{owner}}</span>
+        {{{payload}}}
+    </div>{{else}}<div class="battelog-debug-empty">No events yet.</div>{{/each}}</div>

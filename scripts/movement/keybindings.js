@@ -8,6 +8,7 @@ import { localize } from '../tools/string-utils.js';
 import { parseAction } from './movement-actions.js';
 
 let _forceFree = false;
+let _holdFree = false;
 let _forceDebug = false;
 let _pathfindOverride = null;
 let _elevationModeOverride = null;
@@ -92,6 +93,11 @@ function dragPreviewActive()
 export function isForceFreeMovement()
 {
     return _forceFree;
+}
+
+export function isFreeActionHeld()
+{
+    return _holdFree;
 }
 
 export function isForceDebugMovement()
@@ -235,16 +241,35 @@ function refreshActiveDragPreviews({ replan = false } = {})
     }
 }
 
+function releaseFreeHold()
+{
+    if (!_holdFree)
+        return false;
+    _holdFree = false;
+    Hooks.callAll(`${MODULE_ID}.freeKeyChanged`, false);
+    return true;
+}
+
 Hooks.once('init', () =>
 {
+    window.addEventListener('blur', releaseFreeHold);
+
     game.keybindings.register(MODULE_ID, 'freeMovement', {
         name: 'LA.keybindings.freeMovement.name',
         hint: 'LA.keybindings.freeMovement.hint',
         editable: [{ key: 'KeyV' }],
         onDown: () =>
         {
+            if (!dragPreviewActive())
+            {
+                _holdFree = true;
+                Hooks.callAll(`${MODULE_ID}.freeKeyChanged`, true);
+                return true;
+            }
+
             _forceFree = !_forceFree; refreshActiveDragPreviews(); toggleKeyFeedback(_forceFree ? 'LA.dragFeedback.freeOn' : 'LA.dragFeedback.freeOff'); Hooks.callAll(`${MODULE_ID}.freeKeyChanged`, _forceFree); return true;
         },
+        onUp: () => releaseFreeHold(),
         repeat: false,
         precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY
     });
@@ -252,7 +277,7 @@ Hooks.once('init', () =>
     game.keybindings.register(MODULE_ID, 'debugMovement', {
         name: 'LA.keybindings.debugMovement.name',
         hint: 'LA.keybindings.debugMovement.hint',
-        editable: [{ key: 'KeyB' }],
+        editable: [{ key: 'KeyB', modifiers: ['SHIFT'] }],
         onDown: () =>
         {
             _forceDebug = !_forceDebug; refreshActiveDragPreviews({ replan: true }); toggleKeyFeedback(_forceDebug ? 'LA.dragFeedback.debugOn' : 'LA.dragFeedback.debugOff'); return true;

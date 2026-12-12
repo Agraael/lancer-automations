@@ -31,7 +31,7 @@ function _specInfo(spec)
 {
     const data = buildDeployableData(spec);
     const art = deployableArtEnabled() && !spec.img ? deployableArtChanges(data)?.img : null;
-    return { name: data.name, img: art ?? data.img, activation: data.system.activation, type: data.system.type };
+    return { name: data.name, img: art ?? data.img, activation: data.system.activation, type: data.system.type, instances: data.system.instances ?? null };
 }
 
 /**
@@ -300,8 +300,8 @@ Hooks.on('lancer-automations.clearCaches', () =>
 });
 
 /**
- * Cache lid -> { name, img, activation, type }, filled lazily by `getDeployableInfo`.
- * @type {Map<string, { name: string, img: string, activation: string | null, type: string | null } | null>}
+ * Cache lid -> { name, img, activation, type, instances }, filled lazily by `getDeployableInfo`.
+ * @type {Map<string, { name: string, img: string, activation: string | null, type: string | null, instances: number | null } | null>}
  */
 const _deployableInfoCache = new Map();
 
@@ -328,7 +328,7 @@ function _findWorldDeployable(lid, ownerActor)
  * Synchronous read from the deployable info cache (populated by `getDeployableInfo`).
  * Returns null if not yet cached, call `getDeployableInfo` first to warm it.
  * @param {string} lid
- * @returns {{ name: string, img: string, activation: string | null, type: string | null } | null}
+ * @returns {{ name: string, img: string, activation: string | null, type: string | null, instances: number | null } | null}
  */
 export function getDeployableInfoSync(lid, ownerActor = null)
 {
@@ -341,7 +341,7 @@ export function getDeployableInfoSync(lid, ownerActor = null)
         {
             const doc = /** @type {any} */ (fromUuidSync(lid));
             if (doc?.documentName === 'Actor')
-                return { name: doc.name, img: doc.img, activation: doc.system?.activation ?? null, type: doc.system?.type ?? null };
+                return { name: doc.name, img: doc.img, activation: doc.system?.activation ?? null, type: doc.system?.type ?? null, instances: doc.system?.instances ?? null };
         }
         catch
         { /* fall through */ }
@@ -349,7 +349,7 @@ export function getDeployableInfoSync(lid, ownerActor = null)
 
     const worldActor = _findWorldDeployable(lid, ownerActor);
     if (worldActor)
-        return { name: worldActor.name, img: worldActor.img, activation: worldActor.system?.activation ?? null, type: worldActor.system?.type ?? null };
+        return { name: worldActor.name, img: worldActor.img, activation: worldActor.system?.activation ?? null, type: worldActor.system?.type ?? null, instances: worldActor.system?.instances ?? null };
 
     const spec = findDeployableSpec(lid, { actor: ownerActor });
     if (spec)
@@ -360,11 +360,11 @@ export function getDeployableInfoSync(lid, ownerActor = null)
 /**
  * Get the name and img for a deployable LID.
  * Checks world actors first (sync), then the cache, then async-resolves from compendium and caches.
- * Returns a plain `{ name, img, activation, type }` object, never the full Actor to keep it lightweight.
+ * Returns a plain `{ name, img, activation, type, instances }` object, never the full Actor to keep it lightweight.
  *
  * @param {string} lid
  * @param {any} [ownerActor] - Used by resolveDeployable for folder search
- * @returns {Promise<{ name: string, img: string, activation: string | null, type: string | null } | null>}
+ * @returns {Promise<{ name: string, img: string, activation: string | null, type: string | null, instances: number | null } | null>}
  */
 export async function getDeployableInfo(lid, ownerActor = null)
 {
@@ -374,7 +374,7 @@ export async function getDeployableInfo(lid, ownerActor = null)
     // World actor takes priority: most accurate, no cache needed
     const worldActor = _findWorldDeployable(lid, ownerActor);
     if (worldActor)
-        return { name: worldActor.name, img: worldActor.img, activation: worldActor.system?.activation ?? null, type: worldActor.system?.type ?? null };
+        return { name: worldActor.name, img: worldActor.img, activation: worldActor.system?.activation ?? null, type: worldActor.system?.type ?? null, instances: worldActor.system?.instances ?? null };
 
     const spec = findDeployableSpec(lid, { actor: ownerActor });
     if (spec)
@@ -385,7 +385,7 @@ export async function getDeployableInfo(lid, ownerActor = null)
     const resolved = await resolveDeployable(lid, ownerActor);
 
     const info = resolved.deployable
-        ? { name: resolved.deployable.name, img: resolved.deployable.img, activation: resolved.deployable.system?.activation ?? null, type: resolved.deployable.system?.type ?? null }
+        ? { name: resolved.deployable.name, img: resolved.deployable.img, activation: resolved.deployable.system?.activation ?? null, type: resolved.deployable.system?.type ?? null, instances: resolved.deployable.system?.instances ?? null }
         : null;
 
     _deployableInfoCache.set(lid, info);

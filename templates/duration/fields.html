@@ -1,0 +1,7 @@
+<div class="la-dur-tool" data-dur-prefix="{{prefix}}">
+    <select id="{{prefix}}-duration" class="la-dur-select" title="Duration">{{> "modules/lancer-automations/templates/effect-manager/options.html" durationOptions}}</select>
+    <span class="dur-opts la-dur-originpart la-dur-of">of</span>
+    <select id="{{prefix}}-origin" class="dur-opts la-dur-originpart la-dur-origin" title="Duration origin token">{{> "modules/lancer-automations/templates/effect-manager/origin-options.html" originGroups}}</select>
+    <button type="button" class="token-picker-btn dur-opts la-dur-originpart la-dur-pick" data-target="{{prefix}}-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+    <input type="number" id="{{prefix}}-turns" value="1" min="0" class="dur-opts la-dur-turns" title="Turns. 0 = next matching trigger">
+</div>

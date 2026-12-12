@@ -1,4 +1,4 @@
-<form class="{{cssClass}}" autocomplete="off">
+<div class="downtime-sheet-form {{cssClass}}">
   {{! Sheet Header }}
   <header class="sheet-header card clipped-bot">
     <h1 class="name">
@@ -11,7 +11,7 @@
       >
     </h1>
     {{{ref-portrait-img item.img "img" item}}}
-    <div class="header-details" style="padding-left: 1em; padding-right: 1em">
+    <div class="header-details la-dt-header-details">
       {{{std-text-input "system.lid" label="LID"}}}
       {{{std-checkbox "system.rollable" label="ROLLABLE"}}}
       {{{std-checkbox "system.hidden" label="HIDDEN"}}}
@@ -24,26 +24,350 @@
     <div class="card clipped">
       <div class="lancer-header lancer-primary submajor">{{localize "LA.downtimeSheet.results"}}</div>
       {{#each item.system.results}}
-      <div style="display: flex; gap: 6px; align-items: flex-start; padding: 4px 8px;">
-        <div style="display: flex; flex-direction: column; gap: 3px;">
-          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75em;">MIN
-            <input type="number" name="system.results.{{@index}}.min" value="{{this.min}}" title="Roll range minimum" style="width: 52px;">
+      <div class="la-dt-result-row">
+        <div class="la-dt-range-col">
+          <label class="la-dt-range-label">MIN
+            <input type="number" name="system.results.{{@index}}.min" value="{{this.min}}" title="Roll range minimum" class="la-dt-range-input">
           </label>
-          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75em;">MAX
-            <input type="number" name="system.results.{{@index}}.max" value="{{this.max}}" title="Roll range maximum (0 = always applies, no roll)" style="width: 52px;">
+          <label class="la-dt-range-label">MAX
+            <input type="number" name="system.results.{{@index}}.max" value="{{this.max}}" title="Roll range maximum (0 = always applies, no roll)" class="la-dt-range-input">
           </label>
         </div>
-        <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+        <div class="la-dt-text-col">
           <input type="text" name="system.results.{{@index}}.short" value="{{this.short}}" placeholder="Short outcome">
           <textarea name="system.results.{{@index}}.long" rows="2" placeholder="Pilot flavor (journal report)">{{this.long}}</textarea>
           <textarea name="system.results.{{@index}}.info" rows="2" placeholder="Rules outcome">{{this.info}}</textarea>
         </div>
-        <a class="la-del-result" data-index="{{@index}}" title="Remove result"><i class="fas fa-trash"></i></a>
+        <a class="la-del-result" data-action="deleteResult" data-index="{{@index}}" title="Remove result"><i class="fas fa-trash"></i></a>
       </div>
       {{/each}}
-      <div style="padding: 4px 8px;">
-        <a class="la-add-result"><i class="fas fa-plus"></i> {{localize "LA.downtimeSheet.addResult"}}</a>
+      <div class="la-dt-add-row">
+        <a class="la-add-result" data-action="addResult"><i class="fas fa-plus"></i> {{localize "LA.downtimeSheet.addResult"}}</a>
       </div>
     </div>
   </section>
-</form>
+<style>
+    @layer applications {
+        .la-downtime-sheet {
+            max-height: 100%;
+            max-width: 100%;
+            display: flex;
+            flex-flow: column;
+            justify-content: flex-start;
+            background: var(--background);
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: blur(4px);
+            border-radius: 8px;
+            z-index: var(--z-index-app);
+            transform-origin: left top;
+        }
+        .la-downtime-sheet {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            z-index: var(--z-index-window);
+            border: 2px solid var(--color-border);
+        }
+        .la-downtime-sheet .window-header {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 0.5rem;
+            flex: 0 0 calc(var(--headerHeight) + 0.5rem);
+            overflow: hidden;
+            padding: 0px 1rem;
+            border-bottom: 2px groove var(--color-cool-4);
+            cursor: var(--cursor-pointer);
+        }
+        .la-downtime-sheet .window-content {
+            display: flex;
+            flex-flow: column;
+            justify-content: flex-start;
+            padding: var(--paddingY) var(--paddingX);
+            overflow: hidden auto;
+        }
+        .la-downtime-sheet {
+            backdrop-filter: none;
+        }
+    }
+    @layer compatibility {
+        body.game .sheet.la-downtime-sheet {
+            display: flex;
+            flex-direction: column;
+        }
+        body.game .sheet.la-downtime-sheet .window-content header.sheet-header {
+            display: flex;
+            align-items: center;
+        }
+        body.game .sheet.la-downtime-sheet .window-content header.sheet-header img {
+            flex: 0 0 64px;
+            height: 64px;
+            margin-right: 6px;
+        }
+        body.game .sheet.la-downtime-sheet .window-content header.sheet-header h1 {
+            flex: 1 1 0%;
+            margin: 0px;
+            border-bottom-width: medium;
+            border-bottom-style: none;
+            border-bottom-color: currentcolor;
+        }
+        body.game .sheet.la-downtime-sheet .window-content header.sheet-header h1 input {
+            height: 48px;
+            line-height: 48px;
+            margin: 8px 2%;
+            width: 96%;
+        }
+        body.game .sheet.la-downtime-sheet .window-content img[data-edit] {
+            cursor: var(--cursor-pointer);
+        }
+    }
+    @layer compatibility.base {
+        body.game .la-downtime-sheet .window-content h1,
+        body.game .la-downtime-sheet .window-content h4 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+        body.game .la-downtime-sheet .window-content h1 {
+            font-size: 2em;
+            border-bottom: 2px solid var(--color-underline-header);
+        }
+        body.game .la-downtime-sheet .window-content a {
+            cursor: var(--cursor-pointer);
+        }
+        body.game .la-downtime-sheet .window-content img {
+            box-sizing: border-box;
+            border: 1px solid var(--color-border-dark);
+            border-radius: 2px;
+            max-width: 100%;
+        }
+        body.game .la-downtime-sheet .window-content input[type="text"],
+        body.game .la-downtime-sheet .window-content input[type="number"] {
+            width: calc(100% - 2px);
+            min-width: 20px;
+            height: var(--form-field-height);
+            background: rgba(0, 0, 0, 0.05);
+            padding: 1px 3px;
+            margin: 0px;
+            color: var(--color-text-dark-primary);
+            font-family: inherit;
+            font-size: inherit;
+            text-align: inherit;
+            line-height: inherit;
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            user-select: text;
+        }
+        body.game .la-downtime-sheet .window-content input[type="number"]::-webkit-inner-spin-button,
+        body.game .la-downtime-sheet .window-content input[type="number"]::-webkit-outer-spin-button {
+            appearance: none;
+        }
+        body.game .la-downtime-sheet .window-content input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+        body.game .la-downtime-sheet .window-content input[type="checkbox"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+        body.game .la-downtime-sheet .window-content textarea {
+            width: 100%;
+            min-height: 50px;
+            padding: 5px;
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-dark);
+            border-radius: 3px;
+            color: var(--color-text-dark-primary);
+            font-family: var(--font-monospace);
+            user-select: text;
+        }
+        body.game .la-downtime-sheet .window-content textarea:read-only {
+            color: var(--color-text-dark-secondary);
+            box-shadow: none;
+        }
+        body.game .la-downtime-sheet .window-content input:disabled {
+            border-width: medium;
+            border-style: none;
+            border-color: currentcolor;
+            border-image: none;
+            color: var(--color-text-dark-secondary);
+        }
+        body.game .la-downtime-sheet .window-content input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+        body.game .la-downtime-sheet {
+            line-height: normal;
+            background: url("/ui/denim075.png") repeat;
+            border-radius: 5px;
+            color: var(--color-text-light-highlight);
+            font-size: var(--font-size-14);
+            backdrop-filter: unset;
+        }
+        body.game .la-downtime-sheet.application {
+            border: unset;
+            color-scheme: var(--color-scheme);
+        }
+        body.game .la-downtime-sheet.application > * {
+            flex: 1 1 0%;
+        }
+        body.game .la-downtime-sheet.application .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+        body.game .la-downtime-sheet.application .window-content {
+            background: url("/ui/parchment.jpg") repeat;
+            padding: 8px;
+            color: var(--color-text-dark-primary);
+        }
+        body.game .la-downtime-sheet.application .window-content > * {
+            flex: 1 1 0%;
+        }
+        body.game .la-downtime-sheet.application .window-content .flexrow {
+            align-items: initial;
+        }
+        body.game .la-downtime-sheet.application .flexrow.window-header {
+            align-items: center;
+        }
+        body.game .la-downtime-sheet .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+        body.game .la-downtime-sheet .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+        body.game .la-downtime-sheet .window-content h1,
+        body.game .la-downtime-sheet .window-content h4 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+        body.game .la-downtime-sheet .window-content h4 {
+            font-size: revert;
+        }
+        body.game .la-downtime-sheet .window-content input[type="checkbox"] {
+            appearance: revert;
+        }
+        body.game .la-downtime-sheet .window-content input[type="checkbox"]::before,
+        body.game .la-downtime-sheet .window-content input[type="checkbox"]::after {
+            content: unset;
+        }
+    }
+    @layer system.lancer.overrides {
+        .la-downtime-sheet header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+    @layer modules {
+        body.crlngn-ui .la-downtime-sheet .window-content textarea {
+            color: var(--color-text-primary);
+        }
+    }
+    @layer applications {
+        .application.la-downtime-sheet {
+            overflow: visible;
+        }
+        .application.la-downtime-sheet .window-content {
+            backdrop-filter: none;
+        }
+        .application.la-downtime-sheet .window-header {
+            background: none;
+            font-size: var(--font-size-14);
+        }
+        .application.la-downtime-sheet .window-title {
+            color: inherit;
+            font-size: inherit;
+        }
+        .application.la-downtime-sheet .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+    @layer system {
+        .application.la-downtime-sheet:not(#chat-popout) .window-content h1 {
+            margin-top: 0;
+        }
+        .application.lancer.la-downtime-sheet .lancer-header {
+            padding: 0 10px;
+        }
+        .application.la-downtime-sheet:not(#chat-popout) .window-content input[type="checkbox"]:checked {
+            --checkbox-checked-color: var(--color-warm-1);
+            --checkbox-disabled-color: var(--color-cool-3);
+            --checkbox-background-color: var(--color-dark-6);
+        }
+        .application.la-downtime-sheet:not(#chat-popout) .window-content input[type="checkbox"]:checked:is(:disabled, [readonly]) {
+            --checkbox-disabled-color: var(--color-dark-6);
+            --checkbox-background-color: var(--checkbox-disabled-color);
+            --checkbox-checked-color: var(--checkbox-disabled-color);
+        }
+    }
+    .application.la-downtime-sheet:not(#\#) {
+        --color-border-dark: #000;
+        --color-border-dark-1: #111;
+        --color-border-light-tertiary: #7a7971;
+        --color-checkbox-checked: #666;
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-text-dark-primary: #191813;
+        --color-text-dark-secondary: #4b4a44;
+        --color-text-light-highlight: #f0f0e0;
+        --color-underline-header: rgba(68,147,173,1);
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --font-primary: "Signika", sans-serif;
+        --form-field-height: 26px;
+        --paddingX: 1.5rem;
+        --paddingY: 1rem;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-header-details {
+        padding-left: 1em;
+        padding-right: 1em;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-result-row {
+        display: flex;
+        gap: 6px;
+        align-items: flex-start;
+        padding: 4px 8px;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-range-col {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-range-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.75em;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-range-input {
+        width: 52px;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-text-col {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .application.la-downtime-sheet:not(#\#) .la-dt-add-row {
+        padding: 4px 8px;
+    }
+</style>
+</div>

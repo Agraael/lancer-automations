@@ -1,0 +1,12 @@
+
+        <div class="lancer-scroll la-extras-list is-bars">{{#each rows}}
+                <div class="la-tah-pick la-extras-entry la-extras-row" style="border-left-color:{{{swatch}}};">
+                    <span class="la-extras-swatch" style="background:{{{swatch}}};"></span>
+                    <span class="la-extras-name">{{{label}}}
+                        <span class="la-extras-dim is-gap">{{{summary}}}</span>
+                    </span>
+                    {{{tierGate}}}
+                    <span class="la-extras-remove-bar la-extras-tool is-danger" data-id="{{id}}" title="Remove"><i class="fas fa-trash"></i></span>
+                </div>{{else}}<div class="la-extras-empty">No extra resources linked here.</div>{{/each}}</div>
+        {{#unless settingOn}}<div class="la-extras-hint">Custom Token Stat Bars are disabled. Enable them in module settings to render these on tokens. Data is still saved.</div>{{/unless}}
+    

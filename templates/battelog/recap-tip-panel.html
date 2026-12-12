@@ -1,0 +1,14 @@
+
+<div class="battelog-tip-panel align-{{align}}{{#if extraClass}} {{extraClass}}{{/if}}">
+    <div class="battelog-tip-title">{{title}}</div>
+    <div class="battelog-tip-rows">{{#each rows}}
+        <div class="battelog-tip-row{{#if sep}} sep{{/if}}">
+            <span class="battelog-tip-k">
+                {{#if dot}}<span class="battelog-tip-dot" style="background:{{dot}};"></span>{{/if}}
+                {{#if kIcon}}<span class="battelog-tip-k-icon" style="mask-image:url('{{kIcon}}');-webkit-mask-image:url('{{kIcon}}');{{#if kColor}}background-color:{{kColor}};{{/if}}"></span>{{/if}}
+                {{k}}
+            </span>
+            <span class="battelog-tip-v"{{#if tone}} style="color:{{tone}};"{{/if}}>{{v}}</span>
+        </div>
+    {{else}}<span class="battelog-tip-none">None</span>{{/each}}</div>
+</div>

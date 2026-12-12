@@ -8,18 +8,20 @@ import {
     rangePulse, RANGE_PULSE_PRIORITY, RANGE_GLOW,
 } from '../interactive/canvas.js';
 import { firstKeyFor, eventMatchesKeybind } from '../interactive/keybindings.js';
-import { localize, escapeHtml } from '../tools/string-utils.js';
+import { localize } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { rollHitCritChance } from '../interactive/canvas-helpers.js';
 import { getMaxItemRanges_WithBonus } from '../tools/misc-tools.js';
-import { getItemAreaRanges_WithBonus, weaponPulseRange, thrownValue, shapeSpecFromRanges, getSensorRange_WithBonus } from '../tools/weapon-bonus-utils.js';
+import { getItemAreaRanges_WithBonus, weaponPulseRange, thrownValue, shapeSpecFromRanges, getSensorRange_WithBonus, weaponIgnoresLineOfSight } from '../tools/weapon-bonus-utils.js';
 import { isActorScannedForUser } from '../tools/scan-lookup.js';
 import { playUiSound } from '../tah/sound.js';
 import { usesLineOfSight } from '../tah/hover.js';
 import { getSettingEnabled } from '../setup/settings-register.js';
 import { setPickerTargetCursor } from '../interactive/tools/advancedMeasure.js';
 import { isWeaponItem } from '../utils/lancer-token.js';
+import { isVerticalConeAim, coneAimReach } from '../interactive/area-geometry.js';
 
 // Who sees the target-info labels (hit chance / damage range): 'off' | 'gm' | 'all'.
 export function targetInfoAllowed()
@@ -183,53 +185,52 @@ function readToggles($form)
     };
 }
 
-export const TARGETING_SECTION_HTML = '<div class="accdiff-grid__section svelte-13q4b2q"><span class="accdiff-weight flex-center flexrow">Targeting</span><div class="accdiff-ranges flexrow svelte-13q4b2q"></div></div>';
-const SIDE_BUTTON_STYLE = 'position:absolute;top:50%;transform:translateY(-50%);background:transparent;border:none;color:var(--dark-text,#fff);opacity:0.7;cursor:pointer;padding:2px 5px;font-size:15px;line-height:1;';
-const SHAPE_SWITCH_HTML = `<button class="la-accdiff-shape-switch" type="button" title="Shape / Size / Range" style="${SIDE_BUTTON_STYLE}"><i class="fas fa-draw-polygon"></i></button>`;
-const RANGE_SWITCH_HTML = `<button class="la-accdiff-range-switch" type="button" title="Toggle Range / Threat" style="display:none;${SIDE_BUTTON_STYLE}"><i class="fas fa-arrow-right-arrow-left"></i></button>`;
-const RESET_BUTTON_HTML = '<button class="la-bas-reset" type="button" title="Reset to weapon range" style="background:transparent;border:none;color:var(--dark-text,#fff);opacity:0.7;cursor:pointer;padding:2px 4px;font-size:13px;line-height:1;"><i class="fas fa-rotate-left"></i></button>';
-const HINT_HTML = '<div class="la-accdiff-hint" style="display:none;text-align:center;opacity:0.6;font-size:10px;color:var(--dark-text, #fff);padding:2px 0;"></div>';
+export const targetingSectionHtml = () => renderLATemplateSync('activations/target-section.html');
+const shapeSwitchHtml = () => renderLATemplateSync('targeting/icon-button.html', { className: 'la-accdiff-shape-switch', title: 'Shape / Size / Range', icon: 'fas fa-draw-polygon' });
+const rangeSwitchHtml = () => renderLATemplateSync('targeting/icon-button.html', { className: 'la-accdiff-range-switch', title: 'Toggle Range / Threat', icon: 'fas fa-arrow-right-arrow-left', hidden: true });
+const resetButtonHtml = () => renderLATemplateSync('targeting/icon-button.html', { className: 'la-bas-reset', title: 'Reset to weapon range', icon: 'fas fa-rotate-left' });
+const HINT_HTML = '<div class="la-accdiff-hint" style="display:none;"></div>';
 const TARGET_HINT = '⇧ multi-targets · Right-click / Esc cancels';
 
-const targetButtonHtml = inner => `<button class="range-button la-accdiff-target-button svelte-13q4b2q" type="button"><i class="fas fa-crosshairs"></i> ${inner}</button>`;
+const targetButtonHtml = (label, labelled = true) => renderLATemplateSync('targeting/target-button.html', { label, labelled });
+
+function shapeLabel(shape)
+{
+    if (shape?.pattern && shape.pattern !== 'target')
+        return `${shape.pattern[0].toUpperCase() + shape.pattern.slice(1)} ${Math.max(1, Number(shape.size) || 1)}`;
+    return shape?.range > 0 ? `Range ${shape.range}` : 'Target';
+}
 
 function areaHint(pattern)
 {
     const keyLabel = (id) => (firstKeyFor(id) || '').replace(/^Key/, '');
-    const tiltHint = pattern === 'line' ? ` · ${keyLabel('lineTiltDown')}/${keyLabel('lineTiltUp')}: tilt` : '';
+    const tiltHint = pattern === 'line' || pattern === 'cone' ? ` · ${keyLabel('lineTiltDown')}/${keyLabel('lineTiltUp')}: ${pattern === 'cone' ? 'down/up' : 'tilt'}` : '';
     const aimHint = pattern === 'cone' || pattern === 'line' ? 'Drag: aim · ' : '';
-    return `${aimHint}⇧ stack shapes · ${keyLabel('elevationDown')}/${keyLabel('elevationUp')}: elevation${tiltHint} · Right-click / Esc cancels`;
+    return `${aimHint}⇧ stack shapes · ${keyLabel('elevationDown')}/${keyLabel('elevationUp')}: elevation${tiltHint} · ${keyLabel('toggleSideView')}: side view · Right-click / Esc cancels`;
 }
 
-function toggleRowHtml()
+function toggleRowHtml(weapon)
 {
-    const losToggle = getSettingEnabled('rangePulseLos')
-        ? '<label class="la2-toggle"><input type="checkbox" class="la-tg-los" checked><i class="mdi mdi-eye-outline"></i>Line of sight</label>'
-        : '';
-
-    const elevChecked = getModuleSetting('tah.areaElevationAware', true) ? 'checked' : '';
-    const spreadChecked = getModuleSetting('areaSpread', false) ? 'checked' : '';
-
-    return `<div class="la-accdiff-area-toggles la2-tgopts">
-        <label class="la2-toggle la-tg-area-lbl" title="${escapeHtml(localize('LA.measure.toggle.elevationHint'))}"><input type="checkbox" class="la-tg-elev" ${elevChecked}>${localize('LA.measure.toggle.elevation')}</label>
-        <label class="la2-toggle la-tg-area-lbl" title="${escapeHtml(localize('LA.measure.toggle.terrainHint'))}"><input type="checkbox" class="la-tg-autoelev" checked>${localize('LA.measure.toggle.terrain')}</label>
-        <label class="la2-toggle la-tg-area-lbl" title="${escapeHtml(localize('LA.measure.toggle.spreadHint'))}"><input type="checkbox" class="la-tg-prop" ${spreadChecked}>${localize('LA.measure.toggle.spread')}</label>
-        ${losToggle}
-    </div>`;
+    return renderLATemplateSync('targeting/toggle-row.html', {
+        elevation: { label: localize('LA.measure.toggle.elevation'), hint: localize('LA.measure.toggle.elevationHint'), checked: getModuleSetting('tah.areaElevationAware', true) },
+        terrain: { label: localize('LA.measure.toggle.terrain'), hint: localize('LA.measure.toggle.terrainHint') },
+        spread: { label: localize('LA.measure.toggle.spread'), hint: localize('LA.measure.toggle.spreadHint'), checked: getModuleSetting('areaSpread', false) && !weaponIgnoresLineOfSight(weapon) },
+        los: getSettingEnabled('rangePulseLos'),
+    });
 }
 
-function injectToggleRow($form)
+function injectToggleRow($form, $row, weapon = null)
 {
     if ($form.find('.la-accdiff-area-toggles').length)
         return;
 
-    const toggleRow = htmlToElement(toggleRowHtml());
+    const toggleRow = htmlToElement(toggleRowHtml(weapon));
 
-    const $section = $form.find('.accdiff-ranges').first().closest('.accdiff-grid__section');
+    const $section = $row.closest('.accdiff-grid__section');
     if ($section.length)
         $section.append(toggleRow);
     else
-        $form.find('.accdiff-ranges').first().after(toggleRow);
+        $row.after(toggleRow);
 }
 
 // Elevation / propagation only bite on areas; a single-target pick keeps the Line of sight toggle alone.
@@ -254,18 +255,18 @@ function bindLosToggle($form, state, onChange)
 }
 
 // Shortcut hint shown below the buttons only while a picker is active.
-function ensureHint($form)
+function ensureHint($form, $row)
 {
     let $hint = $form.find('.la-accdiff-hint');
 
     if (!$hint.length)
     {
         $hint = $(htmlToElement(HINT_HTML));
-        const $section = $form.find('.accdiff-ranges').first().closest('.accdiff-grid__section');
+        const $section = $row.closest('.accdiff-grid__section');
         if ($section.length)
             $section.append($hint);
         else
-            $form.find('.accdiff-ranges').first().after($hint);
+            $row.after($hint);
     }
 
     return $hint;
@@ -306,6 +307,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
     let lastPickRange = 0;
 
     const pulseLos = () => usesLineOfSight(null, weapon, null) && readToggles($form).los;
+    const pulseGlow = () => state.__laPulseGlow ?? (weapon ? RANGE_GLOW.weapon : RANGE_GLOW.manual);
 
     const setPickPulse = (rangeVal) =>
     {
@@ -314,13 +316,31 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
         lastPickRange = rangeVal;
         const token = state.actor?.getActiveTokens?.()[0] ?? null;
         if (token && rangeVal > 0)
-            rangePulse.setRange(pulseOwner, { token, range: rangeVal, includeSelf: true, priority: RANGE_PULSE_PRIORITY.ATTACK_CARD, glowColor: weapon ? RANGE_GLOW.weapon : RANGE_GLOW.manual, los: pulseLos() });
+            rangePulse.setRange(pulseOwner, { token, range: rangeVal, includeSelf: true, priority: RANGE_PULSE_PRIORITY.ATTACK_CARD, glowColor: pulseGlow(), los: pulseLos() });
         else
             rangePulse.clear(pulseOwner);
     };
 
+    let lastConeAimPulse = null;
+
+    const setConeAimPulse = (aim, flatReach, size) =>
+    {
+        lastConeAimPulse = { aim, flatReach, size };
+        const token = state.actor?.getActiveTokens?.()[0] ?? null;
+        const reach = coneAimReach(flatReach, size, aim);
+
+        if (!token || !isVerticalConeAim(aim))
+            rangePulse.clear(CONE_AIM_PULSE_OWNER);
+        else if (reach > 0)
+            rangePulse.setRange(CONE_AIM_PULSE_OWNER, { token, range: reach, includeSelf: true, priority: RANGE_PULSE_PRIORITY.INTERACTIVE, glowColor: pulseGlow(), los: pulseLos() });
+        else
+            rangePulse.set(CONE_AIM_PULSE_OWNER, { priority: RANGE_PULSE_PRIORITY.INTERACTIVE, build: () => null, signature: 'none' });
+    };
+
     const clearPickPulse = () =>
     {
+        lastConeAimPulse = null;
+        rangePulse.clear(CONE_AIM_PULSE_OWNER);
         if (pulseOwner)
             rangePulse.clear(pulseOwner);
     };
@@ -329,6 +349,8 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
     {
         if (pulseOwner && rangePulse.has(pulseOwner))
             setPickPulse(lastPickRange);
+        if (lastConeAimPulse && rangePulse.has(CONE_AIM_PULSE_OWNER))
+            setConeAimPulse(lastConeAimPulse.aim, lastConeAimPulse.flatReach, lastConeAimPulse.size);
     };
 
     if (aoe.length)
@@ -337,7 +359,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
         $row.empty();
         const caster = () => state.actor?.getActiveTokens?.()[0] ?? null;
         $row.css({ justifyContent: 'center', alignItems: 'center', position: 'relative' });
-        const $shapeToggle = $(htmlToElement(SHAPE_SWITCH_HTML));
+        const $shapeToggle = $(htmlToElement(shapeSwitchHtml()));
         $row.append($shapeToggle);
 
         // hang the toggle off the left edge of the (centered) button group
@@ -368,7 +390,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
 
         const launchStripPicker = ($activeBtn, keepExisting = false) =>
         {
-            const $hint = ensureHint($form);
+            const $hint = ensureHint($form, $row);
             const shape = state.__laAttackShape ?? state.__laAttackShapeDefaults;
             const isArea = !!shape.pattern && shape.pattern !== 'target';
 
@@ -389,7 +411,11 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
                             keepExisting,
                             getToggles: () => readToggles($form),
                             hitChanceFor: hitChanceForFactory(state),
-                            castRange: shape.range > 0 ? shapeReach(shape) : -1,
+                            castRange: shapeReach(shape) > 0 ? shapeReach(shape) : -1,
+                            startAtCaster: true,
+                            onConeAim: (aim) => setConeAimPulse(aim, shapeReach(shape), shape.size),
+                            rangeGlow: pulseGlow(),
+                            originRange: shape.range,
                         });
                     }
                     else
@@ -415,7 +441,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
         const launchAoePicker = ($aoeBtn, aoeRange, keepExisting = false) =>
         {
             const pattern = aoeRange.type.toLowerCase();
-            const $hint = ensureHint($form);
+            const $hint = ensureHint($form, $row);
             $hint.text(areaHint(pattern)).stop(true, true).slideDown(120);
             $lastActive = $aoeBtn;
             $aoeBtn.addClass('la-targeting-active');
@@ -436,6 +462,10 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
                         getToggles: () => readToggles($form),
                         hitChanceFor: hitChanceForFactory(state),
                         castRange,
+                        startAtCaster: true,
+                        onConeAim: (aim) => setConeAimPulse(aim, castRange, aoeRange.val),
+                        rangeGlow: pulseGlow(),
+                        originRange: weaponRange.val,
                     });
                 }
                 finally
@@ -453,8 +483,9 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
 
         for (const aoeRange of aoe)
         {
-            const $aoeBtn = $(htmlToElement(targetButtonHtml(`${aoeRange.type} ${aoeRange.val}`)));
-            aoeButtons.push({ $btn: $aoeBtn, aoeRange });
+            const nativeLabel = `${aoeRange.type} ${aoeRange.val}`;
+            const $aoeBtn = $(htmlToElement(targetButtonHtml(nativeLabel)));
+            aoeButtons.push({ $btn: $aoeBtn, aoeRange, nativeLabel });
             $aoeBtn.on('click', async (ev) =>
             {
                 ev.preventDefault();
@@ -483,7 +514,15 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
             $row.append($aoeBtn);
         }
 
-        positionShapeToggle();
+        const relabelAreaButtons = () =>
+        {
+            const shape = state.__laAttackShape ?? state.__laAttackShapeDefaults;
+            for (const entry of aoeButtons)
+                entry.$btn.find('.la-tgt-label').text(stripDrives() ? shapeLabel(shape) : entry.nativeLabel);
+            positionShapeToggle();
+        };
+
+        relabelAreaButtons();
 
         // Shortcut mirrors the last used pattern button, falling back to the first.
         _cardToggle = () =>
@@ -511,7 +550,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
 
         bindCardTargetingKey();
 
-        injectToggleRow($form);
+        injectToggleRow($form, $row, weapon);
         bindLosToggle($form, state, () =>
         {
             refreshPickPulse();
@@ -526,6 +565,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
         const onShapeStripChange = () =>
         {
             syncToggles();
+            relabelAreaButtons();
             if (!stripDrives())
                 return;
             if (!isAreaPickerActive() && !isSingleTargetPickerActive())
@@ -565,6 +605,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
             const next = !strip.$strip.is(':visible');
             state.__laAttackShapeVisible = next;
             syncToggles();
+            relabelAreaButtons();
             if (next)
                 strip.$strip.stop(true, true).slideDown(120);
             else
@@ -575,12 +616,12 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
     }
 
     // Simple range / tech: single-target picker driven by the editable shape state.
-    const $targetBtn = $(htmlToElement(targetButtonHtml('<span class="la-tgt-label">…</span>')));
+    const $targetBtn = $(htmlToElement(targetButtonHtml('…')));
     let useThreat = false;
     let switchResets = false;
-    const $switch = $(htmlToElement(RANGE_SWITCH_HTML));
+    const $switch = $(htmlToElement(rangeSwitchHtml()));
     const isBasicAttack = !weapon;
-    const $shapeToggle = $(htmlToElement(SHAPE_SWITCH_HTML));
+    const $shapeToggle = $(htmlToElement(shapeSwitchHtml()));
 
     // keep the big button dead-center: side buttons hang off it at a measured offset
     const positionSideButtons = () =>
@@ -637,7 +678,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
 
     const launchPicker = () =>
     {
-        const $hint = ensureHint($form);
+        const $hint = ensureHint($form, $row);
         const shape = state.__laAttackShape ?? state.__laAttackShapeDefaults ?? { pattern: 'target', size: 1, range: 0 };
         const isArea = !!shape.pattern && shape.pattern !== 'target';
 
@@ -656,8 +697,12 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
                         areaRange: Math.max(1, Number(shape.size) || 1),
                         getToggles: () => readToggles($form),
                         hitChanceFor: hitChanceForFactory(state),
-                        castRange: shape.range > 0 ? shapeReach(shape) : -1,
+                        castRange: shapeReach(shape) > 0 ? shapeReach(shape) : -1,
                         includeSelf: true,
+                        startAtCaster: true,
+                        onConeAim: (aim) => setConeAimPulse(aim, shapeReach(shape), shape.size),
+                        rangeGlow: pulseGlow(),
+                        originRange: shape.range,
                     });
                 }
                 else
@@ -735,7 +780,7 @@ export async function buildTargetingUI(state, $form, $row, { weapon = null, aoe 
     $row.append($shapeToggle, $targetBtn, $switch);
     positionSideButtons();
 
-    injectToggleRow($form);
+    injectToggleRow($form, $row, weapon);
     bindLosToggle($form, state, () =>
     {
         refreshPickPulse();
@@ -803,6 +848,8 @@ function shapeReach(shape)
     return range;
 }
 
+const CONE_AIM_PULSE_OWNER = 'la-cone-aim';
+
 function shapesEqual(shapeA, shapeB)
 {
     return !!shapeA && !!shapeB && shapeA.pattern === shapeB.pattern
@@ -811,25 +858,7 @@ function shapesEqual(shapeA, shapeB)
 
 function shapeStripHtml(shape)
 {
-    const optionStyle = 'background:#1e1e1e;color:#fff;';
-
-    return `
-        <div class="la-attack-shape-strip" style="display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0 6px;font-size:12px;color:var(--dark-text,#ddd);">
-            <select class="la-bas-shape" title="Shape" style="width:78px;background:rgba(0,0,0,0.3);color:inherit;border:1px solid #444;padding:2px 4px;">
-                <option value="target" style="${optionStyle}">Target</option>
-                <option value="blast" style="${optionStyle}">Blast</option>
-                <option value="cone" style="${optionStyle}">Cone</option>
-                <option value="line" style="${optionStyle}">Line</option>
-                <option value="burst" style="${optionStyle}">Burst</option>
-            </select>
-            <label class="la-bas-size-lbl" style="display:flex;align-items:center;gap:3px;">Size
-                <input type="number" class="la-bas-size" min="1" value="${shape.size}" style="width:44px;background:rgba(0,0,0,0.3);color:inherit;border:1px solid #444;padding:2px 4px;">
-            </label>
-            <label style="display:flex;align-items:center;gap:3px;">Range
-                <input type="number" class="la-bas-range" min="0" value="${shape.range}" style="width:44px;background:rgba(0,0,0,0.3);color:inherit;border:1px solid #444;padding:2px 4px;">
-            </label>
-        </div>
-    `;
+    return renderLATemplateSync('targeting/shape-strip.html', { size: shape.size, range: shape.range });
 }
 
 // Inline shape/size/range editor: writes state.__laAttackShape and calls onCommit() so a running picker restarts with the new shape.
@@ -920,7 +949,7 @@ function injectAttackShapeStrip($form, $targetRow, state, { onCommit = null, sho
 
     if (showReset)
     {
-        const resetBtn = htmlToElement(RESET_BUTTON_HTML);
+        const resetBtn = htmlToElement(resetButtonHtml());
         resetBtn.addEventListener('click', (ev) =>
         {
             ev.preventDefault();
@@ -938,15 +967,14 @@ function injectAttackShapeStrip($form, $targetRow, state, { onCommit = null, sho
 export function targetingPreview({ label = 'Target', aoe = [], shape = null, stripOpen = false, active = true } = {})
 {
     const isArea = aoe.length > 0;
-    const section = htmlToElement(TARGETING_SECTION_HTML);
+    const section = htmlToElement(targetingSectionHtml());
     section.classList.add('la-targeting-section');
     const row = /** @type {HTMLElement} */ (section.querySelector('.accdiff-ranges'));
     Object.assign(row.style, { justifyContent: 'center', alignItems: 'center', position: 'relative' }, isArea ? {} : { gap: '6px' });
 
-    const shapeSwitch = htmlToElement(SHAPE_SWITCH_HTML);
-    const inners = isArea ? aoe.map(entry => `${entry.type} ${entry.val}`) : [`<span class="la-tgt-label">${escapeHtml(label)}</span>`];
-    const buttons = inners.map(inner => htmlToElement(targetButtonHtml(inner)));
-    const rangeSwitch = isArea ? null : htmlToElement(RANGE_SWITCH_HTML);
+    const shapeSwitch = htmlToElement(shapeSwitchHtml());
+    const buttons = isArea ? aoe.map(entry => htmlToElement(targetButtonHtml(`${entry.type} ${entry.val}`, false))) : [htmlToElement(targetButtonHtml(label))];
+    const rangeSwitch = isArea ? null : htmlToElement(rangeSwitchHtml());
     row.append(shapeSwitch, ...buttons, ...(rangeSwitch ? [rangeSwitch] : []));
     buttons[0].classList.toggle('la-targeting-active', active);
 
@@ -954,7 +982,7 @@ export function targetingPreview({ label = 'Target', aoe = [], shape = null, str
     const strip = htmlToElement(shapeStripHtml(stripShape));
     /** @type {HTMLSelectElement} */ (strip.querySelector('.la-bas-shape')).value = stripShape.pattern;
     /** @type {HTMLElement} */ (strip.querySelector('.la-bas-size-lbl')).style.display = stripShape.pattern === 'target' ? 'none' : 'flex';
-    strip.append(htmlToElement(RESET_BUTTON_HTML));
+    strip.append(htmlToElement(resetButtonHtml()));
     strip.style.display = stripOpen ? 'flex' : 'none';
     row.before(strip);
 

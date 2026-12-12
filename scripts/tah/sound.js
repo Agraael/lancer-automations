@@ -2,6 +2,7 @@
 
 import { playDamageImpactFX, damageImpactHits, DAMAGE_IMPACT_DELAY_MS } from '../fx/actionFX.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
+import { laSequence } from '../fx/sequence.js';
 
 const _lastSoundAt = new Map();
 let _lastTargetingCell = null;
@@ -722,7 +723,7 @@ function _playPilotStressPuff(actor)
     {
         Sequencer.Preloader.preloadForClients([file]).then(() =>
         {
-            new Sequence()
+            laSequence()
                 .effect()
                 .file(file)
                 .atLocation(token)

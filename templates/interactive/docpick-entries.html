@@ -1,0 +1,9 @@
+{{#each entries}}
+        <div class="lancer-item-card {{@root.kind}}-entry la-docpick-entry{{#unless @root.canPick}} is-static{{/unless}}" data-{{@root.key}}="{{{key}}}">
+            <div class="lancer-item-icon"><i class="fas {{icon}}"></i></div>
+            <div class="lancer-item-content la-docpick-content">
+                <div class="lancer-item-name">{{{name}}}</div>
+                <div class="lancer-item-details">{{{details}}}</div>
+            </div>
+            <a class="copy-{{@root.key}}-btn la-docpick-copy" title="{{@root.copyTitle}}"><i class="fas fa-copy"></i></a>
+        </div>{{/each}}{{#if more}}{{> "modules/lancer-automations/templates/interactive/docpick-note.html" more}}{{/if}}

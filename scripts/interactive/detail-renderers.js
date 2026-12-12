@@ -12,6 +12,7 @@ import { damageBonusScope, normalizeBonusShape, statBonusValueText, MOVEMENT_TRA
 import { isWhiteIcon } from '../tah/item-helpers.js';
 import { localize, escapeHtml, signedNumber } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { playUiSound } from '../tah/sound.js';
 
 function activationChipContent(action)
@@ -22,8 +23,8 @@ function activationChipContent(action)
         if (!icon)
             return '';
         if (icon.startsWith('mdi'))
-            return `<i class="${icon}" style="margin-right:3px;vertical-align:-1px;"></i>`;
-        return `<img src="${icon}" style="display:inline-block;width:0.95em;height:0.95em;margin-right:3px;vertical-align:-2px;filter:${isWhiteIcon(icon) ? 'none' : 'invert(1)'};">`;
+            return `<i class="${icon} la-dp-act-icon"></i>`;
+        return `<img class="la-dp-act-img${isWhiteIcon(icon) ? ' is-white' : ''}" src="${icon}">`;
     };
 
     return String(action.activation ?? '')
@@ -38,7 +39,7 @@ function activationChip(action)
 {
     const content = activationChipContent(action);
     return content
-        ? `<span style="display:inline-flex;align-items:center;margin-left:5px;padding:0 5px;background:rgba(255,255,255,0.1);border:1px solid #555;border-radius:3px;font-size:0.72em;color:#ccc;white-space:nowrap;vertical-align:middle;">${content}</span>`
+        ? `<span class="la-dp-act-chip">${content}</span>`
         : '';
 }
 
@@ -47,13 +48,13 @@ const RANGE_CCI = { range: 'cci-range', threat: 'cci-threat', thrown: 'cci-throw
 function rangeIcon(type)
 {
     const cls = RANGE_CCI[String(type ?? '').toLowerCase()] ?? 'cci-range';
-    return `<i class="cci ${cls}" style="vertical-align:-1px;margin-right:2px;"></i>`;
+    return `<i class="cci ${cls} la-dp-stat-icon"></i>`;
 }
 
 function damageIcon(type)
 {
     const key = String(type ?? '').toLowerCase();
-    return `<i class="cci cci-${key} damage--${key}" style="vertical-align:-1px;margin-right:2px;"></i>`;
+    return `<i class="cci cci-${key} damage--${key} la-dp-stat-icon"></i>`;
 }
 
 // Layout utilities
@@ -66,7 +67,7 @@ function damageIcon(type)
  */
 export function laPopupSectionLabel(text, bg)
 {
-    return `<span class="la-popup-section-label" style="display:inline-block;background:${bg};color:#fff;font-size:0.65em;padding:1px 5px;border-radius:2px;font-weight:bold;letter-spacing:0.5px;margin-bottom:3px;">${text}</span>`;
+    return `<span class="la-popup-section-label" style="background:${bg};">${text}</span>`;
 }
 
 /**
@@ -100,7 +101,7 @@ export function laPositionPopup(popup, html, anchor = null)
 {
     playUiSound('details');
     popup.appendTo(document.body);
-    const dlg = html.closest('.app, .la-info-card');
+    const dlg = html.closest('.app, .application, .la-info-card');
     const anchorTop = anchor ? $(anchor).offset()?.top : null;
 
     const place = () =>
@@ -205,11 +206,10 @@ export function laRenderTags(tags, resolveStr)
     const chips = tags.map(tag =>
     {
         const raw = String(tag._resolvedName ?? tag.name ?? tagConfigName(tag.lid) ?? tag.lid ?? tag.id ?? '');
-        const text = resolve(raw).replaceAll('{VAL}', resolve(String(tag.val ?? '')));
-        return `<span style="background:rgba(255,255,255,0.1);border:1px solid #555;border-radius:3px;padding:1px 6px;font-size:0.75em;color:#ccc;white-space:nowrap;">${text}</span>`;
-    }).join('');
+        return resolve(raw).replaceAll('{VAL}', resolve(String(tag.val ?? '')));
+    });
 
-    return `<div style="margin-bottom:6px;display:flex;flex-wrap:wrap;gap:4px;">${chips}</div>`;
+    return renderLATemplateSync('detail/tags.html', { tags: chips });
 }
 
 /**
@@ -225,8 +225,18 @@ export function laRenderTextSection(label, text, labelColor, resolveStr)
     if (!text)
         return '';
 
-    const resolve = resolveStr ?? (s => s);
-    return `<div style="margin-bottom:6px;">${laPopupSectionLabel(label, labelColor)}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(resolve(text))}</div></div>`;
+    const resolve = resolveStr ?? (value => value);
+    return textBlock(label, labelColor, laFormatDetailHtml(resolve(text)), true);
+}
+
+function textBlock(label, labelColor, html, spaced = false)
+{
+    return renderLATemplateSync('detail/text-section.html', { label: laPopupSectionLabel(label, labelColor), text: html, spaced });
+}
+
+function statRowHtml(damage, range)
+{
+    return damage || range ? renderLATemplateSync('detail/stat-row.html', { damage, range, separator: !!(damage && range) }) : '';
 }
 
 /**
@@ -239,18 +249,19 @@ export function laRenderActions(actions, resolveStr)
     if (!actions?.length)
         return '';
 
-    const resolve = resolveStr ?? (s => s);
+    const resolve = resolveStr ?? (value => value);
+    return actionListHtml('ACTIONS', actions, resolve, true);
+}
 
-    const items = actions.map((action, index) =>
-    {
-        const effectHtml = laFormatDetailHtml(resolve(action.detail || action.effect || ''));
-        return `<div class="la-popup-action" data-action-index="${index}" style="margin-top:4px;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:3px;">
-            <div style="font-size:0.78em;font-weight:bold;color:#ccc;display:flex;align-items:center;flex-wrap:wrap;">${action.name || ''}${activationChip(action)}</div>
-            ${effectHtml ? `<div style="font-size:0.78em;color:#aaa;margin-top:2px;line-height:1.3;">${effectHtml}</div>` : ''}
-        </div>`;
-    }).join('');
+function actionListHtml(label, actions, resolve, indexed)
+{
+    const items = actions.map(action => ({
+        name: action.name || '',
+        chip: activationChip(action),
+        text: laFormatDetailHtml(resolve(action.detail || action.effect || '')),
+    }));
 
-    return `<div style="margin-bottom:4px;">${laPopupSectionLabel('ACTIONS', '#1a5c3a')}${items}</div>`;
+    return renderLATemplateSync('detail/actions.html', { label: laPopupSectionLabel(label, '#1a5c3a'), actions: items, indexed });
 }
 
 // Strip the trailing " [owner]" suffix a deploy adds to token names; display-only.
@@ -288,34 +299,28 @@ export function laRenderDeployables(deployableActors, opts = {})
 
         const depDetail = laFormatDetailHtml(sys?.detail || sys?.effect || '');
         const depTags = laRenderTags(sys?.tags ?? []);
-        const activationLabel = activationChip({ activation: sys?.activation });
-        const typeChip = sys?.type ? `<span style="font-size:0.62em;font-weight:bold;color:#c084fc;background:rgba(124,58,237,0.22);border:1px solid rgba(124,58,237,0.5);border-radius:3px;padding:0 4px;margin-left:5px;text-transform:uppercase;letter-spacing:0.3px;">${sys.type}</span>` : '';
-        const hasBody = !!(depDetail || depTags);
         const meta = metas?.[idx];
-        const metaHtml = meta ? `<div style="font-size:0.72em;color:#e8a030;font-weight:bold;margin-bottom:2px;">Range ${meta.range} · Count ${meta.count === -1 ? '∞' : meta.count}</div>` : '';
 
-        const actionsHtml = (sys?.actions ?? []).map(/** @type {any} */ action =>
-        {
-            const triggerHtml = action.trigger ? `<div style="font-size:0.8em;color:#aaa;margin-top:2px;"><span style="font-weight:bold;color:#c084fc;">TRIGGER</span> ${action.trigger}</div>` : '';
-            const detailHtml  = action.detail  ? `<div style="font-size:0.8em;color:#bbb;margin-top:2px;line-height:1.35;">${laFormatDetailHtml(action.detail)}</div>` : '';
-            const freqHtml    = action.frequency ? `<span style="font-size:0.75em;color:#888;margin-left:4px;">${action.frequency}</span>` : '';
-            return `<div style="margin-top:4px;padding:3px 5px;background:rgba(74,16,112,0.15);border-left:2px solid #7c3aed;border-radius:2px;">
-                <div style="font-size:0.82em;font-weight:bold;color:#c084fc;display:flex;align-items:center;flex-wrap:wrap;">${action.name}${activationChip(action)}${freqHtml}</div>
-                ${triggerHtml}${detailHtml}
-            </div>`;
-        }).join('');
+        return {
+            name: stripDeployOwner(deployable.name),
+            type: sys?.type,
+            chip: activationChip({ activation: sys?.activation }),
+            meta: meta ? { range: meta.range, count: meta.count === -1 ? '∞' : meta.count } : null,
+            stats: statPairs,
+            hasBody: !!(depDetail || depTags),
+            tags: depTags,
+            detail: depDetail,
+            actions: (sys?.actions ?? []).map(/** @type {any} */ action => ({
+                name: action.name,
+                chip: activationChip(action),
+                frequency: action.frequency,
+                trigger: action.trigger,
+                detail: action.detail ? laFormatDetailHtml(action.detail) : '',
+            })),
+        };
+    });
 
-        return `<div style="margin-top:4px;padding:5px 7px;background:rgba(74,16,112,0.1);border:1px solid rgba(74,16,112,0.35);border-radius:3px;">
-            <div style="font-size:0.85em;font-weight:bold;color:#c084fc;margin-bottom:3px;display:flex;align-items:center;flex-wrap:wrap;">${stripDeployOwner(deployable.name)}${typeChip}${activationLabel}</div>
-            ${metaHtml}
-            ${statPairs.length ? `<div style="font-size:0.8em;color:#aaa;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:${hasBody ? '4' : '0'}px;">${statPairs.map(pair => `<span>${pair}</span>`).join('')}</div>` : ''}
-            ${depTags}
-            ${depDetail ? `<div style="font-size:0.77em;color:#bbb;line-height:1.3;">${depDetail}</div>` : ''}
-            ${actionsHtml}
-        </div>`;
-    }).join('');
-
-    return `<div style="margin-bottom:4px;">${laPopupSectionLabel(label, '#4a1070')}${items}</div>`;
+    return renderLATemplateSync('detail/deployables.html', { label: laPopupSectionLabel(label, '#4a1070'), deployables: items });
 }
 
 /**
@@ -332,16 +337,8 @@ export function laRenderItemStatusTemplates(item)
     if (!templates.length)
         return '';
 
-    const rows = templates.map(effect =>
-    {
-        const img = effect.img ? `<img src="${effect.img}" style="width:18px;height:18px;border:none;flex-shrink:0;background:rgba(0,0,0,0.3);border-radius:2px;padding:1px;">` : '';
-        return `<div style="margin-top:3px;padding:4px 6px;background:rgba(61,90,160,0.1);border:1px solid rgba(61,90,160,0.35);border-radius:3px;display:flex;align-items:center;gap:6px;">
-            ${img}
-            <span style="font-size:0.78em;font-weight:bold;color:#9bb0e0;">${effect.name || ''}</span>
-        </div>`;
-    }).join('');
-
-    return `<div style="margin-bottom:4px;">${laPopupSectionLabel('ATTACHED STATUSES', '#3d5aa0')}${rows}</div>`;
+    const statuses = templates.map(effect => ({ img: effect.img, name: effect.name || '' }));
+    return renderLATemplateSync('detail/item-statuses.html', { label: laPopupSectionLabel('ATTACHED STATUSES', '#3d5aa0'), statuses });
 }
 
 /**
@@ -353,6 +350,8 @@ function _summarizeBonusData(bonus)
 {
     if (!bonus)
         return '';
+    if (bonus.type === 'action_cost')
+        return `${bonus.actionKind ? `Any ${bonus.actionKind}` : bonus.action} as ${bonus.cost}`;
 
     const type = bonus.type ?? '';
     const subtype = bonus.subtype ? ` [${bonus.subtype}]` : '';
@@ -383,28 +382,14 @@ export function laRenderItemBonusTemplates(item)
     if (!templates.length)
         return '';
 
-    const rows = templates.map(template =>
+    const bonuses = templates.map(template =>
     {
         const bonus = template.bonusData ?? {};
-        const name = bonus.name || 'Bonus';
-        let summary = '';
+        const multi = bonus.type === 'multi' && Array.isArray(bonus.bonuses) && bonus.bonuses.length;
+        return { name: bonus.name || 'Bonus', subs: multi ? bonus.bonuses.map(_summarizeBonusData) : null, summary: multi ? '' : _summarizeBonusData(bonus) };
+    });
 
-        if (bonus.type === 'multi' && Array.isArray(bonus.bonuses) && bonus.bonuses.length)
-        {
-            const subs = bonus.bonuses.map(sub =>
-                `<div style="font-size:0.72em;color:#a5c7e8;margin-left:10px;">· ${_summarizeBonusData(sub)}</div>`
-            ).join('');
-
-            summary = `<span style="font-size:0.75em;color:#888;margin-left:6px;">multi</span>${subs}`;
-        }
-        else
-            summary = `<span style="font-size:0.75em;color:#888;margin-left:6px;">${_summarizeBonusData(bonus)}</span>`;
-        return `<div style="margin-top:3px;padding:4px 6px;background:rgba(21,101,192,0.08);border:1px solid rgba(21,101,192,0.35);border-radius:3px;">
-            <div><span style="font-size:0.78em;font-weight:bold;color:#a5c7e8;">${name}</span>${summary}</div>
-        </div>`;
-    }).join('');
-
-    return `<div style="margin-bottom:4px;">${laPopupSectionLabel('ATTACHED BONUSES', '#1565c0')}${rows}</div>`;
+    return renderLATemplateSync('detail/item-bonuses.html', { label: laPopupSectionLabel('ATTACHED BONUSES', '#1565c0'), bonuses });
 }
 
 /**
@@ -435,18 +420,7 @@ export async function laRenderItemExtras(item, { attachments = true } = {})
     const extraActions = /** @type {any[]} */ (laFlags.extraActions ?? []);
 
     if (extraActions.length)
-    {
-        const items = extraActions.map(action =>
-        {
-            const effectHtml = laFormatDetailHtml(action.detail || action.effect || '');
-            return `<div style="margin-top:4px;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:3px;">
-                <div style="font-size:0.78em;font-weight:bold;color:#ccc;display:flex;align-items:center;flex-wrap:wrap;">${action.name || ''}${activationChip(action)}</div>
-                ${effectHtml ? `<div style="font-size:0.78em;color:#aaa;margin-top:2px;line-height:1.3;">${effectHtml}</div>` : ''}
-            </div>`;
-        }).join('');
-
-        html += `<div style="margin-bottom:4px;">${laPopupSectionLabel('EXTRA ACTIONS', '#1a5c3a')}${items}</div>`;
-    }
+        html += actionListHtml('EXTRA ACTIONS', extraActions, value => value, false);
 
     const lids = /** @type {string[]} */ (laFlags.extraDeployables ?? []);
     const uuids = /** @type {string[]} */ (laFlags.extraDeployableActors ?? []);
@@ -487,12 +461,12 @@ export async function laRenderItemExtras(item, { attachments = true } = {})
         {
             const real = [];
             const realMetas = [];
-            let fallbackHtml = '';
+            const fallbacks = [];
             resolved.forEach((deployable, idx) =>
             {
                 if (deployable._fallback === true || !deployable.system)
                 {
-                    fallbackHtml += `<div style="margin-top:4px;padding:5px 7px;background:rgba(74,16,112,0.1);border:1px solid rgba(74,16,112,0.35);border-radius:3px;"><div style="font-size:0.78em;font-weight:bold;color:#c084fc;">${deployable.name}</div></div>`;
+                    fallbacks.push(deployable.name);
                     return;
                 }
 
@@ -501,8 +475,8 @@ export async function laRenderItemExtras(item, { attachments = true } = {})
             });
             if (real.length)
                 html += laRenderDeployables(real, { label: localize('LA.deployables.extraDeployable'), metas: realMetas });
-            if (fallbackHtml)
-                html += `<div style="margin-bottom:4px;">${real.length ? '' : laPopupSectionLabel(localize('LA.deployables.extraDeployable'), '#4a1070')}${fallbackHtml}</div>`;
+            if (fallbacks.length)
+                html += renderLATemplateSync('detail/dep-fallback.html', { label: real.length ? '' : laPopupSectionLabel(localize('LA.deployables.extraDeployable'), '#4a1070'), names: fallbacks });
         }
     }
 
@@ -527,21 +501,21 @@ function _renderAttackLine(bonus, acc)
         parts.push(`+${acc} <i class="cci cci-accuracy" title="Accuracy"></i>`);
     else if (acc < 0)
         parts.push(`${acc} <i class="cci cci-difficulty" title="Difficulty"></i>`);
-    return `<div style="font-size:0.88em;color:#ccc;margin-bottom:4px;">${parts.join('&nbsp;&nbsp;')}</div>`;
+    return `<div class="la-dp-attack">${parts.join('&nbsp;&nbsp;')}</div>`;
 }
 
 export function laRenderWeaponProfile(profile, showName)
 {
     const nameHdr = showName && profile.name
-        ? `<div style="font-size:0.75em;font-weight:bold;color:#aaa;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;margin-top:2px;">${profile.name}</div>`
+        ? `<div class="la-dp-profile-name">${profile.name}</div>`
         : '';
 
     const wpnAttackHtml = _renderAttackLine(profile.attack_bonus ?? 0, profile.accuracy ?? 0);
 
-    const damageHtml = (() =>
+    const damage = (() =>
     {
         if (!profile.damage?.length)
-            return '';
+            return null;
 
         const dmgStr = profile.damage.map(dmg => `${damageIcon(dmg.type)}<b>${dmg.val}</b> ${dmg.type}`).join(' + ');
         let baseStr = '';
@@ -549,61 +523,46 @@ export function laRenderWeaponProfile(profile, showName)
         if (profile.base_damage?.length)
         {
             const changed = profile.damage.length !== profile.base_damage.length
-                || profile.damage.some((d, i) =>
+                || profile.damage.some((dmg, index) =>
                 {
-                    const b = profile.base_damage[i];
-                    return !b || String(b.val) !== String(d.val) || b.type !== d.type;
+                    const base = profile.base_damage[index];
+                    return !base || String(base.val) !== String(dmg.val) || base.type !== dmg.type;
                 });
 
             if (changed)
-                baseStr = ` <span style="color:#777;font-size:0.85em;">(base: ${profile.base_damage.map(d => `${d.val} ${d.type}`).join(' + ')})</span>`;
+                baseStr = profile.base_damage.map(dmg => `${dmg.val} ${dmg.type}`).join(' + ');
         }
 
-        return `<div>${laPopupSectionLabel('DAMAGE', '#b71c1c')}<div style="font-size:0.88em;color:#eee;margin-top:2px;">${dmgStr}${baseStr}</div></div>`;
+        return { label: laPopupSectionLabel('DAMAGE', '#b71c1c'), text: dmgStr, base: baseStr };
     })();
 
-    const rangeHtml = (() =>
+    const range = (() =>
     {
         if (!profile.range?.length)
-            return '';
+            return null;
 
         const rangeStr = profile.range.map(rng => `${rangeIcon(rng.type)}<b>${rng.val}</b> ${rng.type}`).join(' · ');
         let baseStr = '';
 
         if (profile.base_range?.length)
         {
-            const changed = profile.range.some(r =>
+            const changed = profile.range.some(rng =>
             {
-                const base = profile.base_range.find(b => b.type === r.type);
-                return !base || String(base.val) !== String(r.val);
-            }) || profile.base_range.some(b => !profile.range.find(r => r.type === b.type));
+                const base = profile.base_range.find(entry => entry.type === rng.type);
+                return !base || String(base.val) !== String(rng.val);
+            }) || profile.base_range.some(entry => !profile.range.find(rng => rng.type === entry.type));
 
             if (changed)
-                baseStr = ` <span style="color:#777;font-size:0.85em;">(base: ${profile.base_range.map(r => `${r.val} ${r.type}`).join(' · ')})</span>`;
+                baseStr = profile.base_range.map(rng => `${rng.val} ${rng.type}`).join(' · ');
         }
 
-        return `<div>${laPopupSectionLabel('RANGE', '#1565c0')}<div style="font-size:0.88em;color:#eee;margin-top:2px;">${rangeStr}${baseStr}</div></div>`;
+        return { label: laPopupSectionLabel('RANGE', '#1565c0'), text: rangeStr, base: baseStr };
     })();
 
     const tagsHtml = laRenderTags(profile.tags);
-
-    const onHitHtml = profile.on_hit
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('ON HIT', '#6a1b9a')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(profile.on_hit)}</div></div>`
-        : '';
-
-    const effectHtml = profile.effect
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('EFFECT', '#e65100')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(profile.effect)}</div></div>`
-        : '';
-
-    const dmgRangeSep = (damageHtml && rangeHtml)
-        ? '<div style="width:1px;background:rgba(255,255,255,0.15);"></div>'
-        : '';
-
-    const dmgRangeRow = (damageHtml || rangeHtml)
-        ? `<div style="display:flex;gap:10px;align-items:stretch;margin-bottom:6px;">${damageHtml}${dmgRangeSep}${rangeHtml}</div>`
-        : '';
-
-    return `${nameHdr}${wpnAttackHtml}${dmgRangeRow}${tagsHtml}${onHitHtml}${effectHtml}`;
+    const onHitHtml = profile.on_hit ? textBlock('ON HIT', '#6a1b9a', laFormatDetailHtml(profile.on_hit)) : '';
+    const effectHtml = profile.effect ? textBlock('EFFECT', '#e65100', laFormatDetailHtml(profile.effect)) : '';
+    return `${nameHdr}${wpnAttackHtml}${statRowHtml(damage, range)}${tagsHtml}${onHitHtml}${effectHtml}`;
 }
 
 /**
@@ -619,23 +578,13 @@ export function laRenderWeaponMod(modName, modItem)
     const modActionsHtml = laRenderActions(system?.actions ?? []);
     const modTagsArr = system?.tags ?? [];
 
-    const modTagsHtml = modTagsArr.length
-        ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;">${modTagsArr.map(tag =>
-        {
-            const tagText = String(tag.name ?? tag.lid ?? tag.id ?? '').replaceAll('{VAL}', tag.val ?? '');
-            return `<span style="background:rgba(255,255,255,0.08);border:1px solid #555;border-radius:3px;padding:0 5px;font-size:0.72em;color:#ccc;">${tagText}</span>`;
-        }).join('')}</div>`
-        : '';
-
-    const modBody = `${modActionsHtml}${modEffect ? `<div style="font-size:0.8em;color:#bbb;margin-top:3px;line-height:1.3;">${modEffect}</div>` : ''}${modTagsHtml}`;
-    const hasDetail = !!(modEffect || modTagsArr.length || modActionsHtml);
-    return `<div class="la-mod-block la-weapon-mod" style="margin-bottom:8px;padding:5px 7px;background:rgba(255,100,0,0.07);border:1px solid rgba(255,100,0,0.35);border-radius:3px;${hasDetail ? 'cursor:pointer;' : ''}">
-        <div style="font-size:0.72em;font-weight:bold;color:#ff6400;letter-spacing:0.4px;display:flex;justify-content:space-between;align-items:center;">
-            <span>MOD · ${modName}</span>
-            ${hasDetail ? '<span class="la-mod-toggle" style="opacity:0.6;font-size:0.9em;">▶</span>' : ''}
-        </div>
-        ${hasDetail ? `<div class="la-mod-body" style="display:none;margin-top:3px;">${modBody}</div>` : ''}
-    </div>`;
+    return renderLATemplateSync('detail/weapon-mod.html', {
+        name: modName,
+        hasDetail: !!(modEffect || modTagsArr.length || modActionsHtml),
+        actions: modActionsHtml,
+        effect: modEffect,
+        tags: modTagsArr.map(tag => String(tag.name ?? tag.lid ?? tag.id ?? '').replaceAll('{VAL}', tag.val ?? '')),
+    });
 }
 
 /**
@@ -728,7 +677,7 @@ function laRenderBonusList(bonuses)
         return kind || '?';
     });
 
-    return `<div style="margin-bottom:4px;">${laPopupSectionLabel('BONUSES', '#1565c0')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.6;">${lines.map(line => `<div>· ${line}</div>`).join('')}</div></div>`;
+    return renderLATemplateSync('detail/list-section.html', { label: laPopupSectionLabel('BONUSES', '#1565c0'), lines });
 }
 
 /**
@@ -754,13 +703,10 @@ export function laRenderModBody(modItem)
         addedParts.push(`+Range: ${system.added_range.map(rng => `${rangeIcon(rng.type)}${rng.val} ${rng.type}`).join(', ')}`);
 
     const addedHtml = addedParts.length
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('ADDS', '#ff8c00')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.6;">${addedParts.map(part => `<div>· ${part}</div>`).join('')}</div></div>`
+        ? renderLATemplateSync('detail/list-section.html', { label: laPopupSectionLabel('ADDS', '#ff8c00'), lines: addedParts })
         : '';
 
-    const effectHtml = system?.effect
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('EFFECT', '#ff6400')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(system.effect)}</div></div>`
-        : '';
-
+    const effectHtml = system?.effect ? textBlock('EFFECT', '#ff6400', laFormatDetailHtml(system.effect)) : '';
     return actionsHtml + tagsHtml + addedHtml + bonusesHtml + effectHtml;
 }
 
@@ -779,35 +725,19 @@ export function laRenderCoreSystemBody(cs)
     const passiveActions = cs?.passive_actions ?? [];
     const counters       = cs?.counters ?? [];
 
-    const activeEffectHtml = activeEffect
-        ? `<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${activeName ? `<b>${activeName}</b><br>` : ''}${laFormatDetailHtml(activeEffect)}</div>`
-        : '';
+    const block = (label, color, name, effect, actions) =>
+    {
+        const actionsHtml = laRenderActions(actions);
+        if (!effect && !actionsHtml)
+            return null;
+        return { label: laPopupSectionLabel(label, color), name, hasEffect: !!effect, effect: effect ? laFormatDetailHtml(effect) : '', actions: actionsHtml };
+    };
 
-    const activeActionsHtml = laRenderActions(activeActions);
-
-    const activeHtml = (activeEffectHtml || activeActionsHtml)
-        ? `<div style="margin-bottom:6px;">${laPopupSectionLabel('ACTIVE', '#b45309')}${activeEffectHtml}${activeActionsHtml}</div>`
-        : '';
-
-    const passiveEffectHtml = passiveEffect
-        ? `<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${passiveName ? `<b>${passiveName}</b><br>` : ''}${laFormatDetailHtml(passiveEffect)}</div>`
-        : '';
-
-    const passiveActionsHtml = laRenderActions(passiveActions);
-
-    const passiveHtml = (passiveEffectHtml || passiveActionsHtml)
-        ? `<div style="margin-bottom:6px;">${laPopupSectionLabel('PASSIVE', '#1565c0')}${passiveEffectHtml}${passiveActionsHtml}</div>`
-        : '';
-
-    const countersHtml = counters.length
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('RESOURCES', '#1a3a5c')}${counters.map(counter =>
-            `<div style="margin-top:4px;padding:4px 6px;background:rgba(255,255,255,0.04);border-radius:3px;display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-size:0.78em;font-weight:bold;color:#ccc;">${counter.name}</span>
-                <span style="font-size:0.78em;color:#aaa;">${counter.value ?? counter.default_value ?? 0} / ${counter.max ?? 0}</span>
-            </div>`).join('')}</div>`
-        : '';
-
-    return activeHtml + passiveHtml + countersHtml;
+    return renderLATemplateSync('detail/core-system.html', {
+        blocks: [block('ACTIVE', '#b45309', activeName, activeEffect, activeActions), block('PASSIVE', '#1565c0', passiveName, passiveEffect, passiveActions)].filter(Boolean),
+        countersLabel: laPopupSectionLabel('RESOURCES', '#1a3a5c'),
+        counters: counters.map(counter => ({ name: counter.name, value: counter.value ?? counter.default_value ?? 0, max: counter.max ?? 0 })),
+    });
 }
 
 /**
@@ -822,10 +752,7 @@ export function laRenderCoreBonusBody(cbItem)
     const tagsHtml    = laRenderTags(system?.tags ?? []);
     const bonusesHtml = laRenderBonusList(system?.bonuses ?? []);
 
-    const effectHtml  = system?.effect
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('EFFECT', '#c084fc')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(system.effect)}</div></div>`
-        : '';
-
+    const effectHtml  = system?.effect ? textBlock('EFFECT', '#c084fc', laFormatDetailHtml(system.effect)) : '';
     return tagsHtml + bonusesHtml + effectHtml;
 }
 
@@ -853,37 +780,13 @@ export function laRenderWeaponBody(profiles, opts = {})
         profilesHtml = profiles.map(profile => laRenderWeaponProfile(profile, false)).join('');
     else
     {
-        const blocks = profiles.map((profile, idx) =>
-        {
-            const inner   = laRenderWeaponProfile(profile, false);
-            const name    = (profile.name || 'Profile').toUpperCase();
-            const isActive = idx === activeProfileIndex;
+        const blocks = profiles.map((profile, idx) => ({
+            name: (profile.name || 'Profile').toUpperCase(),
+            active: idx === activeProfileIndex,
+            body: laRenderWeaponProfile(profile, false),
+        }));
 
-            const blockStyle = isActive
-                ? 'margin-bottom:6px;padding:5px 7px;background:repeating-linear-gradient(45deg, #16283a 0 6px, #101f2e 6px 12px);border:1px solid rgba(160,160,160,0.35);border-left:3px solid #3a78b5;border-radius:3px;cursor:pointer;'
-                : 'margin-bottom:6px;padding:5px 7px;background:rgba(20,20,20,0.95);border:1px solid rgba(160,160,160,0.35);border-radius:3px;cursor:pointer;';
-
-            const nameStyle = isActive
-                ? 'font-size:0.75em;font-weight:bold;color:#bbb;letter-spacing:0.4px;display:flex;justify-content:space-between;align-items:center;'
-                : 'font-size:0.75em;font-weight:bold;color:#e06060;letter-spacing:0.4px;display:flex;justify-content:space-between;align-items:center;';
-
-            const bodyDisplay = isActive ? 'block' : 'none';
-            const toggleChar  = isActive ? '▼' : '▶';
-
-            const setDot = switchable
-                ? `<span class="la-profile-set" data-profile-idx="${idx}" title="${isActive ? 'Active profile' : 'Switch to this profile'}" style="cursor:${isActive ? 'default' : 'pointer'};color:${isActive ? '#5b9bd5' : '#777'};margin-right:5px;">${isActive ? '●' : '○'}</span>`
-                : '';
-
-            return `<div class="la-mod-block" style="${blockStyle}">
-                <div style="${nameStyle}">
-                    <span>${setDot}${name}</span>
-                    <span class="la-mod-toggle" style="opacity:0.6;font-size:0.9em;">${toggleChar}</span>
-                </div>
-                <div class="la-mod-body" style="display:${bodyDisplay};margin-top:4px;">${inner}</div>
-            </div>`;
-        }).join('');
-
-        profilesHtml = `<div style="margin-bottom:4px;">${laPopupSectionLabel('PROFILES', 'var(--primary-color)')}${blocks}</div>`;
+        profilesHtml = renderLATemplateSync('detail/weapon-profiles.html', { label: laPopupSectionLabel('PROFILES', 'var(--primary-color)'), profiles: blocks, switchable });
     }
 
     const modHtml = modName ? laRenderWeaponMod(modName, modItem) : '';
@@ -897,6 +800,7 @@ export function laRenderWeaponBody(profiles, opts = {})
  * @param {Object} [opts]
  * @param {string} [opts.sourceName]  If provided, shown as "From: X" at the top
  * @param {number} [opts.tier]  NPC tier for {a/b/c} values
+ * @param {Object[]} [opts.itemTags]  Tags of the item the action belongs to, shown after the action's own
  * @returns {string}
  */
 export function laRenderActionDetail(action, opts = {})
@@ -907,7 +811,7 @@ export function laRenderActionDetail(action, opts = {})
     const { sourceName = null } = opts;
 
     const sourceHtml = sourceName
-        ? `<div style="font-size:0.72em;color:#777;margin-bottom:6px;">From: ${escapeHtml(sourceName)}</div>`
+        ? `<div class="la-dp-source">From: ${escapeHtml(sourceName)}</div>`
         : '';
 
     // Attack roll info: just flat bonus and accuracy
@@ -921,12 +825,12 @@ export function laRenderActionDetail(action, opts = {})
         attackHtml = _renderAttackLine(bonus, acc);
     }
 
-    const rangeHtml = action.range?.length
-        ? `<div>${laPopupSectionLabel('RANGE', '#1565c0')}<div style="font-size:0.88em;color:#eee;margin-top:2px;">${action.range.map(rng => `${rangeIcon(rng.type)}<b>${rng.val}</b> ${rng.type}`).join(' · ')}</div></div>`
-        : '';
+    const range = action.range?.length
+        ? { label: laPopupSectionLabel('RANGE', '#1565c0'), text: action.range.map(rng => `${rangeIcon(rng.type)}<b>${rng.val}</b> ${rng.type}`).join(' · ') }
+        : null;
 
     // Damage: handle both flat [{type,val}] and tiered [[{type,val}],[...],[...]]
-    let damageHtml = '';
+    let damage = null;
 
     if (action.damage?.length)
     {
@@ -934,40 +838,29 @@ export function laRenderActionDetail(action, opts = {})
         const dmgArr = Array.isArray(action.damage[0]) ? (action.damage[tier] ?? action.damage[0]) : action.damage;
 
         if (dmgArr?.length)
-            damageHtml = `<div>${laPopupSectionLabel('DAMAGE', '#b71c1c')}<div style="font-size:0.88em;color:#eee;margin-top:2px;">${dmgArr.map(dmg => `${damageIcon(dmg.type)}<b>${dmg.val}</b> ${dmg.type}`).join(' + ')}</div></div>`;
+            damage = { label: laPopupSectionLabel('DAMAGE', '#b71c1c'), text: dmgArr.map(dmg => `${damageIcon(dmg.type)}<b>${dmg.val}</b> ${dmg.type}`).join(' + ') };
     }
 
-    const onHitHtml = action.on_hit
-        ? `<div style="margin-bottom:6px;">${laPopupSectionLabel('ON HIT', '#b71c1c')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(action.on_hit)}</div></div>`
-        : '';
-
-    const triggerHtml = action.trigger
-        ? `<div style="margin-bottom:6px;">${laPopupSectionLabel('TRIGGER', '#1a5c3a')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${laFormatDetailHtml(action.trigger)}</div></div>`
-        : '';
+    const onHitHtml = action.on_hit ? textBlock('ON HIT', '#b71c1c', laFormatDetailHtml(action.on_hit), true) : '';
+    const triggerHtml = action.trigger ? textBlock('TRIGGER', '#1a5c3a', laFormatDetailHtml(action.trigger), true) : '';
 
     const actionTags = [...(action.tags ?? [])];
     if (action.activation && !actionTags.some(tag => tag.lid?.includes('action') || tag.lid?.includes('protocol') || tag.lid?.includes('reaction') || tag.lid?.includes('tech')))
         actionTags.unshift({ name: activationChipContent(action) });
     if (action.recharge && !actionTags.some(tag => tag.lid === 'tg_recharge'))
         actionTags.push({ lid: 'tg_recharge', val: String(action.recharge), name: 'Recharge {VAL}+' });
+    for (const tag of opts.itemTags ?? [])
+    {
+        if (!actionTags.some(other => other.lid && other.lid === tag.lid))
+            actionTags.push(tag);
+    }
 
     const tagsHtml = laRenderTags(actionTags);
     const detail = laFormatDetailHtml(action.detail || action.effect || '');
 
-    const detailHtml = detail
-        ? `<div style="margin-bottom:4px;">${laPopupSectionLabel('EFFECT', '#e65100')}<div style="font-size:0.82em;color:#bbb;margin-top:2px;line-height:1.4;">${detail}</div></div>`
-        : '';
-
-    const dmgRangeSep = (damageHtml && rangeHtml)
-        ? '<div style="width:1px;background:rgba(255,255,255,0.15);"></div>'
-        : '';
-
-    const dmgRangeRow = (damageHtml || rangeHtml)
-        ? `<div style="display:flex;gap:10px;align-items:stretch;margin-bottom:6px;">${damageHtml}${dmgRangeSep}${rangeHtml}</div>`
-        : '';
-
-    const body = sourceHtml + attackHtml + dmgRangeRow + onHitHtml + triggerHtml + tagsHtml + detailHtml;
-    return body || '<div style="font-size:0.82em;color:#888;">No description.</div>';
+    const detailHtml = detail ? textBlock('EFFECT', '#e65100', detail) : '';
+    const body = sourceHtml + attackHtml + statRowHtml(damage, range) + onHitHtml + triggerHtml + tagsHtml + detailHtml;
+    return body || '<div class="la-dp-empty">No description.</div>';
 }
 
 // Popup container
@@ -1008,15 +901,5 @@ export function laDetailPopup(cssClass, title, subtitle, bodyHtml, theme = 'weap
     const displayTitle = title.toLowerCase().replaceAll(/\b\w/g, letter => letter.toUpperCase())
         .replace(/^[ivxl]+(?=:)/i, numeral => numeral.toUpperCase());
 
-    return $(htmlToElement(`
-        <div class="${cssClass}" style="position:fixed;z-index:10000;background:#181818;border:1px solid ${themeColors.border};border-radius:4px;min-width:260px;max-width:380px;box-shadow:0 4px 24px rgba(0,0,0,0.9);color:#ddd;font-family:inherit;">
-            <div style="background:linear-gradient(90deg,${themeColors.gradFrom},${themeColors.gradTo});padding:8px 12px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid ${themeColors.headerBorder};border-radius:4px 4px 0 0;">
-                <div>
-                    <div style="font-weight:bold;font-size:0.95em;color:#fff;">${escapeHtml(displayTitle)}</div>
-                    <div class="la-detail-subtitle" style="font-size:0.72em;color:#aaa;">${escapeHtml(subtitle)}</div>
-                </div>
-                <span class="la-detail-close" style="cursor:pointer;color:#aaa;font-size:0.95em;padding:2px 6px;border-radius:3px;background:rgba(255,255,255,0.05);">✕</span>
-            </div>
-            <div style="padding:10px 12px;overflow-y:auto;max-height:400px;">${bodyHtml}</div>
-        </div>`));
+    return $(htmlToElement(renderLATemplateSync('detail/popup.html', { cssClass, ...themeColors, title: displayTitle, subtitle, body: bodyHtml })));
 }

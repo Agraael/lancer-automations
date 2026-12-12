@@ -1,0 +1,31 @@
+{{#*inline "box"}}<label class="container {{@root.check}}"><input type="checkbox" class="{{@root.check}}"{{#if disabled}} disabled{{/if}}> <span style="text-wrap: nowrap;" class="{{@root.check}}">{{label}}</span></label>{{/inline~}}
+<form id="accdiff-hud" class="lancer lancer-hud accdiff window-content {{hud}}">
+    <div class="lancer-header lancer-weapon medium {{hud}} b3-head">{{{headerIcon}}}<span class="b3-title">{{title}}</span><span class="b3-who"><img src="{{who.img}}" alt="">{{who.name}}</span></div>
+    {{#if profile}}<div class="b3-profile">{{{profile}}}</div>{{/if}}
+    <div class="lancer-hud-body {{hud}}">
+        <label class="flexrow accdiff-weight lancer-border-primary">Flat Modifier</label>
+        <div class="accdiff-grid accdiff-flat-bonus {{hud}}">
+            <div class="accdiff-other-grid {{hud}}"><span><b>Grit:</b> +{{grit}}</span></div>
+            <div class="accdiff-other-grid accdiff-flat-mod {{hud}}" style="position: relative"><input class="accdiff-flat-mod__input {{hud}}" type="number" value="0" readonly> <button class="accdiff-flat-mod__plus {{hud}}" type="button"><i class="fas fa-plus {{hud}}"></i></button> <button class="accdiff-flat-mod__minus {{hud}}" type="button"><i class="fas fa-minus {{hud}}"></i></button></div>
+            <div class="accdiff-other-grid {{hud}}"><span><b>Total:</b> +{{grit}}</span></div>
+        </div>
+        <div class="accdiff-grid accdiff-grid__section {{hud}}">
+            <div class="accdiff-grid__column {{hud}}"><h4 class="lancer-border-primary {{hud}}"><i class="cci cci-accuracy i--4" style="vertical-align: middle; border: none"></i> <span>Accuracy</span></h4></div>
+            <div class="accdiff-grid__column {{hud}}"><h4 class="lancer-border-primary {{hud}}"><i class="cci cci-difficulty i--4" style="vertical-align: middle; border: none"></i> <span>Difficulty</span></h4></div>
+        </div>
+        <div class="accdiff-grid accdiff-grid__section {{hud}}">
+            <div class="accdiff-grid__column {{hud}}">{{> box label="Accurate (+1)"}}{{> box label="Smart (*)"}}{{> box label="Seeking (*)"}}</div>
+            <div class="accdiff-grid__column {{hud}}">{{> box label="Inaccurate (-1)"}}{{> box label="Impaired (-1)" disabled=true}}{{> box label="Engaged (-1)"}}</div>
+        </div>
+        <div class="flexcol accdiff-grid {{hud}} la-ts-adjust">
+            <div class="flexrow accdiff-grid__section {{hud}}" style="justify-content: space-evenly"><button class="lancer-button dec-set {{adjust}}" type="button"><i class="cci cci-accuracy i--3"></i></button> <label class="flexcol {{adjust}}"><strong style="text-wrap: nowrap">Manual Adjust</strong> <strong class="accdiff-value {{adjust}}"><span>0</span> <i class="i--3 cci cci-accuracy"></i></strong></label> <button class="lancer-button dec-set {{adjust}}" type="button"><i class="cci cci-difficulty i--3"></i></button></div>
+        </div>
+        <div class="flexcol accdiff-footer lancer-border-primary {{hud}}">
+            <div class="accdiff-total {{hud}}">
+                <div class="flexrow flex-center"><label class="accdiff-weight total-label lancer-mini-header {{hud}}">🞂 <span class="{{hud}}">Total</span> 🞀</label></div>
+                <div class="grid-enforcement"><div class="flexrow flex-center accdiff-total {{hud}}"><div class="accdiff-grid accdiff-weight {{total}}"><div class="grid-enforcement total-container {{total}}"><div class="card clipped total {{total}}"><span class="{{total}}">0</span> <i class="cci i--4 i--dark white--text middle {{total}} cci-accuracy"></i></div></div></div></div></div>
+            </div>
+        </div>
+    </div>
+    <div class="lancer-hud-buttons flexrow"><button class="lancer-button lancer-secondary dialog-button submit default {{hud}}" type="button"><i class="fas fa-check"></i> Roll</button> <button class="dialog-button cancel {{hud}}" type="button"><i class="fas fa-times"></i> Cancel</button></div>
+</form>

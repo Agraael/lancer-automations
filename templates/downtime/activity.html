@@ -1,0 +1,98 @@
+<div class="la-downtime la-dt-form">
+    <h2 class="lancer-border-primary la-dt-title"><img class="la-dt-icon" src="systems/lancer/assets/icons/campaign.svg">Campaign or Mission</h2>
+    <div class="la-dt-rail is-spaced">
+        <p class="la-dt-hint">#UAD.OP-DATA</p>
+        <label><b>Mission/Campaign Name</b></label>
+        <input class="la-dt-field" placeholder="{{{placeholders.campaign}}}" type="text" id="campaign">
+        <label><b>Downtime Location</b></label>
+        <input type="text" class="la-dt-field" id="location" placeholder="{{{placeholders.location}}}">
+        </div>
+    <h2 class="lancer-border-primary la-dt-title"><img class="la-dt-icon" src="systems/lancer/assets/icons/downtime.svg">Downtime Activity</h2>
+    <div class="la-dt-rail is-spaced">
+        <div class="la-dt-block">
+            <p class="la-dt-hint">Choose a downtime activity for {{{pilotName}}}</p>
+            <select id="activity" class="la-dt-select is-spaced">{{#each activities}}<option>{{{Name}}}</option>{{/each}}</select>
+            <div id="activityDescription" class="la-dt-description"></div>
+            <h3 class="lancer-border-primary la-dt-subhead">Downtime Objective<img class="la-dt-icon" src="systems/lancer/assets/icons/deployable.svg"></h3>
+            <p class="la-dt-hint">Describe what {{{pilotName}}} is trying to achieve</p>
+            <textarea placeholder="{{{placeholders.aim}}}" class="lancer-automations-downtime-notes" type="text" id="objective"></textarea>
+            <h3 class="lancer-border-primary la-dt-subhead">Apply your skills<img class="la-dt-icon" src="systems/lancer/assets/icons/skill.svg"></h3>
+            <p class="la-dt-hint">Choose a relevant trigger for downtime activity</p>
+            <select id='triggers' class="la-dt-select"><option value="Generic">Generic (No Rank)</option>{{#each skills}}<option value="{{{name}}}">{{{description}}}</option>{{/each}}</select>
+
+            <div class="la-dt-manual">
+                <label class="la-dt-manual-toggle">
+                    <input type="checkbox" id="manualRoll" class="la-dt-check">
+                    <span><b>Manual Roll Mode</b> - Enter physical dice result instead of automatic roll</span>
+                </label>
+                <div id="manualRollInput" class="la-dt-manual-input" style="display: none;">
+                    <label for="manualRollValue"><b>Physical Dice Result (1d20 + modifiers):</b></label>
+                    <input type="number" id="manualRollValue" class="la-dt-manual-value" placeholder="1-100" min="1" max="100">
+                    <p class="la-dt-small">Enter the total result from your physical dice roll (including all modifiers)</p>
+                </div>
+            </div>
+
+            <div class="la-dt-overrides">
+                <h3 class="la-dt-overrides-head">Probability Overrides<img class="la-dt-icon" src="systems/lancer/assets/icons/tech_quick.svg"></h3>
+                <p><sub class="la-dt-right">For Administrative use only: leave blank unless otherwise instructed</sub></p>
+                <div class="la-dt-right">
+                    <label for="flat_mod">Flat Modifier Value: </label><input id="flatMod" class="la-dt-num" placeholder="{{{placeholders.anyInt}}}" name="flat_mod" type="number" min="-20" max="20">
+                    <textarea placeholder="{{{placeholders.coefficients}}}" class="lancer-automations-downtime-notes is-short has-gap" type="text" id="flatOverrideNote"></textarea>
+                    <p>Accuracy/Difficulty Modifier</p>
+                    <button class="la-dt-mod-btn" id="plusAcc"><img class="la-dt-icon is-btn" src="systems/lancer/assets/icons/accuracy.svg"></button>
+                    <button class="la-dt-mod-btn" id="plusDiff"><img class="la-dt-icon is-btn" src="systems/lancer/assets/icons/difficulty.svg"></button>
+                    <input type="number" name="modifier" id="modifierAcc" value=0 class="la-dt-acc"><br/>
+                    <textarea placeholder="{{{placeholders.coefficientsAdjusted}}}" class="lancer-automations-downtime-notes is-short" type="text" id="modifierNote"></textarea>
+                    <p class="la-dt-or"> --- OR --- </p>
+                    <label for="default_override">Static Override Value: </label><input id="staticOverride" class="la-dt-num" name="default_override" placeholder="1-100" type="number" min="1" max="100">
+                    <textarea placeholder="{{{placeholders.fullOverride}}}" class="lancer-automations-downtime-notes is-short has-gap" type="text" id="staticOverrideNote"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    var activitiesData = {{{activitiesJson}}};
+
+    function updateActivityDescription() {
+      const activitySelect = document.getElementById('activity');
+      const descriptionDiv = document.getElementById('activityDescription');
+      const selectedActivityName = activitySelect.value;
+
+      const selectedActivity = activitiesData.find(activity => activity.Name === selectedActivityName);
+
+      if (selectedActivity && selectedActivity.Description) {
+        descriptionDiv.textContent = selectedActivity.Description;
+        descriptionDiv.style.display = 'block';
+      } else {
+        descriptionDiv.textContent = '';
+        descriptionDiv.style.display = 'none';
+      }
+    }
+
+    updateActivityDescription();
+
+    document.getElementById('activity').addEventListener('change', updateActivityDescription);
+
+    document.getElementById('manualRoll').addEventListener('change', function() {
+      const manualRollInput = document.getElementById('manualRollInput');
+      if (this.checked) {
+        manualRollInput.style.display = 'block';
+      } else {
+        manualRollInput.style.display = 'none';
+      }
+    });
+
+    document.getElementById('plusAcc').addEventListener('click', () => {
+      let currentValue = Number.parseInt(document.getElementById('modifierAcc').value, 10);
+      if (isNaN(currentValue)) currentValue = 0;
+      document.getElementById('modifierAcc').value = currentValue + 1;
+    });
+
+    document.getElementById('plusDiff').addEventListener('click', () => {
+      let currentValue = Number.parseInt(document.getElementById('modifierAcc').value, 10);
+      if (isNaN(currentValue)) currentValue = 0;
+      document.getElementById('modifierAcc').value = currentValue - 1;
+    });
+  </script>

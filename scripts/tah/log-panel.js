@@ -3,6 +3,7 @@
 import { HudPanel } from './hud-panel.js';
 import { escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 function relTime(/** @type {number} */ timestamp)
 {
@@ -62,13 +63,7 @@ export class LogPanel extends HudPanel
                 const name = headerEl?.textContent?.trim() ?? 'Action';
                 const time = relTime(msg.timestamp);
 
-                const row = $(htmlToElement(`<div class="la-log-row">` +
-                    `<div class="la-log-row__head">` +
-                    `<span class="la-log-row__name">${escapeHtml(name)}</span>` +
-                    `<span class="la-log-row__time">${time}</span>` +
-                    `</div>` +
-                    `<div class="la-log-content">${msg.content}</div>` +
-                    `</div>`));
+                const row = $(htmlToElement(renderLATemplateSync('tah/log-row.html', { name, time, content: msg.content })));
 
                 row.on('mouseenter', () => this._cancelCollapse());
                 row.on('click', (ev) =>

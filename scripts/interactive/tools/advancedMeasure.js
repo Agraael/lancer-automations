@@ -7,37 +7,40 @@ import { getModuleSetting } from "../../tools/settings-utils.js";
 import { localize } from "../../tools/string-utils.js";
 import { MODULE_ID } from "../../tools/constants.js";
 import {
-    pointerToWorld, makeSafe, suppressTokenInteraction, addGraphicsBelowTokens, addGraphicsAboveTokens,
-    destroyGraphics, paintSingleMarkCursor, gridLineWidth, TG, createMergedRangeHighlight, RANGE_GLOW,
-    createCtrlMarkIndicator,
-    suppressEvent, watchRightClick,
+    pointerToWorld, makeSafe, addGraphicsBelowTokens, addGraphicsAboveTokens,
+    destroyGraphics, gridLineWidth, TG, createMergedRangeHighlight, RANGE_GLOW,
+    createCtrlMarkIndicator, tokenHitTest,
+    suppressEvent, dragResistancePx,
 } from "../canvas-helpers.js";
 import { isHexGrid, getHexCenter, pixelToOffset, drawHexAt, getOccupiedOffsets } from "../../combat/grid-helpers.js";
 import { rangePulse, RANGE_PULSE_PRIORITY } from "../range-pulse-manager.js";
 import { createMovementReachHighlight } from "../movement-reach-highlight.js";
 import { isLancerRulerActive } from "../../movement/cost-rules.js";
 import { groundTop, solidTokenBandsAtPoint } from "../../movement/ground.js";
+import { dragDestinationElevation, getDragElevationOffset, setDragElevationOffset } from "../../movement/elevation.js";
 import { drawSightlines, clearSightlines } from "../../vision/sightlines.js";
 import { initGlobalCtrlRuler, showToolCursor, setCanvasCursorHidden, tokenDragActive, ctrlRulerMode, CTRL_RULER_HOLD_MS } from "./measureToolCursor.js";
 export { setPickerTargetCursor } from "./measureToolCursor.js";
 import { getActorMaxThreat, getWeaponProfiles_WithBonus } from "../../tools/misc-tools.js";
-import { getActorMaxReach_WithBonus, getActorReachBands_WithBonus, weaponIgnoresLineOfSight, getSensorRange_WithBonus, getWeaponReachRange } from "../../tools/weapon-bonus-utils.js";
+import { getActorMaxReach_WithBonus, getActorReachBands_WithBonus, weaponIgnoresLineOfSight, getSensorRange_WithBonus, getWeaponReachRange, weaponPulseRange, getItemAreaRanges_WithBonus } from "../../tools/weapon-bonus-utils.js";
+import { createAreaReachRules } from "./pickAreaTargetToggle.js";
 import { getWeapons } from "../deployables.js";
 import { weaponTypeIcon } from "../../tah/item-helpers.js";
 import { isActorRevealedToUser, getUnknownLabel } from "../../tah/tokenStatHint.js";
-import { setMeasureDistanceReference, setMeasureDistancePoint } from "../../movement/tactical-distance.js";
-import { playTargetingMove, playUiSound } from "../../tah/sound.js";
+import { setMeasureDistanceReference, setMeasureDistancePoint, setMeasureDistanceGhosts } from "../../movement/tactical-distance.js";
+import { playUiSound, WAYPOINT_ADD_SOUND, WAYPOINT_REMOVE_SOUND } from "../../tah/sound.js";
 import { getSettingEnabled } from "../../setup/settings-register.js";
 import { isTokenVisible } from "../../utils/lancer-token.js";
-import { isTypingTarget } from "../keybindings.js";
-import { injectStyles } from "./measureStyles.js";
+import { isTypingTarget, eventMatchesKeybind } from "../keybindings.js";
 import { createSingleMarkStore } from "./measureMarkStore.js";
+import { createGhostStore } from "./measureGhosts.js";
+import { _effectiveOrigin } from "../pulse-los-filter.js";
+import { isoRangeReachActive, setIsoExtraTokenArts } from "../iso-volume.js";
+import { getIsoProvider } from "../../setup/iso-settings.js";
 
 let _open = false;
 let _controller = null;
-let _singleActive = false;
-let _singleCursor = null;
-let _singleHandlers = null;
+const MODES = new Set(['free', 'area']);
 let _toolbarEl = null;
 let _observer = null;
 let _autoCloseInstalled = false;
@@ -52,8 +55,8 @@ let _overToolbar = false;
 
 const _saved = {
     store: null,
-    marks: null,
     whiteMarks: null,
+    ghosts: null,
     mode: 'free',
     pattern: 'blast',
     areaRange: 1,
@@ -77,7 +80,6 @@ let _shapeMarker = null;
 let _ctrlCursorWorld = null;
 let _ctrlIndicator = null;
 let _areaIndicator = null;
-let _targetIndicator = null;
 let _safeCtrlMove = null;
 let _safeCtrlDown = null;
 let _safeCtrlUp = null;
@@ -94,8 +96,7 @@ function tokenAt(tx, ty)
         if (!isTokenVisible(token))
             return false;
 
-        const bounds = token.bounds;
-        return tx >= bounds.left && tx <= bounds.right && ty >= bounds.top && ty <= bounds.bottom;
+        return tokenHitTest(token, tx, ty);
     }) || null;
 }
 
@@ -104,13 +105,6 @@ function ensureStore()
     if (!_saved.store)
         _saved.store = createPlacedShapeStore();
     return _saved.store;
-}
-
-function ensureMarkStore()
-{
-    if (!_saved.marks)
-        _saved.marks = createSingleMarkStore(() => TG.placed, false, () => false, false);
-    return _saved.marks;
 }
 
 function ensureWhiteMarkStore()
@@ -223,20 +217,42 @@ function computeRadiusForToken(token, source = _saved.rangeSource, weaponItemId 
     return _saved.manualRadius;
 }
 
+function losAutoFor(source, token = getReferenceTokens()[0] ?? null)
+{
+    if (source === 'manual')
+        return false;
+
+    if (source === 'weapon' && token?.isOwner)
+    {
+        const weapon = token.actor?.items.get(_saved.weaponItemId) ?? getWeapons(token)[0];
+        if (weapon)
+            return !weaponIgnoresLineOfSight(weapon);
+    }
+
+    return true;
+}
+
 // Untouched sources keep their own rule: a weapon's Arcing/Seeking tags, reach's free band.
 function losStateFor(source)
 {
     const stored = _saved.losBySource?.[source];
-    return typeof stored === 'boolean' ? stored : source !== 'manual';
+    return typeof stored === 'boolean' ? stored : losAutoFor(source);
 }
 
 function toggleLosState(source)
 {
-    _saved.losBySource = { ..._saved.losBySource, [source]: !losStateFor(source) };
+    const next = !losStateFor(source);
+    const states = { ..._saved.losBySource };
+
+    if (next === losAutoFor(source))
+        delete states[source];
+    else
+        states[source] = next;
+    _saved.losBySource = states;
 }
 
 // Weapon, reach, sensor and threat ranges follow line of sight; Arcing/Seeking reach stays free.
-function losInfoForToken(token, range, source = _saved.rangeSource)
+function losInfoForToken(token, range, source = _saved.rangeSource, weaponItemId = _saved.weaponItemId)
 {
     const none = { los: false, freeRange: 0 };
     const stored = _saved.losBySource?.[source];
@@ -258,7 +274,7 @@ function losInfoForToken(token, range, source = _saved.rangeSource)
 
     if (source === 'weapon' && token.isOwner)
     {
-        const weapon = actor.items.get(_saved.weaponItemId) ?? getWeapons(token)[0];
+        const weapon = actor.items.get(weaponItemId) ?? getWeapons(token)[0];
         if (weapon)
             return { los: !weaponIgnoresLineOfSight(weapon), freeRange: 0 };
     }
@@ -280,6 +296,37 @@ function weaponRangeMap(weapon, actor)
 function weaponMaxRange(weapon, actor)
 {
     return getWeaponReachRange(weapon, actor);
+}
+
+function barReachRules()
+{
+    const refs = getReferenceTokens();
+    const caster = refs.length === 1 && refs[0].isOwner ? refs[0] : null;
+
+    if (!caster || _saved.rangeSource !== 'weapon')
+        return null;
+
+    const weapon = caster.actor?.items.get(_saved.weaponItemId) ?? getWeapons(caster)[0];
+    if (!weapon)
+        return null;
+
+    const ranges = weaponRangeMap(weapon, caster.actor);
+    const rangeVal = ranges.Range ?? 0;
+    const threatVal = ranges.Threat ?? 0;
+    const canSwitch = rangeVal > 0 && threatVal > 0 && rangeVal !== threatVal;
+    const castKey = !canSwitch && threatVal > rangeVal ? 'Threat' : 'Range';
+    const castVal = castKey === 'Threat' ? threatVal : rangeVal;
+    const areaKey = _saved.pattern.charAt(0).toUpperCase() + _saved.pattern.slice(1);
+    const castReach = weaponPulseRange({ [castKey]: castVal, [areaKey]: _saved.areaRange });
+
+    return createAreaReachRules({
+        casterToken: ghostOrigin(caster),
+        castRange: castReach > 0 ? castReach : -1,
+        pattern: _saved.pattern,
+        areaRange: _saved.areaRange,
+        originRange: castVal,
+        rangeGlow: RANGE_GLOW.weapon,
+    });
 }
 
 // Pinned marker auras: static outline, session-lived, several at once, tool-independent.
@@ -349,7 +396,7 @@ function _rebuildPinVisuals()
             continue;
         if (!bySource.has(pin.source))
             bySource.set(pin.source, []);
-        bySource.get(pin.source).push({ token, range: pin.range, ...losInfoForToken(token, pin.range, pin.source) });
+        bySource.get(pin.source).push({ token, range: pin.range, ...losInfoForToken(token, pin.range, pin.source, pin.weaponItemId ?? _saved.weaponItemId) });
     }
 
     const allEntries = [...bySource.values()].flat();
@@ -422,7 +469,7 @@ export function toggleRangePin(token, source, { weaponItemId = null, range = nul
         const radius = range ?? computeRadiusForToken(token, source, weaponItemId);
         if (!radius || radius <= 0)
             return;
-        _rangePins.set(key, { tokenId: token.id, source, range: radius });
+        _rangePins.set(key, { tokenId: token.id, source, range: radius, weaponItemId });
     }
 
     _rebuildPinVisuals();
@@ -475,7 +522,7 @@ function rebuildPulse()
     {
         const range = computeRadiusForToken(token);
         if (range > 0)
-            entries.push({ token, range, ...losInfoForToken(token, range) });
+            entries.push({ token: ghostOrigin(token), tag: ghostTag(token), range, ...losInfoForToken(token, range) });
     }
 
     if (_saved.rangeSource === 'manual' && _saved.manualRadius > 0)
@@ -491,7 +538,7 @@ function rebuildPulse()
     }
 
     const glowColor = RANGE_GLOW[_saved.rangeSource] ?? RANGE_GLOW.manual;
-    const signature = `${_saved.rangeSource}|` + entries.map(entry => entry.token ? `${entry.token.document.id}:${entry.range}:${entry.los === true}:${entry.freeRange ?? 0}` : `c:${entry.point.x},${entry.point.y}:${entry.range}`).sort().join('|');
+    const signature = `${_saved.rangeSource}|g${_ghostEpoch}|` + entries.map(entry => entry.token ? `${entry.token.document.id}${entry.tag}:${entry.range}:${entry.los === true}:${entry.freeRange ?? 0}` : `c:${entry.point.x},${entry.point.y}:${entry.range}`).sort().join('|');
     rangePulse.set('advanced-measure', {
         priority: RANGE_PULSE_PRIORITY.MEASURE,
         signature,
@@ -531,31 +578,7 @@ function groundMarks()
     return _saved.whiteMarks ? _saved.whiteMarks.marks.filter(mark => !mark.tokenId) : [];
 }
 
-// Cells of the gold "Target" marks (each target is a 1-hex shape): token footprints + placed cells.
-function targetCells()
-{
-    const out = [];
-
-    for (const mark of _saved.marks?.marks ?? [])
-    {
-        if (mark.tokenId)
-        {
-            const token = canvas.tokens.get(mark.tokenId);
-
-            if (token && isTokenVisible(token))
-            {
-                for (const offset of getOccupiedOffsets(token))
-                    out.push(`${offset.col},${offset.row}`);
-            }
-        }
-        else
-            out.push(`${mark.col},${mark.row}`);
-    }
-
-    return out;
-}
-
-// Gold breathing footprint (TG.placed, above tokens) on any token covered by a placed shape or target.
+// Gold breathing footprint (TG.placed, above tokens) on any token covered by a placed shape.
 function createShapeTokenMarker()
 {
     const gfx = new PIXI.Graphics();
@@ -570,7 +593,7 @@ function createShapeTokenMarker()
             return;
         }
 
-        const cells = new Set(_open && !_suppressed ? [...(_saved.store?.cells ?? []), ...targetCells()] : []);
+        const cells = new Set(_open && !_suppressed ? (_saved.store?.cells ?? []) : []);
 
         if (!cells.size)
         {
@@ -582,7 +605,7 @@ function createShapeTokenMarker()
 
         gfx.alpha = 0.65 + 0.35 * Math.sin(performance.now() / 280);
         const tokens = (canvas.tokens?.placeables ?? []).filter(isTokenVisible);
-        const key = `${[...cells].join(';')}|${tokens.map(token => `${token.id}:${token.document.x}:${token.document.y}:${token.document.width}:${token.document.height}`).join(';')}`;
+        const key = `${_saved.store?.cells.length ?? 0}|${[...cells].join(';')}|${tokens.map(token => `${token.id}:${token.document.x}:${token.document.y}:${token.document.elevation}:${token.document.width}:${token.document.height}`).join(';')}`;
 
         if (key === lastKey)
             return;
@@ -594,7 +617,7 @@ function createShapeTokenMarker()
         for (const token of tokens)
         {
             const offsets = getOccupiedOffsets(token);
-            if (!offsets.some(offset => cells.has(`${offset.col},${offset.row}`)))
+            if (!_saved.store?.covers(token))
                 continue;
             if (isHexGrid())
             {
@@ -625,7 +648,7 @@ function destroyShapeMarker()
 
 function ctrlMarkActive()
 {
-    return _open && !_suppressed && _saved.mode !== 'area';
+    return _open && !_suppressed && _saved.mode === 'free';
 }
 
 function applyMark(mark, token, adding, sound)
@@ -648,7 +671,7 @@ function onCtrlMarkMove(event)
 
     // drop the hover reference once the cursor leaves the token, even without a hover-out event
     if (_hoverToken && !pointerOverToolbar()
-        && (_hoverToken.destroyed || !_hoverToken.bounds.contains(_ctrlCursorWorld.x, _ctrlCursorWorld.y)))
+        && (_hoverToken.destroyed || !tokenHitTest(_hoverToken, _ctrlCursorWorld.x, _ctrlCursorWorld.y)))
     {
         _hoverToken = null;
         onSelectionChange();
@@ -656,7 +679,6 @@ function onCtrlMarkMove(event)
 
     _ctrlIndicator?.move(_ctrlCursorWorld.x, _ctrlCursorWorld.y);
     _areaIndicator?.move(_ctrlCursorWorld.x, _ctrlCursorWorld.y);
-    _targetIndicator?.move(_ctrlCursorWorld.x, _ctrlCursorWorld.y);
     if (_ctrlDistanceHeld)
         pushDistancePoint();
 
@@ -674,18 +696,19 @@ function onCtrlMarkUp()
         _ctrlIndicator?.move(_ctrlCursorWorld.x, _ctrlCursorWorld.y);
 }
 
-// In area mode a click removes when the cursor cell is covered by a placed shape, else adds.
+// In area mode the sign mirrors the click: remove at its drop cell, else add, nothing for a Burst without a host.
 function areaRemoveQuery(worldX, worldY)
 {
-    const cell = pixelToOffset(worldX, worldY);
-    return (_saved.store?.cells ?? []).includes(`${cell.col},${cell.row}`);
-}
+    if (game.activeTool === 'ruler')
+        return null;
 
-// In Target mode a click removes when the cursor is on an existing target, else adds.
-function targetRemoveQuery(worldX, worldY)
-{
-    const { mark } = markAtCursor(worldX, worldY);
-    return _saved.marks?.has(mark) ?? false;
+    const host = _saved.pattern === 'burst' ? tokenAt(worldX, worldY) : null;
+    if (_saved.pattern === 'burst' && !host)
+        return null;
+
+    const point = host ? host.center : { x: worldX, y: worldY };
+    const cell = pixelToOffset(point.x, point.y);
+    return _saved.store?.hasAt(`${cell.col},${cell.row}`) ?? false;
 }
 
 function onCtrlMarkDown(event)
@@ -777,6 +800,8 @@ Hooks.on(`${MODULE_ID}.uiScaleChanged`, (value) =>
 });
 Hooks.once('init', () =>
 {
+    setMeasureDistanceGhosts(id => (_open && !_suppressed && _saved.ghosts?.carrier(id)) || null);
+    setIsoExtraTokenArts(() => (_open && !_suppressed && _saved.ghosts?.arts()) || []);
     game.keybindings.register(MODULE_ID, 'advancedMeasureNextSource', {
         name: 'LA.keybindings.advancedMeasureNextSource.name',
         hint: 'LA.keybindings.advancedMeasureNextSource.hint',
@@ -789,6 +814,37 @@ Hooks.once('init', () =>
             return true;
         },
         precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY,
+    });
+    game.keybindings.register(MODULE_ID, 'advancedMeasureNextShape', {
+        name: 'LA.keybindings.advancedMeasureNextShape.name',
+        hint: 'LA.keybindings.advancedMeasureNextShape.hint',
+        editable: [{ key: 'KeyN' }],
+        onDown: () =>
+        {
+            if (!_open || _suppressed)
+                return false;
+            cycleShape();
+            return true;
+        },
+        precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
+    });
+    game.keybindings.register(MODULE_ID, 'advancedMeasureGhostHold', {
+        name: 'LA.keybindings.advancedMeasureGhostHold.name',
+        hint: 'LA.keybindings.advancedMeasureGhostHold.hint',
+        editable: [{ key: 'KeyB' }],
+        onDown: () =>
+        {
+            if (!_open || _suppressed || !_ghostPull)
+                return false;
+            _ghostPull.setHold(true);
+            return true;
+        },
+        onUp: () =>
+        {
+            _ghostPull?.setHold(false);
+        },
+        repeat: false,
+        precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
     });
     game.keybindings.register(MODULE_ID, 'advancedMeasureClear', {
         name: 'LA.keybindings.advancedMeasureClear.name',
@@ -823,6 +879,29 @@ function cycleRangeSource()
     playUiSound('toggle');
 }
 
+function cycleShape()
+{
+    const patterns = SHAPE_BUTTONS.map(button => button.pattern);
+    const idx = _saved.mode === 'area' ? patterns.indexOf(_saved.pattern) : -1;
+    playUiSound('toggle');
+
+    if (idx === patterns.length - 1)
+    {
+        setMode('free');
+        return;
+    }
+
+    _saved.pattern = patterns[idx + 1];
+
+    if (_saved.mode === 'area')
+    {
+        _controller?.setPattern(_saved.pattern);
+        renderToolbar();
+    }
+    else
+        setMode('area');
+}
+
 let _ctrlArmTimer = null;
 
 function cancelCtrlArm()
@@ -841,8 +920,6 @@ function setCtrlDistance(on)
         activateRuler();
     else
         restoreTool();
-    setCanvasCursorHidden(on);
-    showToolCursor(on, 'ruler');
     if (on)
         pushDistancePoint();
     else
@@ -952,7 +1029,7 @@ function onProfileSwitched(item, changes)
 
 function isTypingInToolbar(event)
 {
-    return !!(_toolbarEl && event.target && _toolbarEl.contains(event.target));
+    return !!(_toolbarEl && event.target && _toolbarEl.contains(event.target) && isTypingTarget(event.target));
 }
 
 // In Free mode Escape closes the tool once Foundry has nothing to dismiss; area/single handle their own Escape (return to Free).
@@ -988,7 +1065,7 @@ function onFreeWheel(event)
     if (!_open || _suppressed || _saved.mode === 'area')
         return;
 
-    if (event.shiftKey && _saved.mode === 'free' && _saved.rangeSource === 'manual')
+    if (event.shiftKey && event.target?.id === 'board' && _saved.mode === 'free' && _saved.rangeSource === 'manual')
     {
         event.preventDefault();
         event.stopPropagation();
@@ -1026,7 +1103,8 @@ function startAreaMode()
         resolveOnClick: false,
         cancelOnRightClick: true,
         placedStore: null,
-        colorFor: () => TG.inRange,
+        colorFor: result => barReachRules()?.colorFor(result) ?? TG.inRange,
+        verticalLimits: result => barReachRules()?.verticalLimits(result) ?? null,
         getToggles: () => ({ elevationAware: _saved.elevationAware, autoElevation: _saved.autoElevation, propagation: _saved.propagation }),
         onPlace: onAreaPlace,
         onResize: dir => setAreaRange(_saved.areaRange + dir),
@@ -1066,132 +1144,491 @@ function markAtCursor(tx, ty)
     return { token: null, mark: { col: cell.col, row: cell.row } };
 }
 
-function startSingleMode()
-{
-    if (_singleActive)
-        return;
-    _singleActive = true;
-    const restoreTokenInteraction = suppressTokenInteraction();
-    const cursorGfx = new PIXI.Graphics();
-    canvas.stage.addChild(cursorGfx).eventMode = 'none';
-    const safe = makeSafe('advancedMeasureSingle', () => closeAdvancedMeasure());
-
-    const onMove = safe((event) =>
-    {
-        const { x, y } = pointerToWorld(event);
-        // Marking is not targeting: no range check, never red.
-        paintSingleMarkCursor(cursorGfx, x, y, { tokens: canvas.tokens.placeables.filter(isTokenVisible) });
-
-        if (!_overToolbar)
-        {
-            const cell = pixelToOffset(x, y);
-            playTargetingMove(cell.col, cell.row);
-        }
-    });
-
-    const onClick = safe((event) =>
-    {
-        const { x, y } = pointerToWorld(event);
-        const marks = ensureMarkStore();
-        const { token, mark } = markAtCursor(x, y);
-        const wasPresent = marks.has(mark);
-        marks.toggle(mark);
-        if (token)
-            playUiSound(wasPresent ? 'tokenUntarget' : 'tokenTarget');
-        else
-            playUiSound('targetingConfirm');
-        renderToolbar();
-    });
-
-    const onRight = safe((event) =>
-    {
-        const { x, y } = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
-        const marks = ensureMarkStore();
-        const { token, mark } = markAtCursor(x, y);
-
-        if (!marks.has(mark))
-            return;
-        marks.remove(mark);
-        playUiSound(token ? 'tokenUntarget' : 'targetingConfirm');
-        renderToolbar();
-    });
-
-    const onKey = safe((event) =>
-    {
-        if (event.key === 'Escape' && !isTypingInToolbar(event) && !isTypingTarget(event.target))
-        {
-            suppressEvent(event);
-            escapeToFree();
-        }
-    });
-
-    canvas.stage.on('pointermove', onMove);
-    canvas.stage.on('click', onClick);
-    const unwatchRight = watchRightClick(onRight);
-    document.addEventListener('keydown', onKey, true);
-    _singleCursor = { gfx: cursorGfx, restoreTokenInteraction };
-    _singleHandlers = { onMove, onClick, onKey, unwatchRight };
-    _targetIndicator = createCtrlMarkIndicator({ queryMarked: targetRemoveQuery, alwaysOn: true });
-}
-
-function stopSingleMode()
-{
-    if (!_singleActive)
-        return;
-    _singleActive = false;
-
-    if (_singleHandlers)
-    {
-        canvas.stage.off('pointermove', _singleHandlers.onMove);
-        canvas.stage.off('click', _singleHandlers.onClick);
-        _singleHandlers.unwatchRight();
-        document.removeEventListener('keydown', _singleHandlers.onKey, true);
-        _singleHandlers = null;
-    }
-
-    if (_singleCursor)
-    {
-        destroyGraphics(_singleCursor.gfx);
-        _singleCursor.restoreTokenInteraction();
-        _singleCursor = null;
-    }
-
-    _targetIndicator?.dispose();
-    _targetIndicator = null;
-}
-
-// free = no capture (canvas fully interactive); area/single each own the pointer.
+// free = no capture (canvas fully interactive); area owns the pointer.
 function setMode(mode)
 {
-    if (_saved.mode === mode)
-    {
-        if (mode === 'area' && _controller)
-            return;
-        if (mode === 'single' && _singleActive)
-            return;
-        if (mode === 'free' && !_controller && !_singleActive)
-            return;
-    }
+    const next = MODES.has(mode) ? mode : 'free';
+    const running = _controller ? 'area' : 'free';
 
-    _saved.mode = mode;
+    if (_saved.mode === next && running === next)
+        return;
 
-    if (mode === 'free')
-    {
+    _saved.mode = next;
+    if (next !== 'area')
         stopAreaMode();
-        stopSingleMode();
-    }
-    else if (mode === 'area')
-    {
-        stopSingleMode();
+
+    if (next === 'area')
         startAreaMode();
-    }
-    else
-    {
-        stopAreaMode();
-        startSingleMode();
-    }
 
     renderToolbar();
+}
+
+function ghostElevation(token, x, y, steps)
+{
+    const prior = getDragElevationOffset();
+    setDragElevationOffset(steps);
+
+    try
+    {
+        return dragDestinationElevation(token.document, { x, y });
+    }
+    finally
+    {
+        setDragElevationOffset(prior);
+    }
+}
+
+function ensureGhostStore()
+{
+    if (!_saved.ghosts)
+        _saved.ghosts = createGhostStore({ onChange: onGhostsChanged, isKnown: isKnownToken });
+    return _saved.ghosts;
+}
+
+function ghostOrigin(token)
+{
+    return (_open && !_suppressed && token && _saved.ghosts?.carrier(token.id)) || token;
+}
+
+const _carrierTags = new WeakMap();
+let _carrierSeq = 0;
+
+function ghostTag(token)
+{
+    const carrier = ghostOrigin(token);
+    if (carrier === token)
+        return '';
+    if (!_carrierTags.has(carrier))
+        _carrierTags.set(carrier, ++_carrierSeq);
+    return `@${_carrierTags.get(carrier)}:${carrier.document.elevation}`;
+}
+
+let _ghostsRaf = null;
+let _ghostEpoch = 0;
+let _ghostSettleTimer = null;
+const GHOST_SETTLE_MS = 150;
+
+function onGhostsChanged()
+{
+    clearTimeout(_ghostSettleTimer);
+    _ghostSettleTimer = setTimeout(() =>
+    {
+        _ghostSettleTimer = null;
+        if (!_open || !isoRangeReachActive())
+            return;
+        _ghostEpoch++;
+        rebuildPulse();
+    }, GHOST_SETTLE_MS);
+
+    if (_ghostsRaf)
+        return;
+    _ghostsRaf = requestAnimationFrame(() =>
+    {
+        _ghostsRaf = null;
+        if (!_open)
+            return;
+
+        rebuildPulse();
+        updateDistanceLabels();
+        refreshLosEye(true);
+        _controller?.redraw();
+    });
+}
+
+function createGhostDrag(button, setCursor)
+{
+    let press = null;
+
+    const editing = () => press?.editIndex !== undefined;
+
+    const placeWaypoint = (x, y) =>
+    {
+        const { token, steps, editIndex } = press;
+        press.waypoints[editIndex] = { x, y, elevation: ghostElevation(token, x, y, steps), steps };
+        ensureGhostStore().setWaypoints(token.id, press.waypoints);
+    };
+
+    const dragTo = (world) =>
+    {
+        const store = ensureGhostStore();
+        const { token } = press;
+        const snapped = token.getSnappedPosition({ x: world.x - token.w / 2, y: world.y - token.h / 2 });
+        const cell = `${snapped.x},${snapped.y}`;
+
+        if (cell === press.cell)
+            return;
+        if (press.cell !== undefined)
+            playUiSound('tokenDrag');
+        press.cell = cell;
+
+        if (editing())
+            placeWaypoint(snapped.x, snapped.y);
+        else
+            store.place(token, snapped.x, snapped.y, ghostElevation(token, snapped.x, snapped.y, press.steps), press.steps, press.waypoints);
+    };
+
+    return {
+        get pressing()
+        {
+            return !!press;
+        },
+        get dragging()
+        {
+            return !!press?.dragging;
+        },
+        begin(event)
+        {
+            if (event.button !== button || event.target?.id !== 'board' || game.activeTool === 'ruler')
+                return false;
+
+            const store = ensureGhostStore();
+            const world = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+            const client = { x: event.clientX, y: event.clientY };
+            const point = store.waypointAt(world.x, world.y);
+
+            if (point)
+            {
+                const token = canvas.tokens.get(point.tokenId);
+                const prev = store.position(point.tokenId);
+
+                if (!token || !prev)
+                    return false;
+
+                suppressEvent(event);
+                press = { token, prev, dragging: false, client, editIndex: point.index, waypoints: prev.waypoints.map(entry => ({ ...entry })), steps: prev.waypoints[point.index]?.steps ?? 0 };
+                return true;
+            }
+
+            const ghostId = store.at(world.x, world.y);
+            const token = ghostId ? canvas.tokens.get(ghostId) : tokenAt(world.x, world.y);
+
+            if (!token)
+                return false;
+
+            suppressEvent(event);
+            const prev = store.position(token.id);
+            press = { token, fromGhost: !!ghostId, prev, dragging: false, client, steps: prev?.steps ?? 0, waypoints: (prev?.waypoints ?? []).map(entry => ({ ...entry })) };
+            return true;
+        },
+        move(event, world)
+        {
+            if (!press)
+                return false;
+            if (!press.dragging && Math.hypot(event.clientX - press.client.x, event.clientY - press.client.y) < dragResistancePx())
+                return true;
+
+            press.dragging = true;
+            setCursor(false, true);
+            dragTo(world);
+            return true;
+        },
+        end(event)
+        {
+            if (event.button !== button || !press)
+                return false;
+
+            suppressEvent(event);
+            const done = press;
+            press = null;
+            setCursor(true, false);
+
+            if (done.dragging)
+                playUiSound('targetingConfirm');
+            else if (done.editIndex !== undefined)
+            {
+                ensureGhostStore().setWaypoints(done.token.id, done.waypoints.filter((_, index) => index !== done.editIndex));
+                playUiSound(WAYPOINT_REMOVE_SOUND);
+            }
+            else if (done.fromGhost)
+            {
+                ensureGhostStore().remove(done.token.id);
+                playUiSound('tokenUntarget');
+            }
+
+            return true;
+        },
+        cancel()
+        {
+            if (!press)
+                return;
+
+            const store = ensureGhostStore();
+            const { token, prev, dragging } = press;
+            press = null;
+            setCursor(false, false);
+            if (!dragging)
+                return;
+
+            if (prev)
+                store.place(token, prev.x, prev.y, prev.elevation, prev.steps, prev.waypoints);
+            else
+                store.remove(token.id);
+        },
+        bump(event)
+        {
+            const step = eventMatchesKeybind(event, 'elevationUp') ? 1 : (eventMatchesKeybind(event, 'elevationDown') ? -1 : 0);
+            if (!step || !press?.dragging)
+                return false;
+
+            suppressEvent(event);
+            const store = ensureGhostStore();
+            press.steps += step;
+
+            if (editing())
+            {
+                const point = press.waypoints[press.editIndex];
+                placeWaypoint(point.x, point.y);
+            }
+            else
+            {
+                const at = store.position(press.token.id);
+                store.place(press.token, at.x, at.y, ghostElevation(press.token, at.x, at.y, press.steps), press.steps, press.waypoints);
+            }
+
+            playUiSound('targeting');
+            return true;
+        },
+        addWaypoint()
+        {
+            if (!press?.dragging || editing())
+                return false;
+
+            const at = ensureGhostStore().position(press.token.id);
+            const last = press.waypoints.at(-1);
+
+            if (at && !(last && last.x === at.x && last.y === at.y))
+            {
+                press.waypoints.push({ x: at.x, y: at.y, elevation: at.elevation, steps: press.steps });
+                ensureGhostStore().setWaypoints(press.token.id, press.waypoints);
+                playUiSound(WAYPOINT_ADD_SOUND);
+            }
+
+            return true;
+        },
+        removeWaypoint()
+        {
+            if (!press?.dragging || editing())
+                return false;
+
+            if (press.waypoints.length)
+            {
+                press.waypoints.pop();
+                ensureGhostStore().setWaypoints(press.token.id, press.waypoints);
+                playUiSound(WAYPOINT_REMOVE_SOUND);
+            }
+
+            return true;
+        },
+    };
+}
+
+const GHOST_ICON = 'modules/lancer-automations/icons/ghost.svg';
+
+function createGhostIcon()
+{
+    const holder = new PIXI.Container();
+    holder.visible = false;
+    canvas.stage.addChild(holder).eventMode = 'none';
+    foundry.canvas.loadTexture(GHOST_ICON);
+
+    const build = () =>
+    {
+        if (holder.children.length)
+            return true;
+
+        const texture = foundry.canvas.getTexture(GHOST_ICON);
+        if (!texture?.baseTexture)
+            return false;
+
+        const size = Math.max(18, canvas.grid.size * 0.32);
+        const badge = new PIXI.Graphics();
+        badge.lineStyle(size * 0.094, 0xc49cf2, 1);
+        badge.beginFill(0x3a2d55, 1);
+        badge.drawCircle(0, 0, size / 2);
+        badge.endFill();
+
+        const glyph = new PIXI.Sprite(texture);
+        glyph.anchor.set(0.5);
+        glyph.width = size * 0.8;
+        glyph.height = size * 0.8;
+        holder.addChild(badge, glyph);
+        return true;
+    };
+
+    return {
+        show(x, y)
+        {
+            if (!build())
+                return;
+
+            const iso = getIsoProvider();
+            holder.rotation = iso?.reverseRotation ?? 0;
+            holder.skew.set(iso?.reverseSkewX ?? 0, iso?.reverseSkewY ?? 0);
+            holder.scale.set(iso?.counterScale ?? 1, iso ? 1 / iso.counterScale : 1);
+            holder.position.set(x + canvas.grid.size * 0.4, y - canvas.grid.size * 0.4);
+            holder.visible = true;
+        },
+        hide()
+        {
+            holder.visible = false;
+        },
+        dispose()
+        {
+            destroyGraphics(holder);
+        },
+    };
+}
+
+let _ghostPull = null;
+
+function startGhostPull()
+{
+    if (_ghostPull)
+        return;
+
+    const board = canvas.app.view;
+    const safe = makeSafe('advancedMeasureGhostPull', () => closeAdvancedMeasure());
+    const icon = createGhostIcon();
+    let lastWorld = null;
+    let held = false;
+    let hold = false;
+    let overGhost = false;
+
+    const showIcon = () =>
+    {
+        if (lastWorld && (hold || held || overGhost))
+            icon.show(lastWorld.x, lastWorld.y);
+        else
+            icon.hide();
+    };
+
+    const setCursor = (hover, holding) =>
+    {
+        held = holding;
+        showIcon();
+    };
+
+    const setHold = (next) =>
+    {
+        hold = next;
+        showIcon();
+    };
+
+    const middle = createGhostDrag(1, setCursor);
+    const left = createGhostDrag(0, setCursor);
+    const drags = [middle, left];
+    const toWorld = event => canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+    const onBlur = safe(() => setHold(false));
+    const swallowed = new Set();
+
+    const swallow = (event) =>
+    {
+        suppressEvent(event);
+        swallowed.add(event.button);
+    };
+
+    const listeners = {
+        pointerdown: safe((event) =>
+        {
+            const active = drags.find(drag => drag.dragging);
+
+            if (event.button === 2 && active?.removeWaypoint())
+            {
+                swallow(event);
+                return;
+            }
+
+            if (event.button === 0 && middle.dragging && middle.addWaypoint())
+            {
+                swallow(event);
+                return;
+            }
+
+            if (event.button === 1 && event.target === board)
+                event.preventDefault();
+            if (event.button === 1)
+                middle.begin(event);
+            else if (hold)
+                left.begin(event);
+        }),
+        mousedown: safe((event) =>
+        {
+            if (event.button === 1 && event.target === board)
+                event.preventDefault();
+        }),
+        contextmenu: safe((event) =>
+        {
+            if (swallowed.has(2) || drags.some(drag => drag.dragging))
+                suppressEvent(event);
+        }),
+        pointermove: safe((event) =>
+        {
+            const world = toWorld(event);
+            lastWorld = world;
+
+            if (drags.some(drag => drag.move(event, world)))
+            {
+                showIcon();
+                return;
+            }
+
+            const ghosts = _saved.ghosts;
+            overGhost = event.target === board && game.activeTool !== 'ruler' && !!ghosts?.size && !!(ghosts.waypointAt(world.x, world.y) || ghosts.at(world.x, world.y));
+            showIcon();
+        }),
+        pointerup: safe((event) =>
+        {
+            if (swallowed.delete(event.button))
+            {
+                suppressEvent(event);
+                return;
+            }
+
+            for (const drag of drags)
+                drag.end(event);
+        }),
+        keydown: safe((event) =>
+        {
+            const drag = drags.find(candidate => candidate.pressing);
+            if (!drag || isTypingTarget(event.target))
+                return;
+
+            if (event.key === 'Escape')
+            {
+                suppressEvent(event);
+                drag.cancel();
+                return;
+            }
+
+            if (eventMatchesKeybind(event, 'rulerWaypoint', 'core') && drag.addWaypoint())
+            {
+                suppressEvent(event);
+                return;
+            }
+
+            drag.bump(event);
+        }),
+    };
+
+    for (const [type, listener] of Object.entries(listeners))
+        document.addEventListener(type, listener, true);
+    window.addEventListener('blur', onBlur);
+
+    _ghostPull = { drags, listeners, icon, setHold, onBlur };
+}
+
+function stopGhostPull()
+{
+    if (!_ghostPull)
+        return;
+
+    for (const drag of _ghostPull.drags)
+        drag.cancel();
+    for (const [type, listener] of Object.entries(_ghostPull.listeners))
+        document.removeEventListener(type, listener, true);
+    window.removeEventListener('blur', _ghostPull.onBlur);
+    _ghostPull.icon.dispose();
+    _ghostPull = null;
 }
 
 function setAreaRange(value)
@@ -1229,8 +1666,8 @@ function setManualRadiusFromWheel(value)
 function clearPlacements()
 {
     _saved.store?.destroy();
-    _saved.marks?.clear();
     _saved.whiteMarks?.clear();
+    _saved.ghosts?.clear();
     _controller?.redraw();
     refreshLosEye();
     onSelectionChange();
@@ -1428,6 +1865,7 @@ function renderRangeDropdown(items)
                 {
                     toggleLosState(item.value);
                     rebuildPulse();
+                    _rebuildPinVisuals();
                     _emitStateChange();
                     renderToolbar();
                 }));
@@ -1520,8 +1958,8 @@ const HELP_ROWS = [
     { bind: ['elevationDown', 'elevationUp'], text: 'LA.measure.help.height' },
     { bind: ['lineTiltDown', 'lineTiltUp'], text: 'LA.measure.help.tilt' },
     { bind: ['resetShape'], text: 'LA.measure.help.reset' },
+    { bind: ['toggleSideView'], text: 'LA.measure.help.sideView' },
     { group: 'LA.measure.help.group.mark' },
-    { name: 'LA.measure.mark', text: 'LA.measure.help.markGold' },
     { kbd: 'LA.measure.help.key.shiftClick', text: 'LA.measure.help.markShift' },
     { name: 'LA.measure.help.markedToken', text: 'LA.measure.help.markedTokenText' },
     { name: 'LA.measure.help.markedHex', text: 'LA.measure.help.markedHexText' },
@@ -1646,11 +2084,8 @@ function makeScrollingName(text)
 function makeHorusText(text)
 {
     const glitch = document.createElement('s');
-    glitch.className = 'horus--subtle';
+    glitch.className = 'horus--subtle la-mt-horus';
     glitch.textContent = String(text).toUpperCase();
-    glitch.style.opacity = '0.85';
-    glitch.style.color = '#e50000';
-    glitch.style.textDecoration = 'none';
     return glitch;
 }
 
@@ -1668,8 +2103,8 @@ function renderControlledChip()
     if (!tokens.length)
     {
         const name = document.createElement('span');
+        name.className = 'la-mt-ref-empty';
         name.textContent = localize('LA.measure.noToken');
-        name.style.color = '#999';
         chip.appendChild(name);
         return chip;
     }
@@ -1709,7 +2144,7 @@ function renderControlledChip()
         text.appendChild(makeUnknownName(first));
     chip.appendChild(text);
     chip.title = localize('LA.measure.reference');
-    chip.style.cursor = 'pointer';
+    chip.classList.add('la-mt-ref-link');
     chip.addEventListener('click', () =>
     {
         const target = getReferenceTokens()[0];
@@ -1751,12 +2186,6 @@ function renderModeButtons()
         group.appendChild(button);
     }
 
-    const markOn = _saved.mode === 'single';
-    const single = makeIconButton('systems/lancer/assets/icons/reticule.svg', 'LA.measure.mark', () => setMode(markOn ? 'free' : 'single'));
-
-    if (markOn)
-        markActive(single);
-    group.appendChild(single);
     if (_saved.mode === 'area' && !_openMenu)
         group.appendChild(renderAreaPopover());
     return group;
@@ -1836,7 +2265,7 @@ function renderToggleRow()
         const label = document.createElement('label');
         label.title = tip;
         if (disabled)
-            label.style.opacity = '0.5';
+            label.className = 'la-mt-toggle-off';
 
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -1942,9 +2371,40 @@ function renderRangeControls()
     });
 
     group.appendChild(renderRangeDropdown(items));
-    if (!_openMenu && (_saved.rangeSource === 'manual' || _saved.rangeSource === 'weapon'))
+    if (!_openMenu && (_saved.rangeSource === 'manual' || (_saved.rangeSource === 'weapon' && ownedRef)))
         group.appendChild(renderRangePopover(refToken));
     return group;
+}
+
+function makeAreaChip(weapon, area)
+{
+    const pattern = area.type.toLowerCase();
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'la-mt-weap-area';
+    chip.title = `${localize(`LA.measure.shape.${pattern}`)} ${area.val}`;
+    const icon = document.createElement('i');
+    icon.className = `cci ${RANGE_TYPE_CCI[pattern] ?? 'cci-blast'}`;
+    chip.append(icon, document.createTextNode(String(area.val)));
+    chip.addEventListener('mouseenter', () => playUiSound('statusHover'));
+    chip.addEventListener('click', () =>
+    {
+        playUiSound('toggle');
+        _saved.weaponItemId = weapon.id;
+        _saved.pattern = pattern;
+        _saved.areaRange = area.val;
+
+        if (_saved.mode === 'area')
+        {
+            _controller?.setPattern(pattern);
+            _controller?.setAreaRange(area.val);
+        }
+        else
+            setMode('area');
+        rebuildPulse();
+        renderToolbar();
+    });
+    return chip;
 }
 
 function renderRangePopover(refToken)
@@ -1969,9 +2429,7 @@ function renderRangePopover(refToken)
         return pop;
     }
 
-    if (!_saved.weaponItemId || !weapons.some(weapon => weapon.id === _saved.weaponItemId))
-        _saved.weaponItemId = weapons[0].id;
-
+    const activeId = weapons.some(weapon => weapon.id === _saved.weaponItemId) ? _saved.weaponItemId : weapons[0].id;
     const actor = refToken.actor;
     const list = document.createElement('div');
     list.className = `la-mt-weap-scroll${weapons.length > 5 ? ' la-mt-weap-many' : ''}`;
@@ -1985,14 +2443,17 @@ function renderRangePopover(refToken)
     {
         const row = document.createElement('button');
         row.type = 'button';
-        row.className = `la-mt-dd-item la-mt-weap-row${weapon.id === _saved.weaponItemId ? ' active' : ''}${weapon.system?.destroyed ? ' la-mt-weap-dead' : ''}`;
+        row.className = `la-mt-dd-item la-mt-weap-row${weapon.id === activeId ? ' active' : ''}${weapon.system?.destroyed ? ' la-mt-weap-dead' : ''}`;
         row.title = weapon.name;
         const name = document.createElement('span');
         name.className = 'la-mt-weap-n';
         name.textContent = weapon.name;
+        const areas = getItemAreaRanges_WithBonus(weapon, actor);
+        const areaTypes = new Set(areas.map(area => area.type.toLowerCase()));
+        const reachRanges = Object.fromEntries(Object.entries(weaponRangeMap(weapon, actor)).filter(([type]) => !areaTypes.has(type.toLowerCase())));
         const rangeEl = document.createElement('span');
         rangeEl.className = 'la-mt-weap-r';
-        rangeEl.innerHTML = weaponRangeHtml(weaponRangeMap(weapon, actor)) || `R ${weaponMaxRange(weapon, actor)}`;
+        rangeEl.innerHTML = weaponRangeHtml(reachRanges) || (areas.length ? '' : `R ${weaponMaxRange(weapon, actor)}`);
         const pin = document.createElement('span');
         pin.className = `la-mt-weap-pin${hasRangePin(refToken, 'weapon', weapon.id) ? ' on' : ''}`;
         const pinIcon = document.createElement('i');
@@ -2005,6 +2466,7 @@ function renderRangePopover(refToken)
             playUiSound('toggle');
             _saved.weaponItemId = weapon.id;
             rebuildPulse();
+            _controller?.redraw();
             renderToolbar();
         });
         row.addEventListener('contextmenu', (event) =>
@@ -2014,7 +2476,11 @@ function renderRangePopover(refToken)
             toggleRangePin(refToken, 'weapon', { weaponItemId: weapon.id });
             renderToolbar();
         });
-        list.appendChild(row);
+
+        const entry = document.createElement('div');
+        entry.className = `la-mt-dd-entry${weapon.id === activeId ? ' active' : ''}`;
+        entry.append(row, ...areas.map(area => makeAreaChip(weapon, area)));
+        list.appendChild(entry);
     }
 
     pop.appendChild(list);
@@ -2126,11 +2592,13 @@ let _losEyeSig = null;
 
 function refreshLosEye(force = false)
 {
-    const viewer = _open && _saved.losEye ? getReferenceTokens()[0] : null;
-    const markers = [...(_saved.whiteMarks?.marks ?? []), ...(_saved.marks?.marks ?? [])];
+    const reference = _open && !_suppressed && _saved.losEye ? getReferenceTokens()[0] : null;
+    const viewer = reference ? _effectiveOrigin(ghostOrigin(reference)) : null;
+    const viewerId = viewer?.document?.id;
+    const markers = _saved.whiteMarks?.marks ?? [];
 
     const sig = viewer
-        ? `${viewer.id}|${markers.map(mark => mark.tokenId ?? `${mark.col},${mark.row}`).sort().join(',')}|${[...(game.user?.targets ?? [])].map(token => token.id).sort().join(',')}`
+        ? `${viewerId}:${Math.round(viewer.center.x)},${Math.round(viewer.center.y)}|${markers.map(mark => mark.tokenId ?? `${mark.col},${mark.row}`).sort().join(',')}|${[...(game.user?.targets ?? [])].map(token => token.id).sort().join(',')}`
         : '';
 
     if (!force && sig === _losEyeSig)
@@ -2142,35 +2610,31 @@ function refreshLosEye(force = false)
 
     const targets = [];
     const groundMarks = [];
+    const seen = new Set([viewerId]);
 
-    // Markers when there are any, the user's targets otherwise.
-    if (markers.length)
+    // White marks and the user's targets together.
+    for (const mark of markers)
     {
-        const seen = new Set();
-
-        for (const mark of markers)
+        const key = mark.tokenId ?? `${mark.col},${mark.row}`;
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        if (mark.tokenId)
         {
-            const key = mark.tokenId ?? `${mark.col},${mark.row}`;
-            if (seen.has(key))
-                continue;
-            seen.add(key);
-            if (mark.tokenId)
-            {
-                const token = canvas.tokens.get(mark.tokenId);
-                if (token && token !== viewer && isTokenVisible(token))
-                    targets.push(token);
-            }
-            else
-                groundMarks.push(mark);
+            const token = canvas.tokens.get(mark.tokenId);
+            if (token && isTokenVisible(token))
+                targets.push(ghostOrigin(token));
         }
+        else
+            groundMarks.push(mark);
     }
-    else
+
+    for (const token of game.user?.targets ?? [])
     {
-        for (const token of game.user?.targets ?? [])
-        {
-            if (token !== viewer && isTokenVisible(token))
-                targets.push(token);
-        }
+        if (seen.has(token.id) || !isTokenVisible(token))
+            continue;
+        seen.add(token.id);
+        targets.push(ghostOrigin(token));
     }
 
     for (const cluster of _clusterGroundMarks(groundMarks))
@@ -2200,6 +2664,12 @@ function onLosEyeTokenUpdate(tokenDoc, change)
 function onLosEyeTargetChange()
 {
     refreshLosEye();
+}
+
+function onLosEyePreviewGone(token)
+{
+    if (token.isPreview && _saved.losEye)
+        requestAnimationFrame(() => refreshLosEye(true));
 }
 
 let _losEyeRefreshTimer = null;
@@ -2350,7 +2820,6 @@ function onHotbarChange()
 
 function buildToolbar()
 {
-    injectStyles();
     _toolbarEl = document.createElement('div');
     _toolbarEl.id = 'la-measure-toolbar';
     _toolbarEl.className = 'lancer lancer-hud';
@@ -2447,7 +2916,7 @@ function beginLeaveAnimation()
 function deactivateRunning()
 {
     stopAreaMode();
-    stopSingleMode();
+    stopGhostPull();
     rangePulse.clear('advanced-measure');
     destroyMovementReach();
     setMeasureDistanceReference(null);
@@ -2458,8 +2927,9 @@ function deactivateRunning()
     setCanvasCursorHidden(false);
     showToolCursor(false);
     _saved.store?.setVisible(false);
-    _saved.marks?.setVisible(false);
     _saved.whiteMarks?.setVisible(false);
+    _saved.ghosts?.setVisible(false);
+    refreshLosEye(true);
     _toolbarEl?.classList.add('la-mt-suppressed');
 }
 
@@ -2469,11 +2939,13 @@ function activateRunning()
     _toolbarEl?.classList.remove('la-mt-suppressed');
     renderToolbar();
     _saved.store?.setVisible(true);
-    _saved.marks?.setVisible(true);
     _saved.whiteMarks?.setVisible(true);
+    _saved.ghosts?.setVisible(true);
+    startGhostPull();
     rebuildPulse();
     rebuildMovementReach();
     updateDistanceLabels();
+    refreshLosEye(true);
 }
 
 function updateSuppressed()
@@ -2495,22 +2967,6 @@ function updateSuppressed()
 }
 
 // Interactive cards (.la-info-card) are transient and never the measure toolbar (which is .lancer-hud).
-function installSuppressionWatcher()
-{
-    if (!document.getElementById('la-measure-disabled-styles'))
-    {
-        const style = document.createElement('style');
-        style.id = 'la-measure-disabled-styles';
-        style.textContent = `
-            body.la-measure-suppressed #controls .control-tool[data-tool="advancedMeasure"] { opacity: 0.4; filter: grayscale(0.7); }
-            #controls .control-tool[data-tool="advancedMeasure"] .la-mt-control-icon { display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; }
-            #controls .control-tool[data-tool="advancedMeasure"] .la-mt-control-icon svg { width: 100%; height: 100%; display: block; }
-            #controls .control-tool[data-tool="advancedMeasure"] .la-mt-control-icon svg path { fill: currentColor; }
-        `;
-        document.head.appendChild(style);
-    }
-}
-
 function startCardWatch()
 {
     if (_observer)
@@ -2590,6 +3046,7 @@ export function openAdvancedMeasure(options)
     Hooks.on('deleteToken', onWhiteMarkTokenDeleted);
     Hooks.on('updateToken', onLosEyeTokenUpdate);
     Hooks.on('refreshToken', onLosEyeTokenRefresh);
+    Hooks.on('destroyToken', onLosEyePreviewGone);
     Hooks.on('targetToken', onLosEyeTargetChange);
     Hooks.on('updateItem', onProfileSwitched);
     window.addEventListener('resize', onWindowResize);
@@ -2618,8 +3075,9 @@ export function openAdvancedMeasure(options)
     else
     {
         _saved.store?.setVisible(true);
-        _saved.marks?.setVisible(true);
         _saved.whiteMarks?.setVisible(true);
+        _saved.ghosts?.setVisible(true);
+        startGhostPull();
         rebuildPulse();
         rebuildMovementReach();
         updateDistanceLabels();
@@ -2650,6 +3108,7 @@ export function closeAdvancedMeasure()
     _losEyeSig = null;
     Hooks.off('updateToken', onLosEyeTokenUpdate);
     Hooks.off('refreshToken', onLosEyeTokenRefresh);
+    Hooks.off('destroyToken', onLosEyePreviewGone);
     Hooks.off('targetToken', onLosEyeTargetChange);
     clearTimeout(_losEyeRefreshTimer);
     _losEyeRefreshTimer = null;
@@ -2699,12 +3158,12 @@ export function closeAdvancedMeasure()
     _hoverToken = null;
     setMeasureDistanceReference(null);
     stopAreaMode();
-    stopSingleMode();
+    stopGhostPull();
     _saved.store?.setVisible(false);
-    _saved.marks?.setVisible(false);
     rangePulse.clear('advanced-measure');
     destroyMovementReach();
     _saved.whiteMarks?.setVisible(false);
+    _saved.ghosts?.setVisible(false);
     _toolbarEl?.classList.remove('la-mt-suppressed');
     beginLeaveAnimation();
     syncSceneControls();
@@ -2773,7 +3232,7 @@ export async function setAdvancedMeasureState(patch)
         if (_open && !_suppressed)
             setMode(patch.mode);
         else
-            _saved.mode = patch.mode;
+            _saved.mode = MODES.has(patch.mode) ? patch.mode : 'free';
         changed = true;
     }
 
@@ -2807,10 +3266,10 @@ export function resetAdvancedMeasureState()
 {
     _saved.store?.destroy();
     _saved.store = null;
-    _saved.marks?.destroy();
-    _saved.marks = null;
     _saved.whiteMarks?.destroy();
     _saved.whiteMarks = null;
+    _saved.ghosts?.destroy();
+    _saved.ghosts = null;
     _saved.mode = 'free';
     _saved.pattern = 'blast';
     _saved.areaRange = 1;
@@ -2840,7 +3299,6 @@ export function initAdvancedMeasureAutoClose()
         return;
     _autoCloseInstalled = true;
     initGlobalCtrlRuler();
-    installSuppressionWatcher();
 
     for (const stepName of ['showAttackHUD', 'showDamageHUD', 'showStatRollHUD'])
     {

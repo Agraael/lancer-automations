@@ -1,0 +1,8 @@
+{{#if back}}
+<div class="battelog-pcol stagger{{#if isMvp}} is-mvp{{/if}} has-pilot" style="--accent:{{accent}}; --i:{{rank}};">
+    <div class="battelog-pcol-faces">
+        <div class="battelog-pcol-face is-front{{#if dead}} is-dead{{/if}}">{{{front}}}{{> "modules/lancer-automations/templates/battelog/recap-expand.html"}}</div>
+        <div class="battelog-pcol-face is-back{{#if pilotKilled}} is-dead{{/if}}">{{{back}}}{{> "modules/lancer-automations/templates/battelog/recap-expand.html"}}</div>
+    </div>
+</div>
+{{else}}<div class="battelog-pcol stagger{{#if isMvp}} is-mvp{{/if}}{{#if dead}} is-dead{{/if}}" style="--accent:{{accent}}; --i:{{rank}};">{{{front}}}{{> "modules/lancer-automations/templates/battelog/recap-expand.html"}}</div>{{/if}}

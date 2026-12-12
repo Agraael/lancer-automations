@@ -1,6 +1,8 @@
 import { localize, localizeFormat, escapeHtml } from './string-utils.js';
 import { resolvePilot } from '../utils/lancer-token.js';
 import { isClockPinned, toggleClockPin } from './clock-pins.js';
+import { LADialog } from './la-dialog.js';
+import { renderLATemplateSync } from './template-utils.js';
 
 const PATHS = { clocks: 'system.bond_state.clocks', burdens: 'system.bond_state.burdens' };
 const DEFAULT_SEGMENTS = 6;
@@ -104,42 +106,39 @@ export async function deleteCounter(pilot, kind, index)
     await _write(pilot, kind, next);
 }
 
-function _pipsHtml(counter, fill)
+function _pips(counter, fill)
 {
     const max = counter.max ?? DEFAULT_SEGMENTS;
     const value = counter.value ?? 0;
-    let out = '';
+    const pips = [];
 
     for (let segment = 1; segment <= max; segment++)
     {
         const on = segment <= value;
-        out += `<span class="la-clock-pip" data-segment="${segment}" style="width:11px;height:11px;border:1px solid ${on ? fill : 'var(--la-edge, #666)'};background:${on ? fill : 'transparent'};border-radius:1px;cursor:pointer;flex:0 0 auto;"></span>`;
+        pips.push({ segment, border: on ? fill : 'var(--la-edge, #666)', fill: on ? fill : 'transparent' });
     }
 
-    return out;
+    return pips;
 }
 
 function _listHtml(store, kind)
 {
-    const counters = store.list(kind);
-    if (!counters.length)
-        return `<div style="padding:20px;text-align:center;color:var(--la-ink-dim);font-size:0.85em;">${localize('LA.clocks.none')}</div>`;
-    return counters.map((counter, index) =>
+    const rows = store.list(kind).map((counter, index) =>
     {
-        const name = escapeHtml(counter.name || localize('LA.clocks.unnamed'));
         const pinned = store.pin?.isOn(kind, index);
-        const pinHtml = store.pin
-            ? `<a class="la-clock-pin" data-tooltip="${localize(pinned ? 'LA.clocks.unpin' : 'LA.clocks.pinHint')}" style="flex:0 0 auto;padding:1px 2px;font-size:0.95em;cursor:pointer;${pinned ? 'color:var(--primary-color);' : 'opacity:0.55;'}"><i class="mdi ${pinned ? 'mdi-pin' : 'mdi-pin-outline'}"></i></a>`
-            : '';
-        return `<div class="la-clock-row" data-index="${index}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid color-mix(in srgb, var(--la-ink), transparent 90%);">
-            <span class="la-clock-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold;font-size:0.88em;cursor:text;">${name}</span>
-            ${pinHtml}
-            <span class="la-clock-pips" style="display:flex;gap:2px;flex:0 0 auto;">${_pipsHtml(counter, store.fill(kind, counter))}</span>
-            <span data-count style="flex:0 0 auto;font-size:0.72em;opacity:0.7;font-variant-numeric:tabular-nums;">${counter.value ?? 0}/${counter.max ?? DEFAULT_SEGMENTS}</span>
-            ${store.rowFieldsHtml?.(counter) ?? ''}
-            <a class="la-clock-del" style="flex:0 0 auto;padding:1px 6px;font-size:0.78em;cursor:pointer;opacity:0.6;"><i class="fas fa-times"></i></a>
-        </div>`;
-    }).join('');
+        return {
+            name: escapeHtml(counter.name || localize('LA.clocks.unnamed')),
+            hasPin: !!store.pin,
+            pinned,
+            pinTooltip: localize(pinned ? 'LA.clocks.unpin' : 'LA.clocks.pinHint'),
+            pips: _pips(counter, store.fill(kind, counter)),
+            value: counter.value ?? 0,
+            max: counter.max ?? DEFAULT_SEGMENTS,
+            fields: store.rowFieldsHtml?.(counter) ?? '',
+        };
+    });
+
+    return renderLATemplateSync('tools/clock-list.html', { rows, emptyText: localize('LA.clocks.none') });
 }
 
 function _pilotStore(pilot)
@@ -184,33 +183,28 @@ export async function openClocksDialog(tokenOrActor)
 
 export function openCounterDialog(store)
 {
-    const tabBtn = (kind, label, enabled) =>
-        `<a class="la-ctab${kind === 'clocks' ? ' active' : ''}" data-kind="${kind}" style="padding:4px 12px;font-size:0.8em;cursor:${enabled ? 'pointer' : 'default'};text-align:center;border:1px solid var(--la-edge);border-radius:3px;background:${kind === 'clocks' ? 'var(--primary-color)' : 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)'};color:${kind === 'clocks' ? '#fff' : 'var(--la-ink)'};user-select:none;opacity:${enabled ? 1 : 0.38};pointer-events:${enabled ? 'auto' : 'none'};">${label}</a>`;
+    const BODY = renderLATemplateSync('tools/clocks.html', {
+        heading: store.heading,
+        subtitle: store.subtitle,
+        tabs: store.tabs.length > 1 ? store.tabs.map(tab => ({ ...tab, active: tab.kind === 'clocks' })) : null,
+        list: _listHtml(store, 'clocks'),
+        namePlaceholder: localize('LA.common.name'),
+        segments: DEFAULT_SEGMENTS,
+        minSegments: MIN_SEGMENTS,
+        maxSegments: MAX_SEGMENTS,
+        addFields: store.addFieldsHtml,
+        addLabel: localize('LA.common.add'),
+        note: store.note,
+    });
 
-    const BODY = `
-        <div class="lancer-dialog-header" style="margin:-8px -8px 8px -8px;">
-            <h1 class="lancer-dialog-title" style="font-size:1em;">${store.heading}</h1>
-            <p class="lancer-dialog-subtitle" style="font-size:0.78em;">${escapeHtml(store.subtitle)}</p>
-        </div>
-        ${store.tabs.length > 1 ? `<nav style="display:flex;gap:3px;margin-bottom:6px;">${store.tabs.map(tab => tabBtn(tab.kind, tab.label, tab.enabled)).join('')}</nav>` : ''}
-        <div id="la-clock-list" style="max-height:280px;min-height:64px;overflow-y:auto;border:1px solid var(--la-edge);border-radius:3px;">${_listHtml(store, 'clocks')}</div>
-        <div style="display:flex;align-items:center;gap:6px;margin-top:8px;">
-            <input type="text" id="la-clock-new" placeholder="${localize('LA.common.name')}" style="flex:1 1 auto;min-width:0;">
-            <input type="number" id="la-clock-seg" value="${DEFAULT_SEGMENTS}" min="${MIN_SEGMENTS}" max="${MAX_SEGMENTS}" style="flex:0 0 56px;width:56px;text-align:center;">
-            ${store.addFieldsHtml}
-            <button type="button" id="la-clock-add" style="flex:0 0 auto;width:auto;margin:0;white-space:nowrap;"><i class="fas fa-plus"></i> ${localize('LA.common.add')}</button>
-        </div>
-        ${store.note ? `<p style="margin:6px 0 0;font-size:0.74em;opacity:0.7;font-style:italic;">${store.note}</p>` : ''}`;
-
-    new Dialog({
+    const dialog = new LADialog({
         title: store.windowTitle,
         content: BODY,
         buttons: { close: { label: localize('LA.common.close') } },
         render: (html) =>
         {
             let kind = 'clocks';
-            const dialogApp = html.closest('.app').length ? ui.windows[Number(html.closest('.app').data('appid'))] : null;
-            const resize = () => dialogApp?.setPosition?.({ height: 'auto' });
+            const resize = () => dialog.setPosition({ height: 'auto' });
 
             const repaint = () =>
             {
@@ -221,8 +215,8 @@ export function openCounterDialog(store)
             html.find('.la-ctab').on('click', function ()
             {
                 kind = String($(this).data('kind'));
-                html.find('.la-ctab').removeClass('active').css({ background: 'color-mix(in srgb, var(--la-plate), var(--la-ink) 8%)', color: 'var(--la-ink)' });
-                $(this).addClass('active').css({ background: 'var(--primary-color)', color: '#fff' });
+                html.find('.la-ctab').removeClass('active');
+                $(this).addClass('active');
                 repaint();
             });
 
@@ -312,5 +306,7 @@ export function openCounterDialog(store)
                 repaint();
             });
         }
-    }, { classes: ['lancer-dialog-base', 'lancer-no-title'], width: store.width ?? 420, height: 'auto', resizable: false }).render(true);
+    }, { classes: ['lancer-dialog-base', 'lancer-no-title'], width: store.width ?? 420, height: 'auto', resizable: false });
+
+    dialog.render(true);
 }

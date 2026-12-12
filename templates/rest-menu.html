@@ -21,8 +21,8 @@
         <div class="la-rest-section-title">{{localize "LA.restUi.menu.conditionsAmpHeat"}}</div>
         <div class="la-rest-section-body">
             {{#if heatNotZero}}
-            <div class="lancer-toggle-card la-rest-toggle" data-action="resetHeat">
-                <div class="lancer-toggle-card-icon"><i class="far fa-square"></i></div>
+            <div class="lancer-toggle-card la-rest-toggle active" data-action="resetHeat">
+                <div class="lancer-toggle-card-icon"><i class="fas fa-check-square"></i></div>
                 <div class="lancer-toggle-card-text">
                     {{localize "LA.restUi.menu.resetHeat"}}
                     <div class="la-rest-card-sub">Heat: {{mech.heat.value}} / {{mech.heat.max}}</div>
@@ -31,8 +31,8 @@
             </div>
             {{/if}}
             {{#if hasEffects}}
-            <div class="lancer-toggle-card la-rest-toggle" data-action="clearEffects">
-                <div class="lancer-toggle-card-icon"><i class="far fa-square"></i></div>
+            <div class="lancer-toggle-card la-rest-toggle active" data-action="clearEffects">
+                <div class="lancer-toggle-card-icon"><i class="fas fa-check-square"></i></div>
                 <div class="lancer-toggle-card-text">
                     {{localize "LA.restUi.menu.clearStatusEffects"}}
                     <div class="la-rest-effect-row">
@@ -47,6 +47,22 @@
             {{/unless}}{{/unless}}
         </div>
     </div>
+
+    {{#if pilotRest}}
+    <div class="la-rest-section">
+        <div class="la-rest-section-title">{{localize "LA.restUi.menu.pilot"}}</div>
+        <div class="la-rest-section-body">
+            <div class="lancer-toggle-card la-rest-toggle active" data-action="restPilot">
+                <div class="lancer-toggle-card-icon"><i class="fas fa-check-square"></i></div>
+                <div class="lancer-toggle-card-text">
+                    {{localize "LA.restUi.menu.restorePilotHp"}}
+                    <div class="la-rest-card-sub">HP: {{pilot.hp.value}} / {{pilot.hp.max}} &rarr; {{pilot.healTo}}{{#if pilot.downAndOut}} &middot; {{localize "LA.restUi.menu.clearDownAndOut"}}{{/if}}</div>
+                </div>
+                <div class="la-rest-cost-chip la-rest-cost-free">{{localize "LA.restUi.menu.free"}}</div>
+            </div>
+        </div>
+    </div>
+    {{/if}}
 
     <div class="la-rest-section">
         <div class="la-rest-section-title">{{localize "LA.restUi.menu.chassisHealth"}}</div>
@@ -90,7 +106,7 @@
         <div class="la-rest-section-body">
             {{#if destroyedWeapons.length}}
             <div class="la-rest-equipment-row">
-                <span class="la-rest-equipment-label" style="background:#b71c1c;">WPN</span>
+                <span class="la-rest-equipment-label la-rest-label-weapon">WPN</span>
                 {{#each destroyedWeapons}}
                 <button type="button" class="la-rest-equipment-btn" data-kind="weapon" data-index="{{@index}}">{{name}} <span class="la-rest-cost-chip">1</span></button>
                 {{/each}}
@@ -98,7 +114,7 @@
             {{/if}}
             {{#if destroyedSystems.length}}
             <div class="la-rest-equipment-row">
-                <span class="la-rest-equipment-label" style="background:#1a5c3a;">SYS</span>
+                <span class="la-rest-equipment-label la-rest-label-system">SYS</span>
                 {{#each destroyedSystems}}
                 <button type="button" class="la-rest-equipment-btn" data-kind="system" data-index="{{@index}}">{{name}} <span class="la-rest-cost-chip">1</span></button>
                 {{/each}}

@@ -31,6 +31,7 @@ export function reserveReaction(target)
 {
     const tokenOrActor = billingToken(target);
     const actor = tokenOrActor?.actor || tokenOrActor;
+
     if (!actor?.uuid)
         return;
     _reactionSpendPending.add(actor.uuid);
@@ -51,6 +52,7 @@ export async function consumeReaction(target)
 {
     const tokenOrActor = billingToken(target);
     const actor = tokenOrActor?.actor || tokenOrActor;
+
     if (actor?.type === 'deployable')
         return true;
     if (!actor || !hasReactionAvailable(tokenOrActor))
@@ -141,6 +143,7 @@ export async function modifyAction(target, kind, spend = true)
 {
     const actorOrToken = billingToken(target);
     const actor = actorOrToken?.actor ?? actorOrToken;
+
     if (!actor || actor.type === 'deployable')
         return null;
 

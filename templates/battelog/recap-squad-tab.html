@@ -1,0 +1,18 @@
+<div class="battelog-recap-section-title">
+    <i class="fas fa-users"></i> Squad Debrief
+    <span class="battelog-focus-crumb"></span>
+    <span class="battelog-recap-section-rule"></span>
+    <span class="battelog-recap-section-note">{{count}} PILOT{{#unless single}}S{{/unless}}</span>
+    <button type="button" class="battelog-focus-back"><i class="fas fa-chevron-left"></i> {{{allPilots}}}</button>
+</div>
+<div class="battelog-recap-squad-scroll">
+    <div class="battelog-recap-squad-grid{{#if scroll}} scroll{{/if}}"{{#if scroll}} style="grid-template-columns: repeat({{count}}, 232px);"{{/if}}>
+        {{{cols}}}
+        {{#each empties}}
+        <div class="battelog-pcol-empty">
+            <i class="fas fa-user-slash"></i>
+            <span>NO PILOT</span>
+        </div>
+        {{/each}}
+    </div>
+</div>

@@ -13,12 +13,15 @@ import {
 } from './extra-config.js';
 import { itemActionSubs, detectHitGatedScopes } from '../combat/per-frequency-tags.js';
 import { localize, escapeHtml } from '../tools/string-utils.js';
-import { getExtraDeployableOpts, setExtraDeployableOpts, getDeployableInfoSync, isPrimaryActionHidden, setHidePrimaryAction } from './deployables.js';
+import { getExtraDeployableOpts, setExtraDeployableOpts, getDeployableInfoSync, setHidePrimaryAction } from './deployables.js';
 import { tierGateControl, bindTierGate, tierGateApplies } from './tier-gate.js';
 import { ownEconomyControls, bindOwnEconomy } from './deployable-settings.js';
 import { getLinkedDeployables } from './extra-deployables.js';
 import { getLAFlag } from '../tools/flag-utils.js';
+import { rootHiddenByDefault } from './root-activation.js';
 import { isWeaponItem } from '../utils/lancer-token.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const TYPE_DESCRIPTIONS = {
     uses:        'Limited N - decrement uses on activation.',
@@ -51,68 +54,30 @@ export function openExtraConfigDialog(item)
         const disabled = getAutoConsumeDisabled(item);
         const detectedHit = new Set(detectHitGatedScopes(item));
 
-        const consumeOnSelect = (type) =>
+        const consumeOn = (type) =>
         {
             if (!isWeapon || !PER_X_TYPES.has(type))
-                return '';
+                return null;
 
             const mode = getConsumeOn(item, type);
             const autoLabel = `Auto (${detectedHit.has(type) ? 'on hit' : 'on attack'})`;
-
-            const options = CONSUME_ON_MODES.map(candidate =>
-                `<option value="${candidate}" ${candidate === mode ? 'selected' : ''}>${candidate === 'auto' ? autoLabel : CONSUME_ON_LABELS[candidate]}</option>`).join('');
-
-            return `<select class="la-ec-consume-on" data-type="${type}" title="When the attack spends this counter" style="height:22px;font-size:0.8em;">${options}</select>`;
+            return CONSUME_ON_MODES.map(candidate => ({ value: candidate, selected: candidate === mode, label: candidate === 'auto' ? autoLabel : CONSUME_ON_LABELS[candidate] }));
         };
 
-        let autoConsumeHtml = '';
+        const typeRow = (type, off) => ({ type, off, label: RESOURCE_LABELS[type], desc: TYPE_DESCRIPTIONS[type] ?? '' });
 
-        if (present.length || subs.length)
-        {
-            const allDisabled = present.every(type => disabled.has(type))
-                && subs.every(sub => sub.types.every(type => getSubAutoConsumeDisabled(item, sub.key).has(type)));
-
-            const rows = present.map(type =>
-            {
-                const isOff = disabled.has(type);
-                return `
-                <div class="la-ec-row" style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--la-edge);">
-                    <input type="checkbox" class="la-ec-toggle" data-type="${type}" ${isOff ? '' : 'checked'} style="margin:0;">
-                    <div style="flex:1;">
-                        <div style="font-size:0.9em;color:var(--la-ink);font-weight:bold;">Auto-consume ${RESOURCE_LABELS[type]}</div>
-                        <div style="font-size:0.78em;color:var(--la-ink-dim);">${TYPE_DESCRIPTIONS[type] ?? ''}</div>
-                    </div>
-                    ${consumeOnSelect(type)}
-                </div>`;
-            }).join('');
-
-            const subBlocks = subs.map(sub =>
-            {
-                const subDisabled = getSubAutoConsumeDisabled(item, sub.key);
-
-                const subRows = sub.types.map(type => `
-                <div class="la-ec-row" style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--la-edge);">
-                    <input type="checkbox" class="la-ec-sub-toggle" data-sub-key="${sub.key}" data-type="${type}" ${subDisabled.has(type) ? '' : 'checked'} style="margin:0;">
-                    <div style="flex:1;">
-                        <div style="font-size:0.9em;color:var(--la-ink);font-weight:bold;">Auto-consume ${RESOURCE_LABELS[type]}</div>
-                        <div style="font-size:0.78em;color:var(--la-ink-dim);">${TYPE_DESCRIPTIONS[type] ?? ''}</div>
-                    </div>
-                </div>`).join('');
-
-                return `
-                <div style="margin-top:8px;font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Action: ${sub.name ?? sub.key}</div>
-                <div style="margin-top:4px;border:1px solid var(--la-edge);background:var(--la-plate);">${subRows}</div>`;
-            }).join('');
-
-            autoConsumeHtml = `
-            <div style="margin-top:10px;font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Auto-Consume</div>
-            <div style="margin-top:4px;display:flex;align-items:center;gap:8px;padding:5px 8px;background:color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);border:1px solid var(--la-edge);">
-                <input type="checkbox" class="la-ec-toggle-all" ${allDisabled ? 'checked' : ''} style="margin:0;">
-                <span style="flex:1;font-size:0.9em;color:var(--la-ink);font-weight:bold;">Disable ALL auto-consume</span>
-            </div>
-            ${rows ? `<div style="margin-top:4px;border:1px solid var(--la-edge);background:var(--la-plate);">${rows}</div>` : ''}
-            ${subBlocks}`;
-        }
+        const autoConsume = present.length || subs.length
+            ? {
+                allDisabled: present.every(type => disabled.has(type))
+                    && subs.every(sub => sub.types.every(type => getSubAutoConsumeDisabled(item, sub.key).has(type))),
+                rows: present.map(type => ({ ...typeRow(type, disabled.has(type)), consumeOn: consumeOn(type) })),
+                subs: subs.map(sub =>
+                {
+                    const subDisabled = getSubAutoConsumeDisabled(item, sub.key);
+                    return { key: sub.key, title: sub.name ?? sub.key, rows: sub.types.map(type => typeRow(type, subDisabled.has(type))) };
+                }),
+            }
+            : null;
 
         const nativeLids = item.type === 'frame'
             ? [...(item.system?.core_system?.deployables || []), ...(item.system?.traits ?? []).flatMap(trait => trait?.deployables ?? [])]
@@ -120,54 +85,27 @@ export function openExtraConfigDialog(item)
 
         const actorKeys = new Set(getLAFlag(item, 'extraDeployableActors') || []);
 
-        const depRows = [...new Set([...nativeLids, ...getLinkedDeployables(item)])].map(lid =>
+        const deps = [...new Set([...nativeLids, ...getLinkedDeployables(item)])].map(lid =>
         {
             const linkedActor = actorKeys.has(lid) ? /** @type {any} */ (fromUuidSync(lid)) : null;
             const info = linkedActor ? { name: linkedActor.name, img: linkedActor.img } : (getDeployableInfoSync(lid, item.actor) || {});
-            const name = escapeHtml(info.name || lid);
-            const safeImg = escapeHtml(info.img || 'icons/svg/hazard.svg');
             const safeLid = escapeHtml(lid);
             const opts = getExtraDeployableOpts(item, lid) || {};
-            return `
-                <div style="border-bottom:1px solid var(--la-edge);" title="${safeLid}">
-                    <div style="display:flex;align-items:center;gap:8px;padding:5px 8px;">
-                        <img src="${safeImg}" onerror="this.onerror=null;this.src='icons/svg/hazard.svg';" style="width:22px;height:22px;flex-shrink:0;border:none;">
-                        <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${name}</span>
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Range override">R<input type="number" class="la-ec-dep-range" data-lid="${safeLid}" value="${opts.range ?? ''}" min="0" max="99" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Count override">C<input type="number" class="la-ec-dep-count" data-lid="${safeLid}" value="${opts.count ?? ''}" min="1" max="20" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        ${tierGateApplies(item) ? tierGateControl(opts.tier, `data-lid="${safeLid}"`) : ''}
-                    </div>
-                    ${ownEconomyControls(opts, `data-lid="${safeLid}"`)}
-                </div>`;
-        }).join('');
+            return {
+                lid,
+                name: info.name || lid,
+                img: info.img || 'icons/svg/hazard.svg',
+                range: opts.range ?? '',
+                count: opts.count ?? '',
+                tierGate: tierGateApplies(item) ? tierGateControl(opts.tier, `data-lid="${safeLid}"`) : '',
+                ownEconomy: ownEconomyControls(opts, `data-lid="${safeLid}"`),
+            };
+        });
 
-        const deployHtml = depRows
-            ? `<div style="margin-top:14px;font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Deployable Range / Count</div>
-               <div style="margin-top:4px;border:1px solid var(--la-edge);background:var(--la-plate);">${depRows}</div>`
-            : '';
-
-        const hidePrimaryHtml = `
-            <div style="margin-top:14px;font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">HUD</div>
-            <div style="margin-top:4px;display:flex;align-items:center;gap:8px;padding:5px 8px;background:color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);border:1px solid var(--la-edge);">
-                <input type="checkbox" class="la-ec-hide-primary" ${isPrimaryActionHidden(item) ? 'checked' : ''} style="margin:0;">
-                <div style="flex:1;">
-                    <div style="font-size:0.9em;color:var(--la-ink);font-weight:bold;">Hide primary action</div>
-                    <div style="font-size:0.78em;color:var(--la-ink-dim);">Show only this item's deployables / extras in the HUD.</div>
-                </div>
-            </div>`;
-
-        const body = (autoConsumeHtml + deployHtml + hidePrimaryHtml)
-            || '<div style="padding:12px;color:var(--la-ink-dim);font-size:0.9em;font-style:italic;text-align:center;">Nothing to configure for this item.</div>';
-
-        return `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">EXTRA CONFIG</div>
-                <div class="lancer-dialog-subtitle">${item.name}</div>
-            </div>
-            ${body}`;
+        return renderLATemplateSync('interactive/extra-config.html', { itemName: item.name, autoConsume, deps, hidePrimary: getLAFlag(item, 'hidePrimaryAction') ?? rootHiddenByDefault(item) });
     };
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.extraConfig'),
         content: `<div class="la-ec-body">${renderContent()}</div>`,
         buttons: {
@@ -236,7 +174,8 @@ export function openExtraConfigDialog(item)
                 });
                 html.find('.la-ec-hide-primary').on('change', async (ev) =>
                 {
-                    await setHidePrimaryAction(item, /** @type {HTMLInputElement} */ (ev.currentTarget).checked === true);
+                    const hidden = /** @type {HTMLInputElement} */ (ev.currentTarget).checked === true;
+                    await setHidePrimaryAction(item, hidden === rootHiddenByDefault(item) ? null : hidden);
                 });
                 bindTierGate(html, async (tier, gate) =>
                 {

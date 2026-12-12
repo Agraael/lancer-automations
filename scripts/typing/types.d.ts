@@ -212,7 +212,7 @@ interface TriggerDataOnMove extends TriggerDataBase {
     isDrag: boolean;
     moveInfo: MoveInfo;
     /** Leg classification vs the turn's movement bands. Null out of combat or on free moves. `boosted` = the move ends in a boost or over-boost leg. */
-    moveLeg: { start: string | null; end: string | null; boosted: boolean; granted: boolean; spentBefore: number; spentAfter: number } | null;
+    moveLeg: { start: string | null; end: string | null; boosted: boolean; granted: boolean; spentBefore: number; spentAfter: number; boostId: string | null; endsBoost: boolean } | null;
     distanceToTrigger: number | null;
     canTriggerReaction?: boolean;
 }
@@ -398,6 +398,15 @@ interface TriggerDataOnCheck extends TriggerDataBase {
     item: any | null;
     /** Action the check was attributed to, null unless the caller stamped `sourceAction` */
     actionName: string | null;
+    distanceToTrigger: number | null;
+    canTriggerReaction?: boolean;
+}
+
+interface TriggerDataOnSearch extends TriggerDataBase {
+    triggeringToken: Token;
+    target: Token;
+    hitTokens: Token[];
+    found: boolean;
     distanceToTrigger: number | null;
     canTriggerReaction?: boolean;
 }
@@ -604,6 +613,7 @@ type TriggerData =
     | TriggerDataOnInvadeHit
     | TriggerDataOnInitTechAttack
     | TriggerDataOnCheck
+    | TriggerDataOnSearch
     | TriggerDataOnInitCheck
     | TriggerDataOnActivation
     | TriggerDataOnInitActivation
@@ -630,14 +640,14 @@ type TriggerData =
     | TriggerDataOnCombatEnd;
 
 type TriggerType =
-    | "onMove" | "onPreMove"
-    | "onPreInvoluntaryMove" | "onInvoluntaryMove"
+    | "onMove" | "onPreMove" | "onPostMove"
+    | "onPreInvoluntaryMove" | "onInvoluntaryMove" | "onPostInvoluntaryMove"
     | "onPreDamage"
     | "onDamage"
     | "onHit" | "onMiss"
     | "onAttack"
     | "onTechAttack" | "onTechHit" | "onTechMiss" | "onInvadeHit"
-    | "onCheck"
+    | "onCheck" | "onSearch"
     | "onActivation" | "onInitActivation"
     | "onEndActivation" | "onInitEndActivation"
     | "onPostActivation" | "onPostEndActivation"
@@ -687,7 +697,9 @@ interface LancerAutomationsAPI {
 
     // AutomationsAPI
     executeSimpleActivation(actor: any, options: object, extraData?: object): Promise<{ completed: boolean; flow: any }>;  // scripts/tools/misc-tools.js
-    playMineDetonationFX(mineToken: Token): Promise<void>;  // scripts/fx/actionFX.js
+    playMineDetonationFX(mineToken: Token, options?: { kind?: 'mine' | 'frag' | 'smoke'; size?: number }): Promise<void>;  // scripts/fx/actionFX.js
+    playGrenadeFX(sourceToken: Token, point: { x: number; y: number }, options?: { kind?: 'frag' | 'smoke'; size?: number }): Promise<void>;  // scripts/fx/actionFX.js
+    playBasicAttackFX(sourceToken: Token, targets: Token | Token[], options?: { melee?: boolean }): Promise<void>;  // scripts/weapon-fx/index.js
     /** Register item-based reactions keyed by item LID */
     registerDefaultItemAutomations(reactions: Record<string, AutomationGroup>): void;  // scripts/activations/automation-registry.js
     /** Register general (non-item) reactions by name */
@@ -784,6 +796,7 @@ interface LancerAutomationsAPI {
     consumeMovementUse(actor: any, subtype: string, state?: any, options?: { bonuses?: object[] | null }): Promise<boolean>;  // scripts/bonuses/genericBonuses.js
     supportsConsumeOnUsage: typeof import("../bonuses/genericBonuses.js").supportsConsumeOnUsage;
     getGlobalBonuses: typeof import("../bonuses/genericBonuses.js").getGlobalBonuses;
+    isBonusUsedInFlow: typeof import("../bonuses/genericBonuses.js").isBonusUsedInFlow;
     addConstantBonus: typeof import("../bonuses/genericBonuses.js").addConstantBonus;
     ensureLinkedBonus(options?: { items?: any[]; bonusData?: object; addOptions?: object }, extraOptions?: object): Promise<any[]>;  // scripts/bonuses/genericBonuses.js
     getConstantBonuses: typeof import("../bonuses/genericBonuses.js").getConstantBonuses;
@@ -809,6 +822,7 @@ interface LancerAutomationsAPI {
         preSelected?: Token[];
         allowEmptyConfirm?: boolean;
         autoConfirm?: boolean;
+        warnHidden?: boolean;
         pattern?: "token" | "blast" | "burst" | "cone" | "line";
         areaRange?: number | null;
         areaCount?: number;
@@ -845,7 +859,8 @@ interface LancerAutomationsAPI {
         description?: string;
         icon?: string;
         attachToToken?: TokenDocument | string;
-        rangeOrigin?: { x: number; y: number } | null;
+        rangeOrigin?: { x: number; y: number } | Token | null;
+        soft?: boolean;
         expires?: { on: "ownerTurnStart" | "ownerTurnEnd"; originToken?: Token | string; turns?: number };
         key?: string;
         replace?: boolean;
@@ -853,11 +868,16 @@ interface LancerAutomationsAPI {
         tmacGraphics?: Record<string, any>;
         /** Template Macro library preset, by name or id */
         preset?: string;
+        /** Blast only: show the zone's hexes while placing, create it after Confirm */
+        deferCreate?: boolean;
+        /** Runs after Confirm, before deferred zones are created */
+        onConfirm?: (spots: Array<{ x: number; y: number; template: any }>) => any;
     }): Promise<any>;
     tokensInTemplate: typeof import("../interactive/tools/placeZone.js").tokensInTemplate;
     placeToken(options?: {  // scripts/interactive/tools/placeToken.js
         actor?: any | any[];
         range?: number;
+        cells?: Array<string | { col: number; row: number }>;
         count?: number;
         extraData?: object;
         origin?: Token | { x: number; y: number };
@@ -865,7 +885,7 @@ interface LancerAutomationsAPI {
         title?: string;
         noCard?: boolean;
     }): Promise<any>;
-    moveTokenRuler(tokenOrTokens: Token | Token[], options?: { range?: number; free?: boolean; action?: string; title?: string; description?: string; icon?: string; headerClass?: string; cost?: number; urgent?: boolean; planOnly?: boolean; awayFrom?: Token | TokenDocument | { x: number; y: number }; presets?: Record<string, { x: number; y: number }>; stayAdjacentTo?: Token }): Promise<any>;  // scripts/interactive/tools/moveTokenRuler.js
+    moveTokenRuler(tokenOrTokens: Token | Token[], options?: { range?: number; free?: boolean; disengage?: boolean; action?: string; title?: string; description?: string; icon?: string; headerClass?: string; cost?: number; urgent?: boolean; planOnly?: boolean; awayFrom?: Token | TokenDocument | { x: number; y: number }; presets?: Record<string, { x: number; y: number }>; stayAdjacentTo?: Token }): Promise<any>;  // scripts/interactive/tools/moveTokenRuler.js
     knockBackToken(tokens: Token | Token[], distance: number, options?: { title?: string; description?: string; icon?: string; headerClass?: string; triggeringToken?: Token; actionName?: string; item?: any; awayFrom?: Token | TokenDocument | { x: number; y: number }; presets?: Record<string, { x: number; y: number }>; stayAdjacentTo?: Token }): Promise<any>;  // scripts/interactive/tools/moveTokenRuler.js
     applyKnockbackMoves(moveList: Array<{ tokenId: string; updateData: { x: number; y: number } }>, triggeringToken: Token | null, distance: number, actionName?: string, item?: any, options?: { asVoluntary?: boolean }): Promise<void>;  // scripts/interactive/canvas-helpers.js
     startChoiceCard: typeof import("../interactive/network.js").startChoiceCard;
@@ -1009,7 +1029,7 @@ interface LancerAutomationsAPI {
     getIntentionalMoveData(tokenOrId: Token | string): MoveSummary;  // scripts/movement/move-tracking.js
     isPositionChange(change: Record<string, any> | null | undefined): boolean;  // scripts/movement/move-tracking.js
     executeStatRoll(actor: any, stat: string, title: string, target?: number | Token | TokenDocument | "token", extraData?: { targetStat?: string; sendToOwner?: boolean; cardTitle?: string; cardDescription?: string;[key: string]: any }): Promise<{ completed: boolean; total?: number; roll?: any; passed?: boolean }>;  // scripts/tools/misc-tools.js
-    executeSaveVsEffect(targets: Token | Token[], options: { stat: string; title: string; origin?: number | Token; effects?: any; duration?: object; note?: string; extraFlags?: object; cardTitle?: string; cardDescription?: string | ((target: Token) => string); sendToOwner?: boolean; onFail?: (target: Token, result: any) => any; onPass?: (target: Token, result: any) => any; halfDamageOnSave?: { value: number | string; type?: string; title?: string } }): Promise<Array<{ target: Token; passed: boolean; result: any }>>;  // scripts/tools/misc-tools.js
+    executeSaveVsEffect(targets: Token | Token[], options: { stat: string; title: string; origin?: number | Token; effects?: any; duration?: object; note?: string; extraFlags?: object; cardTitle?: string; cardDescription?: string | ((target: Token) => string); sendToOwner?: boolean; onFail?: (target: Token, result: any) => any; onPass?: (target: Token, result: any) => any; halfDamageOnSave?: { value: number | string; type?: string; title?: string; area?: { range: Array<{ type: string; val: number }>; at: Token | { x: number; y: number; elevation?: number } } | null }; accuracy?: number | ((target: Token) => number); difficulty?: number | ((target: Token) => number); flatModifier?: number | ((target: Token) => number); against?: string | string[] }): Promise<Array<{ target: Token; passed: boolean; result: any }>>;  // scripts/tools/misc-tools.js
     attackWith(weapon: Item, targets?: Token | Token[] | null, options?: { reloadIfEmpty?: boolean;[key: string]: any }): Promise<{ completed: boolean; flow?: any; reloaded?: boolean }>;  // scripts/tools/misc-tools.js
     getTier: typeof import("../tools/misc-tools.js").getTier;
     tierValue: typeof import("../tools/misc-tools.js").tierValue;
@@ -1040,6 +1060,7 @@ interface LancerAutomationsAPI {
             add_burn?: boolean;
             invade?: boolean;
             bonus_damage?: any[];
+            area?: { range: Array<{ type: string; val: number }>; at: Token | { x: number; y: number; elevation?: number } } | object | null;
             [key: string]: any;
         },
         extraData?: {
@@ -1116,11 +1137,12 @@ interface LancerAutomationsAPI {
     getMovementCap(tokenOrId: Token | TokenDocument | string): number;  // scripts/movement/move-tracking.js
     /** Ordered movement legs for this turn. `granted` legs are paid for; the rest are previews. */
     getMovementBands(tokenOrId: Token | TokenDocument | string): Array<{ name: string; size: number; max: number; granted: boolean }>;  // scripts/movement/move-tracking.js
+    hasMovementTrait(token: Token | TokenDocument, trait: 'climber' | 'terrain_immunity' | 'surefoot' | 'phasing' | 'straight_line'): boolean;  // scripts/movement/cost-rules.js
     /** Speed after prone halving. Prefer this over reading `actor.system.speed`. */
     tokenSpeed(tokenOrActor: Token | TokenDocument | Actor): number;  // scripts/movement/move-tracking.js
     /** Add spaces to one leg. `current` picks the granted leg the spent distance sits in. */
-    recordMovementExtra(tokenOrId: Token | TokenDocument | string, value: number, options?: { leg?: 'standard' | 'boost' | 'current' }): void;  // scripts/movement/move-tracking.js
-    recordBoostCast(tokenOrId: Token | TokenDocument | string, speed: number): void;  // scripts/movement/move-tracking.js
+    recordMovementExtra(tokenOrId: Token | TokenDocument | string, value: number, options?: { leg?: 'standard' | 'boost' | 'current', nextIfSpent?: boolean, label?: string, unique?: boolean }): 'standard' | 'boost' | 'pending' | 'duplicate' | undefined;  // scripts/movement/move-tracking.js
+    recordBoostCast(tokenOrId: Token | TokenDocument | string, speed: number): Promise<void>;  // scripts/movement/move-tracking.js
     initMovementCap(token: Token | TokenDocument | string): void;  // scripts/movement/move-tracking.js
     undoMoveData(tokenOrId: Token | TokenDocument | string, distance?: number): void;  // scripts/movement/move-tracking.js
 
@@ -1132,11 +1154,12 @@ interface LancerAutomationsAPI {
     executeReactorMeltdown: typeof import("../tools/misc-tools.js").executeReactorMeltdown;
     executeRest: typeof import("../tools/rest.js").executeRest;
     executeFall: typeof import("../tools/movement-tools.js").executeFall;
+    promptFall: typeof import("../tools/movement-tools.js").promptFall;
     executeStandingUp: typeof import("../tools/movement-tools.js").executeStandingUp;
     executeTeleport: typeof import("../tools/movement-tools.js").executeTeleport;
     executeContestedCheck(input1: any, stat1: string, input2: any, stat2: string, options?: { title?: string; sendToOwner?: boolean }): Promise<{ winner: any; loser: any;[key: string]: any }>;  // scripts/tools/misc-tools.js
-    executeForceCheck(skill: string, targets?: Token[] | null, options?: { saveVs?: any; sendToOwner?: boolean; title?: string }): Promise<{ completed: boolean; results: any[] }>;  // scripts/tools/misc-tools.js
-    openForceCheckCard(preset?: { tokenA?: Token | null; skill?: string | null; range?: number | Array<{ type: string; val: number }> | null; saveVs?: any; targets?: Token[] | null; sendToOwner?: boolean; filter?: ((token: Token) => boolean) | null }): Promise<{ completed: boolean; results: any[]; targets: Token[] } | null>;  // scripts/interactive/tools/forceCheck.js
+    executeForceCheck(skill: string, targets?: Token[] | null, options?: { saveVs?: any; sendToOwner?: boolean; title?: string; accuracy?: number | ((rollerToken: Token) => number); difficulty?: number | ((rollerToken: Token) => number); flatModifier?: number | ((rollerToken: Token) => number); against?: string | string[]; cardTitle?: string | null; description?: string }): Promise<{ completed: boolean; results: any[] }>;  // scripts/tools/misc-tools.js
+    openForceCheckCard(preset?: { tokenA?: Token | null; skill?: string | null; range?: number | Array<{ type: string; val: number }> | null; saveVs?: any; targets?: Token[] | null; sendToOwner?: boolean; filter?: ((token: Token) => boolean) | null; accuracy?: number | ((rollerToken: Token) => number); difficulty?: number | ((rollerToken: Token) => number); flatModifier?: number | ((rollerToken: Token) => number); against?: string | string[]; title?: string | null; description?: string; onRun?: ((run: { targets: Token[]; blastCenters: Array<{ center: { x: number; y: number }; tokenIds: string[] }> }) => any) | null; halfDamageOnSave?: { value: number | string; type?: string; title?: string } | null }): Promise<{ completed: boolean; results: any[]; targets: Token[]; area: object | null } | null>;  // scripts/interactive/tools/forceCheck.js
     executeGenericBonusMenu: typeof import("../bonuses/genericBonuses.js").executeGenericBonusMenu;
     executeDowntime(): Promise<void>;  // scripts/tools/downtime.js
 
@@ -1206,6 +1229,9 @@ interface AutomationConfig {
     awaitActivationCompletion?: boolean;
     actionType?: string;
     frequency?: string;
+    reminderAudience?: "" | "owner" | "gm" | "both";
+    reminderLine?: string;
+    reminderButton?: string;
     activationType?: "code" | "macro" | "flow" | "none";
     activationMode?: "instead" | "after";
     /** General only. Evaluate once as the active scene on the GM client. "add" keeps the per-token passes, "only" replaces them. */

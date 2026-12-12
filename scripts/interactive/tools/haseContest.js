@@ -1,13 +1,15 @@
 /* global game, canvas, PIXI, performance */
 
-import { _queueCard, _createInfoCard, _removeInfoCard, bindCardEscape } from "../cards.js";
+import { _queueCard, _createInfoCard, _removeInfoCard, bindCardEscape, rollHudOpen } from "../cards.js";
 import { MODULE_ID } from "../../tools/constants.js";
-import { localize } from "../../tools/string-utils.js";
+import { localize, localizeFormat, escapeHtml } from "../../tools/string-utils.js";
 import { isSingleTargetPickerActive, cancelSingleTargetPicker, createChanceLabel } from "../canvas.js";
 import { getOccupiedOffsets } from "../../combat/grid-helpers.js";
-import { TG, paintDashedFootprint, createTokenTether } from "../canvas-helpers.js";
+import { TG, paintDashedFootprint, createTokenTether, usesArtOutline, paintArtOutline, clearArtOutline } from "../canvas-helpers.js";
 import { broadcastToolPresence, clearToolPresence, startToolHeartbeat } from "../presence.js";
 import { targetInfoAllowed, targetInfoAllowedFor, UNKNOWN_CHANCE, contestWinChance, chanceLabelsOn } from "../../activations/targeting-ui.js";
+
+const OUTCOME_MS = 1500;
 
 const STAT_DEFS = [
     { value: 'HULL', key: 'hull' },
@@ -105,7 +107,7 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
                     return;
                 }
 
-                markG.alpha = 0.65 + 0.35 * Math.sin(performance.now() / 280);
+                markG.alpha = usesArtOutline() ? 1 : 0.65 + 0.35 * Math.sin(performance.now() / 280);
 
                 for (const side of ['a', 'b'])
                 {
@@ -124,6 +126,14 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
         const paintMark = (token, markGraphic) =>
         {
             markGraphic.clear();
+
+            if (usesArtOutline())
+            {
+                paintArtOutline(markGraphic, token, TG.placed);
+                return;
+            }
+
+            clearArtOutline(markGraphic);
             const cells = getOccupiedOffsets(token).map(offset => [offset.col, offset.row]);
             paintDashedFootprint(markGraphic, cells, TG.placed);
         };
@@ -142,7 +152,7 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
         const clearMark = (side) =>
         {
             if (state[side].mark && !state[side].mark.destroyed)
-                state[side].mark.destroy();
+                state[side].mark.destroy({ children: true });
             state[side].mark = null;
         };
 
@@ -175,7 +185,7 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
 
         let cardEl;
 
-        const cleanup = () =>
+        const teardownCanvas = () =>
         {
             if (isSingleTargetPickerActive())
                 cancelSingleTargetPicker();
@@ -183,17 +193,29 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
             clearToolPresence('haseContest');
             clearChanceLabels();
             destroyMarks();
+        };
+
+        const cleanup = () =>
+        {
+            teardownCanvas();
             unbindEscape();
             _removeInfoCard(cardEl);
         };
 
+        let stopLive = null;
+
         const cancel = () =>
         {
+            if (stopLive)
+            {
+                stopLive();
+                return;
+            }
             cleanup();
             resolve(null);
         };
 
-        const unbindEscape = bindCardEscape(cancel, isSingleTargetPickerActive, () => cardEl);
+        const unbindEscape = bindCardEscape(cancel, () => isSingleTargetPickerActive() || rollHudOpen(), () => cardEl);
 
         cardEl = _createInfoCard("haseContest", {
             title: cardTitle ?? localize('LA.dialogTitle.haseContest'),
@@ -286,16 +308,48 @@ export function openHaseContestCard({ tokenA = null, skillA = null, tokenB = nul
             state.sendToOwner = /** @type {HTMLInputElement} */ (this).checked;
         });
 
+        const showOutcome = (result) =>
+        {
+            const totals = result.results.map(entry => entry.total);
+            const winnerIndex = result.winner === result.results[0].actor ? 0 : 1;
+            const winnerName = (winnerIndex === 0 ? state.a.token : state.b.token)?.name ?? result.winner?.name ?? '?';
+            const text = localizeFormat(result.tie ? 'LA.contest.bannerTie' : 'LA.contest.bannerWins', { name: winnerName });
+            const detail = result.tie
+                ? localize('LA.contest.bannerTieNote')
+                : localizeFormat('LA.contest.bannerScore', { winner: totals[winnerIndex], loser: totals[1 - winnerIndex] });
+
+            cardEl.find('.la-check-ask').prepend(`<div class="la-check-banner"><span>${escapeHtml(text)}</span><small>${escapeHtml(detail)}</small></div>`);
+            cardEl.find('.dialog-buttons').hide();
+            cardEl.find('.la-check-col').each(function (index)
+            {
+                this.classList.add(index === winnerIndex ? 'is-win' : 'is-lose');
+            });
+        };
+
         cardEl.find('[data-action="run-contest"]').on('click', async () =>
         {
             const { a, b } = state;
-            if (!(a.token && a.skill && b.token && b.skill))
+            if (!(a.token && a.skill && b.token && b.skill) || stopLive)
                 return;
-            cleanup();
 
-            const result = await api?.executeContestedCheck?.(a.token, a.skill, b.token, b.skill,
-                { title, sendToOwner: state.sendToOwner, accuracy1, difficulty1, flatModifier1, accuracy2, difficulty2, flatModifier2, sourceItem, sourceAction, extraData });
+            stopLive = () =>
+            {};
 
+            teardownCanvas();
+
+            const { runContestedCheck } = await import("../../tools/misc-tools.js");
+            const result = await runContestedCheck(a.token, a.skill, b.token, b.skill,
+                { title, sendToOwner: state.sendToOwner, accuracy1, difficulty1, flatModifier1, accuracy2, difficulty2, flatModifier2, sourceItem, sourceAction, extraData },
+                { hostCard: cardEl, registerStop: (stop) => (stopLive = stop) });
+
+            if (result?.completed)
+            {
+                showOutcome(result);
+                await new Promise(done => setTimeout(done, OUTCOME_MS));
+            }
+
+            unbindEscape();
+            _removeInfoCard(cardEl);
             resolve(result ?? null);
         });
 

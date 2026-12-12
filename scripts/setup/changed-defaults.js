@@ -4,6 +4,7 @@ import { localize } from '../tools/string-utils.js';
 import { afterFirstRun } from './first-run-queue.js';
 import { CHANGED_DEFAULTS, migrationsDone, pinnedThisLoad, storedSettingValue } from './migrations.js';
 import { choiceLabel, settingLabel } from './settingsMenus.js';
+import { LADialog } from '../tools/la-dialog.js';
 
 const SETTING_REVIEWED = 'reviewedDefaultKeys';
 
@@ -101,7 +102,7 @@ Hooks.once('ready', async () =>
         return;
     }
 
-    new Dialog({
+    new LADialog({
         title: localize('LA.changedDefaults.title'),
         content: _content(rows),
         buttons: {

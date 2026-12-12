@@ -4,38 +4,18 @@
 import { AutomationManager } from "./automation-manager.js";
 import { localize } from "../tools/string-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
-export class AutomationReset extends FormApplication
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplate } from "../tools/template-utils.js";
+
+const { ApplicationV2 } = foundry.applications.api;
+
+export class AutomationReset extends ApplicationV2
 {
-    static get defaultOptions()
+    async render()
     {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            id: "reaction-checker-reset",
-            title: localize('LA.dialogTitle.resetReactionChecker'),
-            template: "modules/lancer-automations/templates/reset-confirm.html",
-            width: 400,
-            height: "auto"
-        });
-    }
-
-    async _updateObject(_event, _formData)
-    {}
-
-    render(force = false, options = {})
-    {
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.resetModuleDefaults'),
-            content: `
-                <div style="margin-bottom: 20px;">
-                    <p style="text-align: center; font-size: 1.2em; color: var(--color-text-dark-primary);">
-                        <i class="fas fa-exclamation-triangle" style="color: #ffcc00;"></i> <strong>Warning</strong>
-                    </p>
-                    <p>Are you sure you want to reset all module settings and automations to default values? <strong>This cannot be undone.</strong></p>
-                    <ul style="list-style: disc; margin-left: 20px;">
-                        <li>Clears all custom automations</li>
-                        <li>Resets configuration preferences</li>
-                    </ul>
-                </div>
-            `,
+            content: await renderLATemplate('manager/reset.html'),
             buttons: {
                 yes: {
                     icon: '<i class="fas fa-trash"></i>',

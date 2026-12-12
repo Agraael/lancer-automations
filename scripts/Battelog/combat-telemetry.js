@@ -212,6 +212,43 @@
  */
 
 /**
+ * One recorded move, written when it happens. Mirrors the LA move history entry (logId links them).
+ * Stats still read the turn-end MoveEvent totals.
+ * @typedef {Object} MovementEvent
+ * @property {'movement'} type
+ * @property {number} round
+ * @property {number|null} turn
+ * @property {string} byId
+ * @property {string} logId                   same id as the move history entry
+ * @property {string|null} movementId          core movement id, null when stamped later
+ * @property {'move'|'free'|'forced'|'manual'} kind
+ * @property {string[]} actions                movement actions in path order (walk, fly, jump, climb, forced, blink...)
+ * @property {boolean} teleport
+ * @property {number} distance                grid spaces
+ * @property {number} cost                    grid spaces, with terrain and elevation costs
+ * @property {number} horizontal              grid spaces on the flat
+ * @property {number} fromElevation
+ * @property {number} toElevation
+ * @property {number} climb                   total rise along the path
+ * @property {number} drop                    total descent along the path
+ * @property {number[][]} path                [x, y, elevation] per waypoint, start first
+ * @property {string|null} [legStart]          movement band at the start (standard, boost, over-boost)
+ * @property {string|null} [legEnd]
+ * @property {boolean} [boosted]
+ * @property {boolean} [disengaged]
+ * @property {string} [sourceId]              forced moves: who caused it
+ * @property {string} [cause]                 forced moves: action name (Knockback...)
+ */
+
+/**
+ * @typedef {Object} MoveUndoEvent
+ * @property {'move-undo'} type
+ * @property {number} round
+ * @property {string} byId
+ * @property {string[]} logIds                MovementEvent.logId values reverted
+ */
+
+/**
  * @typedef {ActionEvent
  *   | ActionUndoEvent
  *   | AttackEvent
@@ -220,6 +257,8 @@
  *   | DotAddedEvent
  *   | DotChangeEvent
  *   | MoveEvent
+ *   | MovementEvent
+ *   | MoveUndoEvent
  *   | StatTickEvent
  *   | StructureLossEvent
  *   | StressLossEvent
@@ -255,4 +294,4 @@
 
 export const DOT_TYPES = /** @type {DamageType[]} */ (['burn', 'infection']);
 export const SAVE_KINDS = /** @type {const} */ (['hull', 'agi', 'sys', 'eng']);
-export const EVENT_TYPES = ['attack', 'damage', 'damage-undo', 'action', 'action-undo', 'move', 'stat-tick', 'structure-loss', 'stress-loss', 'gear-lost', 'destroyed', 'revived', 'left', 'meltdown', 'status', 'deploy', 'dot-added', 'dot-change'];
+export const EVENT_TYPES = ['attack', 'damage', 'damage-undo', 'action', 'action-undo', 'move', 'movement', 'move-undo', 'stat-tick', 'structure-loss', 'stress-loss', 'gear-lost', 'destroyed', 'revived', 'left', 'meltdown', 'status', 'deploy', 'dot-added', 'dot-change'];

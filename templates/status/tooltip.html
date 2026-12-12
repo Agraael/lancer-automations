@@ -1,0 +1,13 @@
+<div class="la-status-tooltip-name">{{{name}}}{{#if hasValue}} <span class="la-status-tooltip-value" style="color:{{valueColor}};">{{value}}</span>{{/if}}{{#if showCount}} <span class="la-status-tooltip-count">&times;{{count}}</span>{{/if}}</div>
+{{#if core}}<div class="la-status-tooltip-core">{{core}}</div>{{/if}}
+{{#if duration}}<div class="la-status-tooltip-duration">{{{duration}}}</div>{{/if}}
+{{#if prepared}}<div class="la-status-tooltip-prepared"><b>{{prepared.name}}</b>{{#if prepared.trigger}}<br>{{prepared.trigger}}{{/if}}</div>{{/if}}
+{{#if bonus}}<div class="la-status-tooltip-bonus">{{{bonus}}}</div>{{/if}}
+{{#if scope}}<div class="la-status-tooltip-cond"><i class="fas fa-crosshairs"></i> {{scope}}</div>{{/if}}
+{{#if source}}<div class="la-status-tooltip-source"><i class="fas fa-link"></i> {{source}}</div>{{/if}}
+{{#if originLine}}<div class="la-status-tooltip-meta">{{originLine}}</div>{{/if}}
+{{#if condition}}<div class="la-status-tooltip-cond{{#unless conditionMet}} la-status-tooltip-cond--unmet{{/unless}}"><i class="fas fa-code-branch"></i> {{condition}}{{#unless conditionMet}} · not met{{/unless}}</div>{{/if}}
+{{#if replaced}}<div class="la-status-tooltip-meta">Replaced by automation.</div>{{else if off}}<div class="la-status-tooltip-off">Switched off. Right-click to turn it back on.</div>{{/if}}
+{{#if frequency}}<div class="la-status-tooltip-cond"><i class="fas fa-rotate-left"></i> {{{frequency}}}</div>{{/if}}
+{{#if conditional.length}}<div class="la-status-tooltip-cond"><i class="fas fa-code-branch"></i> Conditional</div>{{/if}}
+{{#if description}}<div class="la-status-tooltip-desc">{{{description}}}</div>{{/if}}

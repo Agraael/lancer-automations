@@ -1,0 +1,31 @@
+<div class="battelog-pcol-medals-wrap">
+    <div class="battelog-pcol-medals">
+        {{#each awards}}
+        <span class="battelog-pcol-medal{{#if isMvp}} is-mvp{{/if}}{{#if isKia}} is-kia{{/if}}">
+            <i class="fas {{icon}}"></i> {{{label}}}
+            <div class="battelog-pcol-medal-tip">
+                <div class="battelog-pcol-medal-tip-title">
+                    <i class="fas {{icon}}"></i> {{label}}{{{secondTag}}}
+                </div>
+                <div class="battelog-pcol-medal-tip-sub">{{sub}}.</div>
+                <div class="battelog-pcol-medal-tip-stat">{{stat}}</div>
+            </div>
+        </span>
+        {{/each}}
+    </div>
+    <div class="battelog-pcol-medals-nav">
+        <button type="button" class="battelog-pcol-medals-scroll" data-dir="-1"><i class="fas fa-caret-up"></i></button>
+        <button type="button" class="battelog-pcol-medals-scroll" data-dir="1"><i class="fas fa-caret-down"></i></button>
+    </div>
+    {{#if awards.length}}
+    <div class="battelog-tip-panel battelog-awards-tip align-left">
+        <div class="battelog-tip-title">Awards</div>
+        <div class="battelog-tip-rows">
+            {{#each awards}}
+            <div class="battelog-tip-row">
+                <span class="battelog-tip-k"><i class="fas {{icon}}"></i> {{label}}{{{secondTag}}}</span>
+                <span class="battelog-tip-v">{{stat}}</span>
+            </div>{{/each}}
+        </div>
+    </div>{{/if}}
+</div>

@@ -1,13 +1,15 @@
-/* global Dialog, game, fromUuid */
+/* global game, fromUuid */
 
 import { playBattleLogSound, playUiSound, stopBattleLogTheme, setBattleLogThemeMuted, getBattleLogThemeSrc } from '../tah/sound.js';
-import { getStatsForActor, buildTwoZoneStatsHtml, ensureStyleSheet } from '../tah/tokenStatHint.js';
-import { getLAFlag } from '../tools/flag-utils.js';
+import { getStatsForActor, buildTwoZoneStatsHtml } from '../tah/tokenStatHint.js';
 import { getScanJournalsForActor } from '../tools/scan-lookup.js';
+import { actorScannedByAll } from './battelog-utils.js';
 import { exportSquadPoster, exportPlayerPoster } from './share-image.js';
 import { escapeHtml as _escape, localize } from '../tools/string-utils.js';
 import { MODULE_ID } from '../tools/constants.js';
 import { inkOn } from '../tools/color-utils.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 function _themeNameHtml()
 {
@@ -27,7 +29,7 @@ function _themeNameHtml()
     name = name.replace(/\.[^.]+$/, '');
     if (!name)
         return '';
-    return `<span class="battelog-recap-theme-name" title="${_escape(name)}"><i class="fas fa-music"></i><span class="battelog-recap-theme-clip"><span class="battelog-recap-theme-scroll">${_escape(name)}</span></span></span>`;
+    return renderLATemplateSync('battelog/recap-theme-name.html', { name });
 }
 
 const RECAP_OPEN_DELAY_MS = 125;
@@ -52,18 +54,25 @@ const TIP_HOVER_SELECTOR = [
     '.battelog-pcol-frame-name.has-tip',
 ].join(', ');
 
-const IMMEDIATE_HOVER_SELECTOR = '.battelog-recap-tab:not(.disabled), .battelog-recap-dismiss, .battelog-recap-theme-mute, .battelog-hcard-scan-btn, .battelog-telemetry-metric, .battelog-telemetry-legend-item, .battelog-telemetry-legend-total, .battelog-encounter-filter-btn:not([disabled])';
+const IMMEDIATE_HOVER_SELECTOR = '.battelog-recap-tab:not(.disabled), .battelog-recap-dismiss, .battelog-recap-theme-mute, .battelog-hcard-scan-btn, .battelog-telemetry-metric, .battelog-telemetry-legend-item, .battelog-telemetry-legend-total, .battelog-encounter-filter-btn:not([disabled]), .battelog-timeline-round';
 
-const CLICK_SELECTOR = '.battelog-recap-tab:not(.disabled), .battelog-hcard-scan-btn, .battelog-telemetry-metric, .battelog-telemetry-legend-item, .battelog-telemetry-legend-total, .battelog-recap-theme-mute, .battelog-recap-dismiss, .battelog-encounter-filter-btn:not([disabled]), .battelog-recap-tab-panel[data-tab-panel="squad"] .battelog-pcol';
+const CLICK_SELECTOR = '.battelog-recap-tab:not(.disabled), .battelog-hcard-scan-btn, .battelog-telemetry-metric, .battelog-telemetry-legend-item, .battelog-telemetry-legend-total, .battelog-recap-theme-mute, .battelog-recap-dismiss, .battelog-encounter-filter-btn:not([disabled]), .battelog-recap-tab-panel[data-tab-panel="squad"] .battelog-pcol, .battelog-timeline-round, .battelog-recap-replay';
+
+/** @type {Map<string, {journals?: string[], all?: boolean}>} */
+const _archivedScans = new Map();
 
 /**
  * @param {object} battle
  * @param {object} [opts]
  * @param {'VICTORY'|'DEFEAT'|'PARTIAL'} [opts.outcome]
  * @param {string|null} [opts.mvpId]
+ * @param {{scan?: Object<string, any>, name?: string, replay?: Function, [key: string]: any}|null} [opts.archive]
  */
-export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null } = {})
+export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null, archive = null } = {})
 {
+    for (const [actorId, scan] of Object.entries(archive?.scan ?? {}))
+        _archivedScans.set(actorId, scan);
+
     setTimeout(() => playBattleLogSound('logOpen'), RECAP_OPEN_SOUND_DELAY_MS);
     const mission = battle?.mission ?? {};
     const players = battle?.players ?? [];
@@ -97,54 +106,25 @@ export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null }
     const encounterTabHtml = _encounterTabHtml(encounter, sorted);
     const telemetryBattle = { ...battle, players: sorted };
     const telemetryTabHtml = _telemetryTabHtml(telemetryBattle);
+    const timelineTabHtml = battle?.timeline?.length ? _timelineTabHtml(battle) : '';
 
-    const content = `
-        <div class="battelog-recap-head">
-            <div class="battelog-recap-head-left">
-                <div class="battelog-recap-kicker">INCOMING TRANSMISSION : DECRYPTED</div>
-                <div class="battelog-recap-title">Battle Log</div>
-                <div class="battelog-recap-meta">
-                    <span class="battelog-recap-meta-item"><i class="fas fa-calendar-day"></i> ${_escape(date)}</span>
-                    <span class="battelog-recap-meta-dot">·</span>
-                    <span class="battelog-recap-meta-item">${_escape(rounds)} ROUNDS${mission.turns ? ` / ${_escape(mission.turns)} TURNS` : ''}</span>
-                    <span class="battelog-recap-meta-dot">·</span>
-                    <span class="battelog-recap-meta-item">${_escape(realtime)}</span>
-                    <span class="battelog-recap-meta-dot">·</span>
-                    <span class="battelog-recap-meta-item">${_escape(combatants)} COMBATANTS</span>
-                </div>
-            </div>
-            <div class="battelog-recap-head-right">
-                ${_outcomeStamp(outcome)}
-            </div>
-        </div>
+    const content = renderLATemplateSync('battelog/recap-window.html', {
+        date,
+        rounds,
+        turns: mission.turns,
+        realtime,
+        combatants,
+        stamp: outcomeStampHtml(outcome),
+        kicker: archive ? `ARCHIVE RECORD : ${String(archive.name ?? '').toUpperCase()}` : 'INCOMING TRANSMISSION : DECRYPTED',
+        archived: !!archive,
+        squadTab: squadTabHtml,
+        encounterTab: encounterTabHtml,
+        telemetryTab: telemetryTabHtml,
+        timelineTab: timelineTabHtml,
+        themeName: _themeNameHtml(),
+    });
 
-        <nav class="battelog-recap-tabbar">
-            <button type="button" class="battelog-recap-tab on" data-tab="squad"><i class="fas fa-users"></i> SQUAD</button>
-            <button type="button" class="battelog-recap-tab"    data-tab="encounter"><i class="fas fa-users-line"></i> ENCOUNTER</button>
-            <button type="button" class="battelog-recap-tab"    data-tab="telemetry"><i class="fas fa-chart-line"></i> TELEMETRY</button>
-        </nav>
-
-        <div class="battelog-recap-body">
-            <div class="battelog-recap-tab-panel is-active" data-tab-panel="squad">${squadTabHtml}</div>
-            <div class="battelog-recap-tab-panel" data-tab-panel="encounter">${encounterTabHtml}</div>
-            <div class="battelog-recap-tab-panel" data-tab-panel="telemetry">${telemetryTabHtml}</div>
-        </div>
-
-        <footer class="battelog-recap-foot">
-            <span class="battelog-recap-brand"><i class="fas fa-file-lines"></i> LANCER AUTOMATIONS · BATTLE LOG</span>
-            ${_themeNameHtml()}
-            <button type="button" class="battelog-recap-theme-mute" data-action="toggle-theme" title="Mute theme">
-                <i class="fas fa-volume-high"></i>
-            </button>
-            <button type="button" class="battelog-recap-share" data-action="share"
-                title="Save the squad as an image (Shift-click to copy to clipboard)">
-                <i class="fas fa-camera"></i>
-            </button>
-            <button type="button" class="battelog-recap-dismiss" data-action="close">DISMISS</button>
-        </footer>
-    `;
-
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.battleLogRecap'),
         content,
         buttons: {
@@ -306,6 +286,10 @@ export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null }
                 if (el.classList.contains('disabled') || el.classList.contains('on'))
                     return;
 
+                const bodyEl = $root.find('.battelog-recap-body')[0];
+                if (bodyEl && !bodyEl.style.height)
+                    bodyEl.style.height = `${bodyEl.offsetHeight}px`;
+
                 const target = el.dataset.tab;
                 $root.find('.battelog-recap-tab').removeClass('on');
                 el.classList.add('on');
@@ -318,7 +302,7 @@ export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null }
                 {
                     panelEl.scrollTop = 0;
                     panelEl.scrollLeft = 0;
-                    panelEl.querySelectorAll('.battelog-recap-squad-scroll, .battelog-hostiles-grid, .battelog-telemetry-chart, .battelog-telemetry-legend')
+                    panelEl.querySelectorAll('.battelog-recap-squad-scroll, .battelog-hostiles-grid, .battelog-telemetry-chart, .battelog-telemetry-legend, .battelog-timeline-feed')
                         .forEach(node =>
                         {
                             node.scrollTop = 0;
@@ -331,6 +315,25 @@ export function openBattleLogRecap(battle, { outcome = 'VICTORY', mvpId = null }
                 // Chart can't measure until the panel is visible.
                 if (target === 'telemetry')
                     requestAnimationFrame(() => rerenderTelemetry());
+            });
+
+            $root.on('click', '[data-action="replay"]', (ev) =>
+            {
+                ev.preventDefault();
+                dlg.close();
+                archive?.replay?.();
+            });
+
+            $root.on('click', '.battelog-timeline-round', function (ev)
+            {
+                ev.preventDefault();
+                const round = /** @type {HTMLElement} */ (this).dataset.round;
+                for (const node of $root.find('.battelog-timeline-round, .battelog-timeline-group'))
+                    node.classList.toggle('is-on', node.dataset.round === round);
+
+                const feed = $root.find('.battelog-timeline-feed')[0];
+                if (feed)
+                    feed.scrollTop = 0;
             });
 
             // Focused mech view: stat strip on top, panels in three labeled category columns.
@@ -995,12 +998,17 @@ function _formatRealtime(ms)
     return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-function _outcomeStamp(outcome)
+export function outcomeParts(outcome)
 {
     const tone = outcome === 'VICTORY' ? 'win' : outcome === 'DEFEAT' ? 'lose' : 'partial';
     const word = tone === 'win' ? 'SUCCESS' : tone === 'lose' ? 'FAILURE' : 'PARTIAL';
     const icon = tone === 'win' ? 'fa-trophy' : tone === 'lose' ? 'fa-skull' : 'fa-scale-balanced';
-    return `<div class="battelog-outcome-stamp ${tone}"><i class="fas ${icon}"></i> ${word}</div>`;
+    return { tone, word, icon };
+}
+
+export function outcomeStampHtml(outcome)
+{
+    return renderLATemplateSync('battelog/recap-stamp.html', outcomeParts(outcome));
 }
 
 function _sortPlayers(players, mvpId)
@@ -1028,12 +1036,7 @@ function _pipsHtml(count, max, tone)
 {
     const filled = Math.max(0, Math.min(count, max));
     const empty = Math.max(0, max - filled);
-    let html = '';
-    for (let i = 0; i < filled; i++)
-        html += `<span class="battelog-pcol-pip on ${tone}"></span>`;
-    for (let i = 0; i < empty; i++)
-        html += `<span class="battelog-pcol-pip ${tone}"></span>`;
-    return html;
+    return renderLATemplateSync('battelog/recap-pips.html', { tone, filled: Array.from({ length: filled }), empty: Array.from({ length: empty }) });
 }
 
 function _gearLostHtml(gear)
@@ -1045,44 +1048,20 @@ function _gearLostHtml(gear)
     const count = weapons.length + systems.length;
     const hasLost = count > 0;
 
-    const groupHtml = (title, iconSvg, items) => items.length === 0 ? '' : `
-        <div class="battelog-pcol-gearlost-group">
-            <div class="battelog-pcol-gearlost-group-title">
-                <span class="battelog-pcol-gearlost-group-icon" style="mask-image:url('${iconSvg}');-webkit-mask-image:url('${iconSvg}');"></span>${title}
-            </div>
-            <ul class="battelog-pcol-gearlost-tip-list">
-                ${items.map(item => `<li><span>${_escape(item)}</span></li>`).join('')}
-            </ul>
-        </div>
-    `;
+    const groups = [
+        { title: 'Destroyed Weapons', icon: 'systems/lancer/assets/icons/weapon.svg', items: weapons },
+        { title: 'Destroyed Systems', icon: 'systems/lancer/assets/icons/mech_system.svg', items: systems },
+    ].filter(group => group.items.length > 0);
 
-    return `
-        <div class="battelog-pcol-gearlost ${hasLost ? 'has-lost' : ''}" data-count="${count}">
-            <i class="fas fa-triangle-exclamation"></i>
-            <span class="battelog-pcol-gearlost-label">EQUIPMENT DESTROYED</span>
-            <span class="battelog-pcol-gearlost-count">${count}</span>
-            ${_tipPanelHtml({ title: localize('LA.recap.panel.equipmentDestroyed'), rows: [...weapons, ...systems].map(item => ({ k: item, v: '' })), extraClass: 'battelog-gear-tip' })}
-            ${hasLost ? `
-                <div class="battelog-pcol-gearlost-tip">
-                    ${groupHtml('Destroyed Weapons', 'systems/lancer/assets/icons/weapon.svg', weapons)}
-                    ${groupHtml('Destroyed Systems', 'systems/lancer/assets/icons/mech_system.svg', systems)}
-                </div>
-            ` : ''}
-        </div>
-        ${cascading.length ? `
-            <div class="battelog-pcol-gearlost battelog-pcol-gearlost--cascading has-lost" data-count="${cascading.length}">
-                <i class="la-cascading-icon"></i>
-                <span class="battelog-pcol-gearlost-label">AI CASCADING</span>
-                <span class="battelog-pcol-gearlost-count">${cascading.length}</span>
-                <div class="battelog-pcol-gearlost-tip">
-                    ${groupHtml('Cascading', `modules/${MODULE_ID}/icons/eye-of-ra.svg`, cascading)}
-                </div>
-            </div>
-        ` : ''}
-    `;
+    return renderLATemplateSync('battelog/recap-gear-lost.html', {
+        hasLost,
+        count,
+        tip: _tipPanelHtml({ title: localize('LA.recap.panel.equipmentDestroyed'), rows: [...weapons, ...systems].map(item => ({ k: item, v: '' })), extraClass: 'battelog-gear-tip' }),
+        groups,
+        cascading: cascading.length ? { title: 'Cascading', icon: `modules/${MODULE_ID}/icons/eye-of-ra.svg`, items: cascading } : null,
+    });
 }
 
-const _EXPAND_GLYPH = '<span class="battelog-pcol-expand"><i class="fas fa-up-right-and-down-left-from-center"></i><i class="fas fa-down-left-and-up-right-to-center"></i></span>';
 
 const _DMG_ICON = {
     KINETIC:   'systems/lancer/assets/icons/damage_kinetic.svg',
@@ -1234,10 +1213,6 @@ function _splitKillRows(list, pilotList)
     ];
 }
 
-// Flat token-bar palette from scripts/tah/tokenStatBar.js BAR_DEFS.
-const _BAR_HP     = '#66cc66';
-const _BAR_HEAT   = '#cc4422';
-
 function _accAvg(player)
 {
     const total = player?.bd?.acc?.total;
@@ -1302,43 +1277,12 @@ function _nullHtml(value)
 
 function _pairCellHtml({ crown = '', left, right, tip })
 {
-    return `
-        <div class="battelog-pcol-stat-cell has-tip is-cols">
-            ${crown}
-            <div class="battelog-pcol-stat-col">
-                <div class="battelog-pcol-stat-value">${left.value}</div>
-                <div class="battelog-pcol-stat-label">${left.label}</div>
-            </div>
-            <span class="battelog-pcol-stat-coldiv"></span>
-            <div class="battelog-pcol-stat-col">
-                <div class="battelog-pcol-stat-value">${right.value}</div>
-                <div class="battelog-pcol-stat-label">${right.label}</div>
-            </div>
-            ${tip}
-        </div>`;
+    return renderLATemplateSync('battelog/recap-pair-cell.html', { crown, left, right, tip });
 }
 
 function _tipPanelHtml({ title, rows, align = 'left', extraClass = '' })
 {
-    const rowsHtml = rows.length === 0
-        ? '<span class="battelog-tip-none">None</span>'
-        : rows.map(row => `
-            <div class="battelog-tip-row ${row.sep ? 'sep' : ''}">
-                <span class="battelog-tip-k">
-                    ${row.dot ? `<span class="battelog-tip-dot" style="background:${row.dot};"></span>` : ''}
-                    ${row.kIcon ? `<span class="battelog-tip-k-icon" style="mask-image:url('${row.kIcon}');-webkit-mask-image:url('${row.kIcon}');${row.kColor ? `background-color:${row.kColor};` : ''}"></span>` : ''}
-                    ${_escape(row.k)}
-                </span>
-                <span class="battelog-tip-v" ${row.tone ? `style="color:${row.tone};"` : ''}>${_escape(row.v)}</span>
-            </div>
-        `).join('');
-
-    return `
-        <div class="battelog-tip-panel align-${align}${extraClass ? ` ${extraClass}` : ''}">
-            <div class="battelog-tip-title">${_escape(title)}</div>
-            <div class="battelog-tip-rows">${rowsHtml}</div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-tip-panel.html', { title, rows, align, extraClass });
 }
 
 function _playerAwards(player, allAwards)
@@ -1363,30 +1307,14 @@ function _squadTabHtml(players, mvpId, allAwards)
     const scroll = count > 4;
     const empties = Math.max(0, 4 - count);
 
-    const emptyCols = Array.from({ length: empties }, () => `
-        <div class="battelog-pcol-empty">
-            <i class="fas fa-user-slash"></i>
-            <span>NO PILOT</span>
-        </div>
-    `).join('');
-
-    const gridClass = 'battelog-recap-squad-grid' + (scroll ? ' scroll' : '');
-    const gridStyle = scroll ? `style="grid-template-columns: repeat(${count}, 232px);"` : '';
-    return `
-        <div class="battelog-recap-section-title">
-            <i class="fas fa-users"></i> Squad Debrief
-            <span class="battelog-focus-crumb"></span>
-            <span class="battelog-recap-section-rule"></span>
-            <span class="battelog-recap-section-note">${count} PILOT${count === 1 ? '' : 'S'}</span>
-            <button type="button" class="battelog-focus-back"><i class="fas fa-chevron-left"></i> ${localize('LA.recap.allPilots')}</button>
-        </div>
-        <div class="battelog-recap-squad-scroll">
-            <div class="${gridClass}" ${gridStyle}>
-                ${cols}
-                ${emptyCols}
-            </div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-squad-tab.html', {
+        count,
+        single: count === 1,
+        scroll,
+        cols,
+        empties: Array.from({ length: empties }),
+        allPilots: localize('LA.recap.allPilots'),
+    });
 }
 
 function _playerColumnHtml(player, mvpId, rank = 0, best = {}, allAwards = [])
@@ -1435,22 +1363,6 @@ function _playerColumnHtml(player, mvpId, rank = 0, best = {}, allAwards = [])
     const topAction = player.topAction ?? '-';
 
     const awards = _playerAwards(player, allAwards);
-    const awardIcon = award => (award.second ? 'fa-medal battelog-award-second-icon' : award.icon);
-    const secondTag = award => (award.second ? `<span class="battelog-award-second-tag">${_escape(localize('LA.recap.secondPlace'))}</span>` : '');
-
-    const medalsHtml = awards.map(award => `
-        <span class="battelog-pcol-medal ${award.key === 'MVP' ? 'is-mvp' : ''} ${award.key === 'KIA' ? 'is-kia' : ''}">
-            <i class="fas ${awardIcon(award)}"></i> ${award.label}
-            <div class="battelog-pcol-medal-tip">
-                <div class="battelog-pcol-medal-tip-title">
-                    <i class="fas ${awardIcon(award)}"></i> ${_escape(award.label)}${secondTag(award)}
-                </div>
-                <div class="battelog-pcol-medal-tip-sub">${_escape(award.sub ?? '')}.</div>
-                <div class="battelog-pcol-medal-tip-stat">${_escape(award.stat ?? '')}</div>
-            </div>
-        </span>
-    `).join('');
-
     const left = !dead && !!player.left;
 
     const ribbonSuffix = (isMvp && dead
@@ -1461,278 +1373,165 @@ function _playerColumnHtml(player, mvpId, rank = 0, best = {}, allAwards = [])
                 ? ' · DESTROYED'
                 : '') + (left ? ` · LEFT · R${player.leftRound}` : '');
 
-    const ribbonIcon = (isMvp && dead
-        ? '<i class="fas fa-star"></i><i class="fas fa-skull"></i>'
-        : isMvp
-            ? '<i class="fas fa-star"></i>'
-            : dead
-                ? '<i class="fas fa-skull"></i>'
-                : '') + (left ? '<i class="fas fa-door-open"></i>' : '');
-
     const pilotSide = player.pilotSide ?? null;
     const pilotLine = pilotSide?.killed ? 'PILOT KILLED' : `PILOT ${pilotSide?.hpEnd ?? 0}/${pilotSide?.hpMax ?? 0} HP`;
+    const medalsWrapHtml = _medalsHtml(awards);
 
-    const flipBtnHtml = pilotSide
-        ? `<button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>${pilotLine} <i class="fas fa-rotate"></i></button>`
-        : '';
+    const killsHtml = renderLATemplateSync('battelog/recap-kills.html', {
+        killsCrown: _crown(best.kills?.has(player.id)),
+        kills,
+        killsTip: _tipPanelHtml({ title: localize('LA.recap.panel.confirmedKills'), rows: _splitKillRows(player.killedList, player.pilotKilledList) }),
+        assistsCrown: _crown(best.assists?.has(player.id)),
+        assists,
+        assistsTip: _tipPanelHtml({ title: localize('LA.recap.panel.assistedKills'), align: 'right', rows: _splitKillRows(player.assistedList, player.pilotAssistedList) }),
+    });
 
-    const medalsWrapHtml = `
-                <div class="battelog-pcol-medals-wrap">
-                    <div class="battelog-pcol-medals">
-                        ${medalsHtml}
-                    </div>
-                    <div class="battelog-pcol-medals-nav">
-                        <button type="button" class="battelog-pcol-medals-scroll" data-dir="-1"><i class="fas fa-caret-up"></i></button>
-                        <button type="button" class="battelog-pcol-medals-scroll" data-dir="1"><i class="fas fa-caret-down"></i></button>
-                    </div>
-                    ${awards.length ? `
-                    <div class="battelog-tip-panel battelog-awards-tip align-left">
-                        <div class="battelog-tip-title">Awards</div>
-                        <div class="battelog-tip-rows">
-                            ${awards.map(award => `
-                            <div class="battelog-tip-row">
-                                <span class="battelog-tip-k"><i class="fas ${awardIcon(award)}"></i> ${_escape(award.label)}${secondTag(award)}</span>
-                                <span class="battelog-tip-v">${_escape(award.stat ?? '')}</span>
-                            </div>`).join('')}
-                        </div>
-                    </div>` : ''}
-                </div>`;
+    const frontHtml = renderLATemplateSync('battelog/recap-front.html', {
+        ribbonIcons: [isMvp && 'fa-star', dead && 'fa-skull', left && 'fa-door-open'].filter(Boolean),
+        pilot,
+        ribbonSuffix,
+        img,
+        dead,
+        mechName,
+        flipLabel: pilotSide ? pilotLine : '',
+        frame,
+        statTip,
+        ll,
+        medals: medalsWrapHtml,
+        kills: killsHtml,
+        skills,
+        moves,
+        repairsTone: repairsLeft <= 0 ? 'danger' : 'success',
+        repairsLeft,
+        repairsMax,
+        corePower,
+        dmgDealt,
+        heatDealt: player.heatDmgDealt ?? 0,
+        dmgTaken,
+        heatTaken: player.heatDmgTaken ?? 0,
+        accuracy,
+        accuracySample: _sampleHtml(battleData.acc?.totalShots ?? 0),
+        haseValue: _nullHtml(haseAcc),
+        haseSample: _sampleHtml(battleData.hase?.total?.attempts ?? 0),
+        hpEnd,
+        hpMax,
+        hpPct,
+        heatEnd,
+        heatMax,
+        heatPct,
+        structPips: _pipsHtml(structEnd, structMax, 'struct'),
+        stressPips: _pipsHtml(stressEnd, stressMax, 'stress'),
+        gearLost: _gearLostHtml(player.gearLost ?? []),
+        favWeapon,
+        topAction,
+        crowns: {
+            dmgDealt: _crown(best.dmgDealt?.has(player.id)),
+            dmgTaken: _crown(best.dmgTaken?.has(player.id)),
+            accuracy: _crown(best.accuracy?.has(player.id)),
+            hase: _crown(best.hase?.has(player.id)),
+        },
+        pairs: {
+            attacks: _pairCellHtml({
+                crown: _crown(best.techAtk?.has(player.id)),
+                left: { value: attacks, label: '<span class="battelog-icon-mask battelog-icon-weapon"></span> ATK' },
+                right: { value: `<span class="tech">${techAtk}</span>`, label: '<span class="tech"><span class="battelog-icon-mask battelog-icon-tech-quick"></span> TECH</span>' },
+                tip: _tipPanelHtml({
+                    title: localize('LA.recap.panel.attacksAndTech'),
+                    rows: [
+                        ...(battleData.weapons  ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })),
+                        ...(battleData.techActs ?? []).map(techAct => ({ k: techAct.k, v: '×' + techAct.n, tone: 'var(--la-tech)', dot: 'var(--la-tech)' })),
+                        { k: 'TOTAL', v: '×' + (attacks + techAtk), sep: true },
+                    ],
+                }),
+            }),
+            evasion: _pairCellHtml({
+                crown: _crown(best.evasion?.has(player.id)),
+                left: { value: `<span class="eva">${_nullHtml(_evaPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.evasionRolledAgainst ?? 0)}`, label: '<span class="battelog-icon-mask battelog-icon-evasion"></span> EVA' },
+                right: { value: `<span class="edef">${_nullHtml(_edefPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.edefRolledAgainst ?? 0)}`, label: '<span class="edef"><span class="battelog-icon-mask battelog-icon-edef"></span> E-DEF</span>' },
+                tip: _tipPanelHtml({
+                    title: localize('LA.recap.panel.attacksAvoided'),
+                    align: 'right',
+                    rows: _dodgedEfficiencyRows(battleData),
+                }),
+            }),
+        },
+        tips: {
+            actions: _tipPanelHtml({
+                title: localize('LA.recap.panel.actionsUsed'),
+                rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })),
+            }),
+            moves: _tipPanelHtml({
+                title: localize('LA.recap.panel.movement'),
+                rows: _movementRows(battleData),
+            }),
+            repairs: _tipPanelHtml({
+                title: localize('LA.recap.panel.repairs'),
+                rows: [
+                    { k: 'HP RESTORED', v: player.hpRestored ? `+${player.hpRestored}` : '0', kIcon: 'modules/lancer-automations/icons/stats/hp.svg' },
+                    { k: 'HEAT COOLED', v: player.heatCooled ? `-${player.heatCooled}` : '0', tone: player.heatCooled ? 'var(--la-heat)' : undefined, kIcon: 'modules/lancer-automations/icons/stats/heat.svg', kColor: 'var(--la-heat)' },
+                ],
+            }),
+            dealt: _tipPanelHtml({
+                title: localize('LA.recap.panel.damageDealt'),
+                rows: [
+                    ..._damageTypeRows(battleData.dmgOut),
+                    ..._mitigatedRows(battleData.dmgOut),
+                    { k: 'TOTAL', v: String(dmgDealt), sep: true },
+                ],
+            }),
+            taken: _tipPanelHtml({
+                title: localize('LA.recap.panel.damageTaken'),
+                align: 'right',
+                rows: [
+                    ..._damageTypeRows(battleData.dmgIn),
+                    ..._mitigatedRows(battleData.dmgIn),
+                    { k: 'TOTAL', v: String(dmgTaken), sep: true },
+                ],
+            }),
+            accuracy: _tipPanelHtml({
+                title: localize('LA.recap.panel.accuracy'),
+                rows: [
+                    { k: `RANGED ×${battleData.acc?.rangedShots ?? 0}`, v: battleData.acc?.ranged != null ? battleData.acc.ranged + '%' : '-', n: battleData.acc?.rangedShots ?? 0 },
+                    { k: `MELEE ×${battleData.acc?.meleeShots ?? 0}`,   v: battleData.acc?.melee  != null ? battleData.acc.melee  + '%' : '-', n: battleData.acc?.meleeShots ?? 0 },
+                    { k: `TECH ×${battleData.acc?.techShots ?? 0}`,     v: battleData.acc?.tech   != null ? battleData.acc.tech   + '%' : '-', tone: battleData.acc?.tech != null ? 'var(--la-tech)' : undefined, n: battleData.acc?.techShots ?? 0 },
+                    { k: `TOTAL ×${battleData.acc?.totalShots ?? 0}`,   v: battleData.acc?.total  != null ? battleData.acc.total  + '%' : '-', sep: true },
+                    { k: 'CRITICAL HITS', v: String(battleData.acc?.crits ?? 0) },
+                ].filter(row => row.n !== 0),
+            }),
+            hase: _tipPanelHtml({
+                title: 'H.A.S.E',
+                align: 'right',
+                rows: _haseRows(battleData.hase),
+            }),
+            weapons: _tipPanelHtml({ title: localize('LA.recap.panel.weaponsUsed'), rows: (battleData.weapons ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })) }),
+            topActions: _tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(action => ({ k: action.k, v: '×' + action.n })) }),
+        },
+    });
 
-    const killsHtml = `
-            <div class="battelog-pcol-kills">
-                <div class="battelog-pcol-kills-block has-tip">
-                    ${_crown(best.kills?.has(player.id))}
-                    <span class="battelog-pcol-kills-icon battelog-icon-mask battelog-icon-destroyed"></span>
-                    <span class="battelog-pcol-kills-num">${kills}</span>
-                    <div>
-                        <div class="battelog-pcol-kills-label"><span class="confirmed">CONFIRMED</span></div>
-                        <div class="battelog-pcol-kills-label">KILLS</div>
-                    </div>
-                    ${_tipPanelHtml({ title: localize('LA.recap.panel.confirmedKills'), rows: _splitKillRows(player.killedList, player.pilotKilledList) })}
-                </div>
-                <div class="battelog-pcol-assists-block has-tip">
-                    ${_crown(best.assists?.has(player.id))}
-                    <span class="battelog-pcol-assists-num">${assists}</span>
-                    <span class="battelog-pcol-assists-label">ASSISTS</span>
-                    ${_tipPanelHtml({ title: localize('LA.recap.panel.assistedKills'), align: 'right', rows: _splitKillRows(player.assistedList, player.pilotAssistedList) })}
-                </div>
-            </div>`;
-
-    const frontHtml = `
-            <div class="battelog-pcol-ribbon">
-                <span class="battelog-pcol-ribbon-icon">${ribbonIcon}</span>
-                <span class="battelog-pcol-ribbon-text">${_escape(pilot)}${_escape(ribbonSuffix)}</span>
-            </div>
-
-            <div class="battelog-pcol-portrait">
-                <img class="battelog-pcol-portrait-img" src="${_escape(img)}" alt="" onerror="this.style.display='none'"/>
-                ${dead ? '<div class="battelog-pcol-portrait-tape"><span class="tape a"></span><span class="tape b"></span></div>' : ''}
-                <div class="battelog-pcol-portrait-frame">${_escape(mechName)}</div>
-                ${flipBtnHtml}
-            </div>
-
-            <div class="battelog-pcol-name">
-                <div class="battelog-pcol-name-row">
-                    <div class="battelog-pcol-callsign"><span class="battelog-pcol-frame-name ${statTip ? 'has-tip' : ''}">${_escape(frame)}${statTip}</span></div>
-                    <span class="battelog-pcol-ll" title="License Level ${ll}">
-                        <span class="battelog-pcol-ll-lbl">LL</span>
-                        <span class="battelog-pcol-ll-num">${ll}</span>
-                    </span>
-                </div>
-                ${medalsWrapHtml}
-            </div>
-
-            ${killsHtml}
-
-            <div class="battelog-pcol-activity">
-                <div class="battelog-pcol-activity-cell has-tip">
-                    <div class="battelog-pcol-activity-top">
-                        <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-activation"></span></span>
-                        <span class="battelog-pcol-activity-value">${skills}</span>
-                    </div>
-                    <span class="battelog-pcol-activity-label">ACTIONS</span>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.actionsUsed'),
-                        rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })),
-                    })}
-                </div>
-                <div class="battelog-pcol-activity-cell has-tip">
-                    <div class="battelog-pcol-activity-top">
-                        <span class="battelog-pcol-activity-icon"><i class="fas fa-shoe-prints"></i></span>
-                        <span class="battelog-pcol-activity-value">${moves}</span>
-                    </div>
-                    <span class="battelog-pcol-activity-label">MOVES</span>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.movement'),
-                        rows: _movementRows(battleData),
-                    })}
-                </div>
-                <div class="battelog-pcol-activity-cell has-tip">
-                    <div class="battelog-pcol-activity-top">
-                        <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-repair"></span></span>
-                        <span class="battelog-pcol-activity-value ${repairsLeft <= 0 ? 'danger' : 'success'}">${repairsLeft}/${repairsMax}</span>
-                    </div>
-                    <span class="battelog-pcol-activity-label">REPAIRS</span>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.repairs'),
-                        rows: [
-                            { k: 'HP RESTORED', v: player.hpRestored ? `+${player.hpRestored}` : '0', kIcon: 'modules/lancer-automations/icons/stats/hp.svg' },
-                            { k: 'HEAT COOLED', v: player.heatCooled ? `-${player.heatCooled}` : '0', tone: player.heatCooled ? 'var(--la-heat)' : undefined, kIcon: 'modules/lancer-automations/icons/stats/heat.svg', kColor: 'var(--la-heat)' },
-                        ],
-                    })}
-                </div>
-                <div class="battelog-pcol-activity-cell">
-                    <div class="battelog-pcol-activity-top">
-                        <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-corepower"></span></span>
-                        <span class="battelog-pcol-activity-value ${corePower ? 'used' : ''}">${corePower ? 'USED' : 'HELD'}</span>
-                    </div>
-                    <span class="battelog-pcol-activity-label">CORE</span>
-                </div>
-            </div>
-
-            <div class="battelog-pcol-stats">
-                <div class="battelog-pcol-stat-cell has-tip">
-                    ${_crown(best.dmgDealt?.has(player.id))}
-                    <div class="battelog-pcol-stat-value">${dmgDealt}<span class="heat-sub">${player.heatDmgDealt ?? 0} HEAT</span></div>
-                    <div class="battelog-pcol-stat-label"><i class="fas fa-burst"></i> DEALT</div>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.damageDealt'),
-                        rows: [
-                            ..._damageTypeRows(battleData.dmgOut),
-                            ..._mitigatedRows(battleData.dmgOut),
-                            { k: 'TOTAL', v: String(dmgDealt), sep: true },
-                        ],
-                    })}
-                </div>
-                <div class="battelog-pcol-stat-cell has-tip">
-                    ${_crown(best.dmgTaken?.has(player.id))}
-                    <div class="battelog-pcol-stat-value">${dmgTaken}<span class="heat-sub">${player.heatDmgTaken ?? 0} HEAT</span></div>
-                    <div class="battelog-pcol-stat-label"><i class="fas fa-heart-crack"></i> TAKEN</div>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.damageTaken'),
-                        align: 'right',
-                        rows: [
-                            ..._damageTypeRows(battleData.dmgIn),
-                            ..._mitigatedRows(battleData.dmgIn),
-                            { k: 'TOTAL', v: String(dmgTaken), sep: true },
-                        ],
-                    })}
-                </div>
-                ${_pairCellHtml({
-                    crown: _crown(best.techAtk?.has(player.id)),
-                    left: { value: attacks, label: '<span class="battelog-icon-mask battelog-icon-weapon"></span> ATK' },
-                    right: { value: `<span class="tech">${techAtk}</span>`, label: '<span class="tech"><span class="battelog-icon-mask battelog-icon-tech-quick"></span> TECH</span>' },
-                    tip: _tipPanelHtml({
-                        title: localize('LA.recap.panel.attacksAndTech'),
-                        rows: [
-                            ...(battleData.weapons  ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })),
-                            ...(battleData.techActs ?? []).map(techAct => ({ k: techAct.k, v: '×' + techAct.n, tone: 'var(--la-tech)', dot: 'var(--la-tech)' })),
-                            { k: 'TOTAL', v: '×' + (attacks + techAtk), sep: true },
-                        ],
-                    }),
-                })}
-                ${_pairCellHtml({
-                    crown: _crown(best.evasion?.has(player.id)),
-                    left: { value: `<span class="eva">${_nullHtml(_evaPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.evasionRolledAgainst ?? 0)}`, label: '<span class="battelog-icon-mask battelog-icon-evasion"></span> EVA' },
-                    right: { value: `<span class="edef">${_nullHtml(_edefPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.edefRolledAgainst ?? 0)}`, label: '<span class="edef"><span class="battelog-icon-mask battelog-icon-edef"></span> E-DEF</span>' },
-                    tip: _tipPanelHtml({
-                        title: localize('LA.recap.panel.attacksAvoided'),
-                        align: 'right',
-                        rows: _dodgedEfficiencyRows(battleData),
-                    }),
-                })}
-                <div class="battelog-pcol-stat-cell has-tip">
-                    ${_crown(best.accuracy?.has(player.id))}
-                    <div class="battelog-pcol-stat-value">${accuracy}%${_sampleHtml(battleData.acc?.totalShots ?? 0)}</div>
-                    <div class="battelog-pcol-stat-label"><i class="fas fa-crosshairs"></i> ACCURACY</div>
-                    ${_tipPanelHtml({
-                        title: localize('LA.recap.panel.accuracy'),
-                        rows: [
-                            { k: `RANGED ×${battleData.acc?.rangedShots ?? 0}`, v: battleData.acc?.ranged != null ? battleData.acc.ranged + '%' : '-', n: battleData.acc?.rangedShots ?? 0 },
-                            { k: `MELEE ×${battleData.acc?.meleeShots ?? 0}`,   v: battleData.acc?.melee  != null ? battleData.acc.melee  + '%' : '-', n: battleData.acc?.meleeShots ?? 0 },
-                            { k: `TECH ×${battleData.acc?.techShots ?? 0}`,     v: battleData.acc?.tech   != null ? battleData.acc.tech   + '%' : '-', tone: battleData.acc?.tech != null ? 'var(--la-tech)' : undefined, n: battleData.acc?.techShots ?? 0 },
-                            { k: `TOTAL ×${battleData.acc?.totalShots ?? 0}`,   v: battleData.acc?.total  != null ? battleData.acc.total  + '%' : '-', sep: true },
-                            { k: 'CRITICAL HITS', v: String(battleData.acc?.crits ?? 0) },
-                        ].filter(row => row.n !== 0),
-                    })}
-                </div>
-                <div class="battelog-pcol-stat-cell has-tip">
-                    ${_crown(best.hase?.has(player.id))}
-                    <div class="battelog-pcol-stat-value">${_nullHtml(haseAcc)}${_sampleHtml(battleData.hase?.total?.attempts ?? 0)}</div>
-                    <div class="battelog-pcol-stat-label"><span class="battelog-icon-mask battelog-icon-save"></span> H.A.S.E</div>
-                    ${_tipPanelHtml({
-                        title: 'H.A.S.E',
-                        align: 'right',
-                        rows: _haseRows(battleData.hase),
-                    })}
-                </div>
-            </div>
-
-            <div class="battelog-pcol-survival">
-                <div class="battelog-pcol-survival-row">
-                    <div class="battelog-pcol-pips-block leading">
-                        <span class="battelog-pcol-pips-label">STRUCTURE</span>
-                        <div class="battelog-pcol-pips">${_pipsHtml(structEnd, structMax, 'struct')}</div>
-                    </div>
-                    <div class="battelog-pcol-meter">
-                        <div class="battelog-pcol-meter-header">
-                            <span class="battelog-pcol-meter-label">HP</span>
-                            <span class="battelog-pcol-meter-value">${hpEnd}/${hpMax}</span>
-                        </div>
-                        <div class="battelog-pcol-meter-track"><div class="battelog-pcol-meter-fill" style="width:${hpPct}%;background:${_BAR_HP};"></div></div>
-                    </div>
-                </div>
-                <div class="battelog-pcol-survival-row">
-                    <div class="battelog-pcol-pips-block leading">
-                        <span class="battelog-pcol-pips-label">STRESS</span>
-                        <div class="battelog-pcol-pips">${_pipsHtml(stressEnd, stressMax, 'stress')}</div>
-                    </div>
-                    <div class="battelog-pcol-meter">
-                        <div class="battelog-pcol-meter-header">
-                            <span class="battelog-pcol-meter-label">HEAT</span>
-                            <span class="battelog-pcol-meter-value">${heatEnd}/${heatMax}</span>
-                        </div>
-                        <div class="battelog-pcol-meter-track"><div class="battelog-pcol-meter-fill" style="width:${heatPct}%;background:${_BAR_HEAT};"></div></div>
-                    </div>
-                </div>
-                ${_gearLostHtml(player.gearLost ?? [])}
-            </div>
-
-            <div class="battelog-pcol-footer-strip">
-                <div class="battelog-pcol-fav has-tip">
-                    <span class="battelog-icon-mask battelog-icon-weapon"></span>
-                    <span class="battelog-pcol-fs-label">FAV WPN</span>
-                    <span class="battelog-pcol-fs-value">${_escape(favWeapon)}</span>
-                    ${_tipPanelHtml({ title: localize('LA.recap.panel.weaponsUsed'), rows: (battleData.weapons ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })) })}
-                </div>
-                <div class="battelog-pcol-topact has-tip">
-                    <span class="battelog-icon-mask battelog-icon-activation"></span>
-                    <span class="battelog-pcol-fs-label">TOP ACT</span>
-                    <span class="battelog-pcol-fs-value">${_escape(topAction)}</span>
-                    ${_tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(action => ({ k: action.k, v: '×' + action.n })) })}
-                </div>
-            </div>
-    `;
-
-    const cardClass = `battelog-pcol stagger ${isMvp ? 'is-mvp' : ''} ${dead ? 'is-dead' : ''}`;
-    const cardStyle = `--accent:${accent}; --i:${rank};`;
+    const card = { isMvp, accent, rank };
 
     if (player.pilotOnly)
-    {
-        const soloClass = `battelog-pcol stagger ${isMvp ? 'is-mvp' : ''} ${pilotSide?.killed ? 'is-dead' : ''}`;
-        return `<div class="${soloClass}" style="${cardStyle}">${_pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp, true)}${_EXPAND_GLYPH}</div>`;
-    }
+        return renderLATemplateSync('battelog/recap-card.html', { ...card, dead: !!pilotSide?.killed, front: _pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp, true) });
 
     if (!pilotSide)
-        return `<div class="${cardClass}" style="${cardStyle}">${frontHtml}${_EXPAND_GLYPH}</div>`;
-    return `
-        <div class="battelog-pcol stagger ${isMvp ? 'is-mvp' : ''} has-pilot" style="${cardStyle}">
-            <div class="battelog-pcol-faces">
-                <div class="battelog-pcol-face is-front ${dead ? 'is-dead' : ''}">${frontHtml}${_EXPAND_GLYPH}</div>
-                <div class="battelog-pcol-face is-back ${pilotSide.killed ? 'is-dead' : ''}">${_pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp)}${_EXPAND_GLYPH}</div>
-            </div>
-        </div>
-    `;
+        return renderLATemplateSync('battelog/recap-card.html', { ...card, dead, front: frontHtml });
+    return renderLATemplateSync('battelog/recap-card.html', { ...card, dead, pilotKilled: !!pilotSide.killed, front: frontHtml, back: _pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp) });
+}
+
+function _medalsHtml(awards)
+{
+    const secondTag = localize('LA.recap.secondPlace');
+    return renderLATemplateSync('battelog/recap-medals.html', {
+        awards: awards.map(award => ({
+            label: award.label,
+            icon: award.second ? 'fa-medal battelog-award-second-icon' : award.icon,
+            isMvp: award.key === 'MVP',
+            isKia: award.key === 'KIA',
+            secondTag: award.second ? `<span class="battelog-award-second-tag">${_escape(secondTag)}</span>` : '',
+            sub: award.sub ?? '',
+            stat: award.stat ?? '',
+        })),
+    });
 }
 
 function _pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp, solo = false)
@@ -1740,12 +1539,9 @@ function _pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp, solo = false)
     const side = player.pilotSide;
     const killed = !!side.killed;
 
-    const flipBack = solo
-        ? ''
-        : `<button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>MECH <i class="fas fa-rotate"></i></button>`;
-
     const left = !killed && !player.destroyed && !!player.left;
     let ribbonSuffix = '';
+
     if (isMvp && killed)
         ribbonSuffix = ' · MVP · KILLED';
     else if (isMvp)
@@ -1755,112 +1551,61 @@ function _pilotFaceHtml(player, medalsWrapHtml, killsHtml, isMvp, solo = false)
     if (left)
         ribbonSuffix += ` · LEFT · R${player.leftRound}`;
 
-    const ribbonIcon = `${isMvp ? '<i class="fas fa-star"></i>' : ''}${killed ? '<i class="fas fa-skull"></i>' : ''}${left ? '<i class="fas fa-door-open"></i>' : ''}`;
     const statTip = _playerStatTipHtml({ actorId: side.actorId });
-
-    const head = `
-        <div class="battelog-pcol-ribbon">
-            <span class="battelog-pcol-ribbon-icon">${ribbonIcon}</span>
-            <span class="battelog-pcol-ribbon-text">${_escape(side.callsign)}${ribbonSuffix}</span>
-        </div>
-        <div class="battelog-pcol-portrait">
-            <img class="battelog-pcol-portrait-img" src="${_escape(side.img)}" alt="" onerror="this.style.display='none'"/>
-            ${killed ? '<div class="battelog-pcol-portrait-tape"><span class="tape a"></span><span class="tape b"></span></div>' : ''}
-            <div class="battelog-pcol-portrait-frame">${_escape(side.name)}</div>
-            ${flipBack}
-        </div>
-        <div class="battelog-pcol-name">
-            <div class="battelog-pcol-name-row">
-                <div class="battelog-pcol-callsign"><span class="battelog-pcol-frame-name ${statTip ? 'has-tip' : ''}">PILOT${statTip}</span></div>
-                <span class="battelog-pcol-ll" title="License Level ${side.ll}">
-                    <span class="battelog-pcol-ll-lbl">LL</span>
-                    <span class="battelog-pcol-ll-num">${side.ll}</span>
-                </span>
-            </div>
-            ${medalsWrapHtml}
-        </div>
-        ${killsHtml}
-    `;
-
     const battleData = side.bd ?? {};
     const hpPct = Math.max(0, Math.min(100, Math.round((side.hpEnd / Math.max(1, side.hpMax)) * 100)));
     const grit = side.grit ?? { attempts: 0, rate: null };
-    return head + `
-        <div class="battelog-pcol-activity" style="grid-template-columns:repeat(2, 1fr);">
-            <div class="battelog-pcol-activity-cell has-tip">
-                <div class="battelog-pcol-activity-top">
-                    <span class="battelog-pcol-activity-icon"><span class="battelog-icon-mask battelog-icon-activation"></span></span>
-                    <span class="battelog-pcol-activity-value">${side.skills ?? 0}</span>
-                </div>
-                <span class="battelog-pcol-activity-label">ACTIONS</span>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })) })}
-            </div>
-            <div class="battelog-pcol-activity-cell has-tip">
-                <div class="battelog-pcol-activity-top">
-                    <span class="battelog-pcol-activity-icon"><i class="fas fa-shoe-prints"></i></span>
-                    <span class="battelog-pcol-activity-value">${side.moves ?? 0}</span>
-                </div>
-                <span class="battelog-pcol-activity-label">MOVES</span>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.movement'), rows: _movementRows(battleData) })}
-            </div>
-        </div>
-        <div class="battelog-pcol-stats">
-            <div class="battelog-pcol-stat-cell has-tip">
-                <div class="battelog-pcol-stat-value">${side.dmgDealt ?? 0}<span class="heat-sub">${side.heatDmgDealt ?? 0} HEAT</span></div>
-                <div class="battelog-pcol-stat-label"><i class="fas fa-burst"></i> DEALT</div>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.damageDealt'), rows: [..._damageTypeRows(battleData.dmgOut), ..._mitigatedRows(battleData.dmgOut), { k: 'TOTAL', v: String(side.dmgDealt ?? 0), sep: true }] })}
-            </div>
-            <div class="battelog-pcol-stat-cell has-tip">
-                <div class="battelog-pcol-stat-value">${side.dmgTaken ?? 0}<span class="heat-sub">${side.heatDmgTaken ?? 0} HEAT</span></div>
-                <div class="battelog-pcol-stat-label"><i class="fas fa-heart-crack"></i> TAKEN</div>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.damageTaken'), align: 'right', rows: [..._damageTypeRows(battleData.dmgIn), ..._mitigatedRows(battleData.dmgIn), { k: 'TOTAL', v: String(side.dmgTaken ?? 0), sep: true }] })}
-            </div>
-            ${_pairCellHtml({
+
+    return renderLATemplateSync('battelog/recap-pilot-face.html', {
+        ribbonIcons: [isMvp && 'fa-star', killed && 'fa-skull', left && 'fa-door-open'].filter(Boolean),
+        callsign: side.callsign,
+        ribbonSuffix,
+        img: side.img,
+        killed,
+        name: side.name,
+        solo,
+        statTip,
+        ll: side.ll,
+        medals: medalsWrapHtml,
+        kills: killsHtml,
+        skills: side.skills ?? 0,
+        moves: side.moves ?? 0,
+        dmgDealt: side.dmgDealt ?? 0,
+        heatDealt: side.heatDmgDealt ?? 0,
+        dmgTaken: side.dmgTaken ?? 0,
+        heatTaken: side.heatDmgTaken ?? 0,
+        accuracyValue: _nullHtml(battleData.acc?.totalShots ? _accAvg(side) + '%' : '-'),
+        accuracySample: _sampleHtml(battleData.acc?.totalShots ?? 0),
+        gritValue: _nullHtml(grit.rate == null ? '-' : grit.rate + '%'),
+        gritSample: _sampleHtml(grit.attempts ?? 0),
+        hpEnd: side.hpEnd,
+        hpMax: side.hpMax,
+        hpPct,
+        favWeapon: side.favWeapon ?? '-',
+        topAction: side.topAction ?? '-',
+        pairs: {
+            attacks: _pairCellHtml({
                 left: { value: side.attacks ?? 0, label: '<span class="battelog-icon-mask battelog-icon-weapon"></span> ATK' },
                 right: { value: `<span class="tech">${side.techAtk ?? 0}</span>`, label: '<span class="tech"><span class="battelog-icon-mask battelog-icon-tech-quick"></span> TECH</span>' },
                 tip: _tipPanelHtml({ title: localize('LA.recap.panel.attacksAndTech'), rows: [...(battleData.weapons ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })), ...(battleData.techActs ?? []).map(techAct => ({ k: techAct.k, v: '×' + techAct.n, tone: 'var(--la-tech)', dot: 'var(--la-tech)' })), { k: 'TOTAL', v: '×' + ((side.attacks ?? 0) + (side.techAtk ?? 0)), sep: true }] }),
-            })}
-            ${_pairCellHtml({
+            }),
+            evasion: _pairCellHtml({
                 left: { value: `<span class="eva">${_nullHtml(_evaPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.evasionRolledAgainst ?? 0)}`, label: '<span class="battelog-icon-mask battelog-icon-evasion"></span> EVA' },
                 right: { value: `<span class="edef">${_nullHtml(_edefPct(battleData))}</span>${_sampleHtml(battleData.dmgIn?.edefRolledAgainst ?? 0)}`, label: '<span class="edef"><span class="battelog-icon-mask battelog-icon-edef"></span> E-DEF</span>' },
                 tip: _tipPanelHtml({ title: localize('LA.recap.panel.attacksAvoided'), align: 'right', rows: _dodgedEfficiencyRows(battleData) }),
-            })}
-            <div class="battelog-pcol-stat-cell has-tip">
-                <div class="battelog-pcol-stat-value">${_nullHtml(battleData.acc?.totalShots ? _accAvg(side) + '%' : '-')}${_sampleHtml(battleData.acc?.totalShots ?? 0)}</div>
-                <div class="battelog-pcol-stat-label"><i class="fas fa-crosshairs"></i> ACCURACY</div>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.accuracy'), rows: [{ k: `TOTAL ×${battleData.acc?.totalShots ?? 0}`, v: battleData.acc?.total != null ? battleData.acc.total + '%' : '-' }, { k: 'CRITICAL HITS', v: String(battleData.acc?.crits ?? 0) }] })}
-            </div>
-            <div class="battelog-pcol-stat-cell has-tip">
-                <div class="battelog-pcol-stat-value">${_nullHtml(grit.rate == null ? '-' : grit.rate + '%')}${_sampleHtml(grit.attempts ?? 0)}</div>
-                <div class="battelog-pcol-stat-label"><span class="battelog-icon-mask battelog-icon-save"></span> GRIT</div>
-                ${_tipPanelHtml({ title: 'GRIT', align: 'right', rows: [{ k: `SAVES ×${grit.attempts}`, v: grit.rate == null ? '-' : grit.rate + '%' }] })}
-            </div>
-        </div>
-        <div class="battelog-pcol-survival">
-            <div class="battelog-pcol-survival-row">
-                <div class="battelog-pcol-meter">
-                    <div class="battelog-pcol-meter-header">
-                        <span class="battelog-pcol-meter-label">HP</span>
-                        <span class="battelog-pcol-meter-value">${side.hpEnd}/${side.hpMax}</span>
-                    </div>
-                    <div class="battelog-pcol-meter-track"><div class="battelog-pcol-meter-fill" style="width:${hpPct}%;background:${_BAR_HP};"></div></div>
-                </div>
-            </div>
-        </div>
-        <div class="battelog-pcol-footer-strip">
-            <div class="battelog-pcol-fav has-tip">
-                <span class="battelog-icon-mask battelog-icon-weapon"></span>
-                <span class="battelog-pcol-fs-label">FAV WPN</span>
-                <span class="battelog-pcol-fs-value">${_escape(side.favWeapon ?? '-')}</span>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.weaponsUsed'), rows: (battleData.weapons ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })) })}
-            </div>
-            <div class="battelog-pcol-topact has-tip">
-                <span class="battelog-icon-mask battelog-icon-activation"></span>
-                <span class="battelog-pcol-fs-label">TOP ACT</span>
-                <span class="battelog-pcol-fs-value">${_escape(side.topAction ?? '-')}</span>
-                ${_tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })) })}
-            </div>
-        </div>`;
+            }),
+        },
+        tips: {
+            actions: _tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })) }),
+            moves: _tipPanelHtml({ title: localize('LA.recap.panel.movement'), rows: _movementRows(battleData) }),
+            dealt: _tipPanelHtml({ title: localize('LA.recap.panel.damageDealt'), rows: [..._damageTypeRows(battleData.dmgOut), ..._mitigatedRows(battleData.dmgOut), { k: 'TOTAL', v: String(side.dmgDealt ?? 0), sep: true }] }),
+            taken: _tipPanelHtml({ title: localize('LA.recap.panel.damageTaken'), align: 'right', rows: [..._damageTypeRows(battleData.dmgIn), ..._mitigatedRows(battleData.dmgIn), { k: 'TOTAL', v: String(side.dmgTaken ?? 0), sep: true }] }),
+            accuracy: _tipPanelHtml({ title: localize('LA.recap.panel.accuracy'), rows: [{ k: `TOTAL ×${battleData.acc?.totalShots ?? 0}`, v: battleData.acc?.total != null ? battleData.acc.total + '%' : '-' }, { k: 'CRITICAL HITS', v: String(battleData.acc?.crits ?? 0) }] }),
+            grit: _tipPanelHtml({ title: 'GRIT', align: 'right', rows: [{ k: `SAVES ×${grit.attempts}`, v: grit.rate == null ? '-' : grit.rate + '%' }] }),
+            weapons: _tipPanelHtml({ title: localize('LA.recap.panel.weaponsUsed'), rows: (battleData.weapons ?? []).map(weapon => ({ k: weapon.k, v: '×' + weapon.n })) }),
+            topActions: _tipPanelHtml({ title: localize('LA.recap.panel.actionsUsed'), rows: (battleData.skills ?? []).map(skill => ({ k: skill.k, v: '×' + skill.n })) }),
+        },
+    });
 }
 
 function _groupHostiles(entries)
@@ -1903,8 +1648,12 @@ function _scanJournalFor(actorId)
         return null;
 
     const actor = game.actors?.get(actorId);
+
     if (!actor)
-        return null;
+    {
+        const saved = (_archivedScans.get(actorId)?.journals ?? []).map(uuid => fromUuidSync(uuid)).filter(Boolean);
+        return saved.find(entry => game.user?.isGM || entry.testUserPermission?.(game.user, 'OBSERVER')) ?? null;
+    }
 
     let best = null;
 
@@ -1925,13 +1674,8 @@ function _isActorForceScanned(actorId)
 
     const actor = game.actors?.get(actorId);
     if (!actor)
-        return false;
-    if (getLAFlag(actor, 'scannedByAll'))
-        return true;
-
-    // Unlinked tokens carry the flag on their delta actor, not the base sheet recap reads.
-    const tokens = /** @type {any} */ (actor).getActiveTokens?.() ?? [];
-    return tokens.some((token) => getLAFlag(token?.actor, 'scannedByAll'));
+        return !!_archivedScans.get(actorId)?.all;
+    return actorScannedByAll(actor);
 }
 
 function _tierTone(tier)
@@ -1948,13 +1692,9 @@ function _hostileScanTipHtml(group)
     const actor = group?.actorId ? game.actors?.get(group.actorId) : null;
     if (!actor)
         return '';
-    ensureStyleSheet();
+
     const stats = getStatsForActor(actor);
-    return `
-        <div class="battelog-tip-panel align-right battelog-scan-tip">
-            <div class="la-stat-hint-body">${buildTwoZoneStatsHtml(actor, stats, { omitCombatState: true })}</div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-stat-tip.html', { stats: buildTwoZoneStatsHtml(actor, stats, { omitCombatState: true }) });
 }
 
 function _playerStatTipHtml(player)
@@ -1962,13 +1702,9 @@ function _playerStatTipHtml(player)
     const actor = player?.actorId ? game.actors?.get(player.actorId) : null;
     if (!actor)
         return '';
-    ensureStyleSheet();
+
     const stats = getStatsForActor(actor);
-    return `
-        <div class="battelog-tip-panel align-right battelog-scan-tip">
-            <div class="la-stat-hint-body">${buildTwoZoneStatsHtml(actor, stats, { omitCombatState: true })}</div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-stat-tip.html', { stats: buildTwoZoneStatsHtml(actor, stats, { omitCombatState: true }) });
 }
 
 const _KILLER_TEAM_LABEL = {
@@ -2039,7 +1775,7 @@ function _hostileKillersHtml(instances, players)
     const top = rows.reduce((best, row) => (row.n > best.n ? row : best), rows[0]);
 
     const topHtml = top
-        ? `<span class="battelog-hcard-killers-top"><span class="battelog-tip-dot" style="background:${top.dot};"></span>${_escape(top.k)}</span>${rows.length > 1 ? `<span class="battelog-hcard-killers-more">+${rows.length - 1}</span>` : ''}`
+        ? renderLATemplateSync('battelog/recap-killers-top.html', { dot: top.dot, k: top.k, more: rows.length > 1 ? rows.length - 1 : 0 })
         : '';
 
     return topHtml + _tipPanelHtml({ title: localize('LA.recap.panel.destroyedBy'), rows, extraClass: 'battelog-hcard-killers-tip' });
@@ -2047,39 +1783,19 @@ function _hostileKillersHtml(instances, players)
 
 function _hcardBadgeTipHtml(title, body)
 {
-    return `
-        <div class="battelog-tip-panel align-left battelog-hcard-badge-tip">
-            <div class="battelog-tip-title">${_escape(title)}</div>
-            <div class="battelog-tip-rows">
-                <div class="battelog-tip-row"><span class="battelog-tip-k">${_escape(body)}</span></div>
-            </div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-hcard-badge-tip.html', { title, body });
 }
 
 function _hostileCountBadgeHtml(count, killedCount, leftCount = 0)
 {
     const aliveCount = count - killedCount - leftCount;
-
-    const alive = aliveCount > 0
-        ? `<span class="battelog-hcard-badge-alive"><i class="fas fa-heart-pulse"></i> ${aliveCount}</span>`
-        : '';
-
-    const gone = leftCount > 0
-        ? `<span class="battelog-hcard-badge-left"><i class="fas fa-door-open"></i> ${leftCount}</span>`
-        : '';
-
-    const dead = killedCount > 0
-        ? `<span class="battelog-hcard-badge-dead"><img class="battelog-hcard-badge-count-icon" src="modules/lancer-automations/FX/svg/Destroyed.svg" alt=""/>${killedCount}</span>`
-        : '';
-
-    return alive + gone + dead;
+    return renderLATemplateSync('battelog/recap-hostile-count.html', { alive: Math.max(0, aliveCount), gone: Math.max(0, leftCount), dead: Math.max(0, killedCount) });
 }
 
 function _hostileLeftHtml(instances, leftCount)
 {
     const label = instances.length === 1 ? `LEFT · R${instances[0].leftRound}` : `${leftCount} LEFT`;
-    return `<div class="battelog-hcard-notkilled"><i class="fas fa-door-open"></i> ${label}</div>`;
+    return renderLATemplateSync('battelog/recap-hostile-left.html', { icon: 'fa-door-open', label });
 }
 
 function _hostileCardHtml(group, idx, players, badge = null)
@@ -2108,162 +1824,59 @@ function _hostileCardHtml(group, idx, players, badge = null)
     const templates = group.templates ?? [];
     const isMech = group.actorType === 'mech' || group.actorType === 'pilot';
     const pilotSide = count === 1 ? (instances[0].pilotSide ?? null) : null;
-    const flipTag = pilotSide ? '<button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>PILOT <i class="fas fa-rotate"></i></button>' : '';
-
-    const tagsHtml = isMech
-        ? `
-            <span class="battelog-pcol-ll">
-                <span class="battelog-pcol-ll-lbl">LL</span>
-                <span class="battelog-pcol-ll-num">${_escape(group.ll ?? 0)}</span>
-            </span>
-            <span class="battelog-hcard-tag frame">${_escape(group.frameName ?? 'UNKNOWN')}</span>
-        `
-        : `
-            <span class="battelog-hcard-tag tier ${tierTone}">TIER ${group.tier}</span>
-            <span class="battelog-hcard-tag cls">${_escape(group.cls)}</span>
-            ${templates.map(t => `<span class="battelog-hcard-tag template">${_escape(t)}</span>`).join('')}
-        `;
-
-    const notKilledHtml = leftCount ? _hostileLeftHtml(instances, leftCount) : `
-        <div class="battelog-hcard-notkilled">
-            <i class="fas fa-person-running"></i> NOT DESTROYED
-        </div>
-    `;
-
-    const statusHtml = noneKilled ? notKilledHtml : `
-        <div class="battelog-hcard-killers has-tip">
-            <span class="battelog-hcard-killers-label">
-                <span class="battelog-hcard-killers-icon battelog-icon-mask battelog-icon-destroyed"></span> ${_escape(localize('LA.recap.panel.destroyedBy'))}
-            </span>
-            ${_hostileKillersHtml(instances, players)}
-        </div>
-    `;
-
     const scanTipHtml = scanned ? _hostileScanTipHtml(group) : '';
 
-    const actionHtml = scanJournal ? `
-        <button type="button" class="battelog-hcard-scan-btn ${scanTipHtml ? 'has-tip' : ''}" data-journal-uuid="${scanJournal.uuid}">
-            <i class="fas fa-satellite-dish"></i> Show Scan Data
-            ${scanTipHtml}
-        </button>
-    ` : scanned ? `
-        <span class="battelog-hcard-scan-state ${scanTipHtml ? 'has-tip' : ''}">
-            <i class="fas fa-satellite-dish"></i> SCANNED
-            ${scanTipHtml}
-        </span>
-    ` : `
-        <span class="battelog-hcard-noscan-chip">
-            <i class="fas fa-triangle-exclamation"></i> No Scan Data
-        </span>
-    `;
-
-    const badgeHtml = isNemesis
-        ? `<div class="battelog-hcard-marker nem has-tip"><i class="fas fa-skull-crossbones"></i> NEMESIS${_hcardBadgeTipHtml('NEMESIS', 'Single NPC that dealt the most damage across the fight.')}</div>`
-        : isDanger
-            ? `<div class="battelog-hcard-marker top has-tip"><i class="fas fa-triangle-exclamation"></i> TOP THREAT${_hcardBadgeTipHtml('TOP THREAT', 'Group of 2+ identical units with the highest combined damage, Nemesis excluded.')}</div>`
-            : '';
-
-    const metaHtml = `<span class="battelog-hcard-meta">SIZE <b>${_escape(size)}</b></span>`;
-    const cardClass = `battelog-hcard stagger is-side-${_escape(group.side ?? 'hostile')} ${allKilled ? 'is-killed' : 'is-active'} ${scanned ? '' : 'is-unscanned'} ${isDanger ? 'is-danger' : ''} ${isNemesis ? 'is-nemesis' : ''} ${group.team?.color ? 'on-team' : ''}`;
-    const cardStyle = `--i:${idx};${group.team?.color ? ` --team:${_escape(group.team.color)};` : ''}`;
-
-    const frontHtml = `
-            ${badgeHtml}
-            <div class="battelog-hcard-portrait">
-                ${flipTag}
-                <img class="battelog-hcard-portrait-img" src="${_escape(img)}" alt="" onerror="this.style.display='none'"/>
-                ${allKilled ? '<div class="battelog-pcol-portrait-tape"><span class="tape a"></span></div>' : ''}
-                ${count > 1 ? _hostileCountBadgeHtml(count, killedCount, leftCount) : ''}
-            </div>
-            <div class="battelog-hcard-main">
-                <div class="battelog-hcard-nameline">
-                    <span class="battelog-hcard-name">${_escape(title)}</span>
-                    ${count > 1 ? `<span class="battelog-hcard-count">×${count}</span>` : ''}
-                    ${metaHtml}
-                </div>
-                <div class="battelog-hcard-tags">${tagsHtml}</div>
-                <div class="battelog-hcard-status">${statusHtml}</div>
-                ${actionHtml ? `<div class="battelog-hcard-action">${actionHtml}</div>` : ''}
-            </div>
-            <div class="battelog-hcard-dmg">
-                <div class="battelog-hcard-dmg-cell dealt" title="Physical / Heat · Total ${totalDealt}">
-                    <span class="battelog-hcard-dmg-val">
-                        <i class="fas fa-burst" title="Physical"></i><span class="phys">${physDealt}</span>
-                        <span class="sep">/</span>
-                        <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">${heatDealt}</span>
-                    </span>
-                    <span class="battelog-hcard-dmg-lbl">DMG DEALT</span>
-                </div>
-                <div class="battelog-hcard-dmg-cell taken" title="Physical / Heat · Total ${totalTaken}">
-                    <span class="battelog-hcard-dmg-val">
-                        <i class="fas fa-burst" title="Physical"></i><span class="phys">${physTaken}</span>
-                        <span class="sep">/</span>
-                        <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">${heatTaken}</span>
-                    </span>
-                    <span class="battelog-hcard-dmg-lbl">DMG TAKEN</span>
-                </div>
-            </div>
-    `;
-
-    if (!pilotSide)
-        return `<div class="${cardClass}" style="${cardStyle}">${frontHtml}</div>`;
-    return `
-        <div class="${cardClass} has-pilot" style="${cardStyle}">
-            <div class="battelog-hcard-faces">
-                <div class="battelog-hcard-face is-front">${frontHtml}</div>
-                <div class="battelog-hcard-face is-back">${_hostilePilotFaceHtml(pilotSide, scanned)}</div>
-            </div>
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-hostile-card.html', {
+        cardClass: `battelog-hcard stagger is-side-${group.side ?? 'hostile'} ${allKilled ? 'is-killed' : 'is-active'} ${scanned ? '' : 'is-unscanned'} ${isDanger ? 'is-danger' : ''} ${isNemesis ? 'is-nemesis' : ''} ${group.team?.color ? 'on-team' : ''}`,
+        cardStyle: `--i:${idx};${group.team?.color ? ` --team:${group.team.color};` : ''}`,
+        back: pilotSide ? _hostilePilotFaceHtml(pilotSide, scanned) : '',
+        isNemesis,
+        isDanger,
+        badgeTip: isNemesis
+            ? _hcardBadgeTipHtml('NEMESIS', 'Single NPC that dealt the most damage across the fight.')
+            : isDanger ? _hcardBadgeTipHtml('TOP THREAT', 'Group of 2+ identical units with the highest combined damage, Nemesis excluded.') : '',
+        img,
+        allKilled,
+        countBadge: count > 1 ? _hostileCountBadgeHtml(count, killedCount, leftCount) : '',
+        title,
+        multi: count > 1,
+        count,
+        size,
+        isMech,
+        ll: group.ll ?? 0,
+        frameName: group.frameName ?? 'UNKNOWN',
+        tierTone,
+        tier: group.tier,
+        cls: group.cls,
+        templates,
+        noneKilled,
+        notKilled: leftCount ? _hostileLeftHtml(instances, leftCount) : renderLATemplateSync('battelog/recap-hostile-left.html', { icon: 'fa-person-running', label: 'NOT DESTROYED' }),
+        destroyedBy: localize('LA.recap.panel.destroyedBy'),
+        killers: noneKilled ? '' : _hostileKillersHtml(instances, players),
+        scanJournalUuid: scanJournal?.uuid ?? '',
+        scanned,
+        scanTip: scanTipHtml,
+        totalDealt,
+        totalTaken,
+        physDealt,
+        heatDealt,
+        physTaken,
+        heatTaken,
+    });
 }
 
 function _hostilePilotFaceHtml(side, scanned)
 {
-    const statusHtml = side.killed
-        ? '<div class="battelog-hcard-killers"><span class="battelog-hcard-killers-label"><span class="battelog-hcard-killers-icon battelog-icon-mask battelog-icon-destroyed"></span> KILLED</span></div>'
-        : '<div class="battelog-hcard-notkilled"><i class="fas fa-person-running"></i> NOT DESTROYED</div>';
-
-    const dmgHtml = `
-            <div class="battelog-hcard-dmg">
-                <div class="battelog-hcard-dmg-cell dealt">
-                    <span class="battelog-hcard-dmg-val">
-                        <i class="fas fa-burst" title="Physical"></i><span class="phys">${side.physicalDmgDealt ?? 0}</span>
-                        <span class="sep">/</span>
-                        <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">${side.heatDmgDealt ?? 0}</span>
-                    </span>
-                    <span class="battelog-hcard-dmg-lbl">DMG DEALT</span>
-                </div>
-                <div class="battelog-hcard-dmg-cell taken">
-                    <span class="battelog-hcard-dmg-val">
-                        <i class="fas fa-burst" title="Physical"></i><span class="phys">${side.physicalDmgTaken ?? 0}</span>
-                        <span class="sep">/</span>
-                        <i class="fas fa-thermometer-half heat" title="Heat"></i><span class="heat">${side.heatDmgTaken ?? 0}</span>
-                    </span>
-                    <span class="battelog-hcard-dmg-lbl">DMG TAKEN</span>
-                </div>
-            </div>`;
-
-    return `
-            <div class="battelog-hcard-portrait">
-                <img class="battelog-hcard-portrait-img" src="${_escape(side.img)}" alt="" onerror="this.style.display='none'"/>
-                <button type="button" class="battelog-pcol-portrait-mfr battelog-pcol-flip-btn" data-flip>MECH <i class="fas fa-rotate"></i></button>
-            </div>
-            <div class="battelog-hcard-main">
-                <div class="battelog-hcard-nameline">
-                    <span class="battelog-hcard-name">${_escape(scanned ? side.name : 'UNIDENTIFIED')}</span>
-                    <span class="battelog-hcard-meta">SIZE <b>0.5</b></span>
-                </div>
-                <div class="battelog-hcard-tags">
-                    <span class="battelog-pcol-ll">
-                        <span class="battelog-pcol-ll-lbl">LL</span>
-                        <span class="battelog-pcol-ll-num">${_escape(side.ll)}</span>
-                    </span>
-                    <span class="battelog-hcard-tag frame">PILOT</span>
-                </div>
-                <div class="battelog-hcard-status">${statusHtml}</div>
-            </div>
-            ${dmgHtml}
-    `;
+    return renderLATemplateSync('battelog/recap-hostile-pilot.html', {
+        img: side.img,
+        name: scanned ? side.name : 'UNIDENTIFIED',
+        ll: side.ll,
+        killed: !!side.killed,
+        physDealt: side.physicalDmgDealt ?? 0,
+        heatDealt: side.heatDmgDealt ?? 0,
+        physTaken: side.physicalDmgTaken ?? 0,
+        heatTaken: side.heatDmgTaken ?? 0,
+    });
 }
 
 const DISPO_MAP = {
@@ -2276,11 +1889,7 @@ const DISPO_MAP = {
 function _encounterTabHtml(encounter, players)
 {
     const initial = _encounterFilters(encounter)[0].key;
-    return `
-        <div class="battelog-encounter" data-dispo="${_escape(initial)}">
-            ${_encounterInnerHtml(encounter, players, initial)}
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-encounter-tab.html', { initial, inner: _encounterInnerHtml(encounter, players, initial) });
 }
 
 function _encounterFilters(encounter)
@@ -2327,24 +1936,20 @@ function _encounterFilterHtml(filters, activeKey)
 {
     const teamMode = filters.some(filter => filter.teamId);
 
-    const btns = filters.map((filter, idx) =>
-    {
-        const sep = teamMode && idx > 0 && filters[idx - 1].side !== filter.side ? '<span class="battelog-encounter-filter-sep"></span>' : '';
-        return `${sep}
-            <button type="button"
-                class="battelog-encounter-filter-btn ${filter.key === activeKey ? 'is-active' : ''}"
-                data-dispo="${_escape(filter.key)}"
-                ${filter.teamId ? `data-team="${_escape(filter.teamId)}"` : ''}
-                ${filter.count === 0 ? 'disabled' : ''}
-                style="--dispo:${_escape(filter.color)}; --dispo-ink:${inkOn(filter.color)};">
-                <i class="fas ${DISPO_MAP[filter.side].icon}"></i>
-                <span class="battelog-encounter-filter-lbl">${_escape(filter.label)}</span>
-                <span class="battelog-encounter-filter-count">${filter.count}</span>
-            </button>
-        `;
-    }).join('');
-
-    return `<div class="battelog-encounter-filter">${btns}</div>`;
+    return renderLATemplateSync('battelog/recap-encounter-filter.html', {
+        filters: filters.map((filter, idx) => ({
+            sep: teamMode && idx > 0 && filters[idx - 1].side !== filter.side,
+            active: filter.key === activeKey,
+            key: filter.key,
+            teamId: filter.teamId,
+            disabled: filter.count === 0,
+            color: filter.color,
+            ink: inkOn(filter.color),
+            icon: DISPO_MAP[filter.side].icon,
+            label: filter.label,
+            count: filter.count,
+        })),
+    });
 }
 
 function _encounterInnerHtml(encounter, players, dispo)
@@ -2453,39 +2058,19 @@ function _encounterInnerHtml(encounter, players, dispo)
 
     const dispoConfig = DISPO_MAP[activeFilter.side] ?? DISPO_MAP.hostile;
 
-    return `
-        <div class="battelog-recap-section-title">
-            <i class="fas ${dispoConfig.icon}"></i> Encounter · Contact Log
-            <span class="battelog-recap-section-rule"></span>
-            <span class="battelog-recap-section-note">${totalTypes} TYPE${totalTypes === 1 ? '' : 'S'} · ${total} UNIT${total === 1 ? '' : 'S'}</span>
-        </div>
-        ${_encounterFilterHtml(filters, activeFilter.key)}
-        <div class="battelog-hostiles-kpi">
-            <div class="battelog-hostiles-kpi-cell danger">
-                <i class="battelog-hostiles-kpi-icon fas fa-skull-crossbones"></i>
-                <span class="battelog-hostiles-kpi-val">${killedCount} / ${total}</span>
-                <span class="battelog-hostiles-kpi-lbl">DESTROYED · ENGAGED</span>
-            </div>
-            <div class="battelog-hostiles-kpi-cell">
-                <i class="battelog-hostiles-kpi-icon fas fa-satellite-dish"></i>
-                <span class="battelog-hostiles-kpi-val">${scannedTypes} / ${totalTypes}</span>
-                <span class="battelog-hostiles-kpi-lbl">SCANNED · INTEL</span>
-            </div>
-            <div class="battelog-hostiles-kpi-cell">
-                <i class="battelog-hostiles-kpi-icon fas fa-burst"></i>
-                <span class="battelog-hostiles-kpi-val">${dmgInflicted}</span>
-                <span class="battelog-hostiles-kpi-lbl">DAMAGE INFLICTED</span>
-            </div>
-            <div class="battelog-hostiles-kpi-cell heat">
-                <i class="battelog-hostiles-kpi-icon fas fa-heart-crack"></i>
-                <span class="battelog-hostiles-kpi-val">${dmgTaken}</span>
-                <span class="battelog-hostiles-kpi-lbl">DAMAGE TAKEN</span>
-            </div>
-        </div>
-        ${orderedGroups.length === 0
-            ? '<div class="battelog-encounter-empty">No contacts match this filter.</div>'
-            : `<div class="battelog-hostiles-grid">${cardsHtml}</div>`}
-    `;
+    return renderLATemplateSync('battelog/recap-encounter-inner.html', {
+        icon: dispoConfig.icon,
+        totalTypes,
+        oneType: totalTypes === 1,
+        total,
+        oneUnit: total === 1,
+        filter: _encounterFilterHtml(filters, activeFilter.key),
+        killedCount,
+        scannedTypes,
+        dmgInflicted,
+        dmgTaken,
+        cards: orderedGroups.length === 0 ? '' : cardsHtml,
+    });
 }
 
 const TELEMETRY_CHART = { w: 660, h: 300, pl: 42, pr: 150, pt: 18, pb: 30 };
@@ -2602,39 +2187,207 @@ function _telemetryHoverSvg(payload, svg)
     const rows = items.map((it, k) =>
     {
         const ry = ty + headH + k * rowH;
-        return `
-            <rect x="${tx + 9}" y="${ry}" width="7" height="7" rx="1" fill="${it.color}"/>
-            <text x="${tx + 21}" y="${ry + 7}" fill="#fff" font-family="var(--font-primary, Signika, sans-serif)" font-size="9" font-weight="700" letter-spacing="0.3px" text-transform="uppercase">${_escape(String(it.label))}</text>
-            <text x="${tx + tw - 9}" y="${ry + 7}" text-anchor="end" fill="${it.color}" font-family="var(--bl-mono)" font-size="10" font-weight="700">${_escape(String(it.value))}</text>
-        `;
-    }).join('');
+        return { swatchX: tx + 9, y: ry, textY: ry + 7, labelX: tx + 21, valueX: tx + tw - 9, color: it.color, label: String(it.label), value: String(it.value) };
+    });
 
-    return `
-        <circle cx="${payload.x}" cy="${payload.y}" r="5" fill="${payload.color}" stroke="#fdfdfd" stroke-width="2" pointer-events="none"/>
-        <rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="3" fill="rgba(13,13,13,0.98)" stroke="#666" stroke-width="1" pointer-events="none"/>
-        <text x="${tx + 9}" y="${ty + 12}" fill="color-mix(in srgb, #fff 55%, transparent)" font-family="var(--bl-mono)" font-size="8" font-weight="700" letter-spacing="1px" pointer-events="none">ROUND ${_escape(String(payload.round))}</text>
-        ${rows}
-    `;
+    return renderLATemplateSync('battelog/recap-telemetry-hover.html', {
+        x: payload.x,
+        y: payload.y,
+        color: payload.color,
+        tx,
+        ty,
+        tw,
+        th,
+        headX: tx + 9,
+        headY: ty + 12,
+        round: String(payload.round),
+        rows,
+    });
 }
 
 function _telemetrySectionHtml(battle, view)
 {
     const count = (battle.players ?? []).length;
-    return `<div class="battelog-recap-section-title">
-            <i class="fas fa-chart-line"></i> Telemetry · ${_escape(localize(_telemetryMetric(view).label))}
-            <span class="battelog-recap-section-rule"></span>
-            <span class="battelog-recap-section-note">PER ROUND · ${count} PILOT${count === 1 ? '' : 'S'}</span>
-        </div>`;
+    return renderLATemplateSync('battelog/recap-telemetry-section.html', { label: localize(_telemetryMetric(view).label), count, single: count === 1 });
+}
+
+function _timelineUnits(battle)
+{
+    const units = new Map();
+
+    for (const player of battle.players ?? [])
+        units.set(player.tokenId, { label: String(player.callsign ?? '').toUpperCase(), accent: player.accent ?? '#888' });
+
+    for (const player of battle.players ?? [])
+    {
+        for (const tokenId of player.pilotSide?.tokenIds ?? [])
+        {
+            if (!units.has(tokenId))
+                units.set(tokenId, { label: String(player.pilotSide.callsign ?? '').toUpperCase(), accent: player.accent ?? '#888' });
+        }
+    }
+
+    for (const list of [battle.friendlies, battle.hostiles, battle.neutrals, battle.secrets])
+    {
+        const unscannedByClass = new Map();
+
+        for (const unit of list ?? [])
+        {
+            const scanned = !!_scanJournalFor(unit.actorId) || _isActorForceScanned(unit.actorId);
+            const accent = DISPO_MAP[unit.side]?.color ?? '#888';
+
+            if (scanned)
+            {
+                units.set(unit.tokenId, { label: String(unit.name ?? '').toUpperCase(), accent });
+                continue;
+            }
+
+            const peers = unscannedByClass.get(unit.cls) ?? [];
+            peers.push(unit.tokenId);
+            unscannedByClass.set(unit.cls, peers);
+            units.set(unit.tokenId, { label: `UNIDENTIFIED ${String(unit.cls ?? '').toUpperCase()}`, accent });
+        }
+
+        for (const peers of unscannedByClass.values())
+        {
+            if (peers.length < 2)
+                continue;
+
+            for (const [index, tokenId] of peers.entries())
+                units.get(tokenId).label += ` ${index + 1}`;
+        }
+    }
+
+    return units;
+}
+
+const TIMELINE_ACTION_LABELS = { blink: 'TELEPORT', ignore: 'IGNORE ELEVATION' };
+
+function _timelineMoveText(row, labelOf)
+{
+    const actions = (row.actions ?? []).map(action => TIMELINE_ACTION_LABELS[action] ?? String(action).toUpperCase());
+    const parts = [`${actions.length ? actions.join('/') : 'MOVED'} ${row.distance} SPACE${row.distance === 1 ? '' : 'S'}`];
+
+    if (row.turnTotal)
+        parts.push('THIS TURN');
+    if (row.toElevation !== undefined && row.fromElevation !== row.toElevation)
+        parts.push(`ELEV ${row.fromElevation} → ${row.toElevation}`);
+    else if (row.climb)
+        parts.push(`CLIMB ${row.climb}`);
+    if (row.cost > row.distance)
+        parts.push(`+${row.cost - row.distance} TERRAIN`);
+    if (row.boosted)
+        parts.push('BOOST');
+    if (row.disengaged)
+        parts.push('DISENGAGED');
+    if (row.kind === 'forced')
+        parts.push(`${String(row.cause || 'FORCED').toUpperCase()}${row.source ? ` BY ${labelOf(row.source)}` : ''}`);
+    return parts.join(' · ');
+}
+
+function _timelineMoveResult(row)
+{
+    if (row.kind === 'forced')
+        return 'FORCED';
+    if (row.kind === 'free')
+        return 'FREE';
+    if (row.kind === 'manual')
+        return 'MANUAL';
+    return `COST ${row.cost}`;
+}
+
+function _timelineRowView(row, units)
+{
+    const labelOf = tokenId => units.get(tokenId)?.label ?? 'UNKNOWN';
+    const accentOf = tokenId => units.get(tokenId)?.accent ?? '#888';
+    const pair = (from, to) => (from ? `${labelOf(from)} ▸ ${labelOf(to)}` : labelOf(to));
+    const view = { accent: accentOf(row.by ?? row.target), icon: 'fas fa-circle', who: labelOf(row.by ?? row.target), what: '', res: '', resClass: '' };
+
+    switch (row.type)
+    {
+        case 'attack':
+            return { ...view, icon: row.tech ? 'fas fa-microchip' : 'fas fa-crosshairs', who: pair(row.by, row.target), what: `${row.weapon}${row.roll == null ? '' : ` · ROLL ${row.roll}`}`, res: row.result.toUpperCase(), resClass: `is-${row.result}` };
+
+        case 'damage':
+        {
+            const parts = row.parts.map(part => `${part.amount} ${String(part.type).toUpperCase()}`).join(' + ') || 'DAMAGE';
+            const extras = [row.armor ? `ARMOR -${row.armor}` : '', row.shield ? `OVERSHIELD -${row.shield}` : '', row.dot ? 'TICK' : ''].filter(Boolean);
+            return { ...view, icon: 'fas fa-burst', who: pair(row.by, row.target), what: [parts, ...extras].join(' · '), res: row.hp ? `-${row.hp} HP` : '' };
+        }
+
+        case 'move':
+            return { ...view, icon: row.kind === 'forced' ? 'fas fa-angles-right' : (row.teleport ? 'fas fa-bolt' : 'fas fa-shoe-prints'), what: _timelineMoveText(row, labelOf), res: _timelineMoveResult(row), resClass: 'is-move' };
+
+        case 'kill':
+        {
+            const assists = row.assists ? ` · +${row.assists} ASSIST${row.assists === 1 ? '' : 'S'}` : '';
+            const what = row.by ? `DESTROYED BY ${labelOf(row.by)}${assists}` : (row.cause === 'reactor' ? 'REACTOR MELTDOWN' : 'DESTROYED');
+            return { ...view, accent: accentOf(row.target), icon: 'fas fa-skull', who: labelOf(row.target), what, res: 'KILL', resClass: 'is-kill' };
+        }
+
+        case 'status':
+            return { ...view, icon: 'fas fa-bolt', who: pair(row.by, row.target), what: String(row.status).toUpperCase() };
+
+        case 'action':
+        {
+            const rolled = row.category === 'save' || row.category === 'check' || row.category === 'skill';
+            const name = String(row.name).toUpperCase();
+            const activation = String(row.activation ?? '').toUpperCase();
+            return { ...view, icon: rolled ? 'fas fa-dice-d20' : 'fas fa-play', what: activation && activation !== name ? `${name} · ${activation}` : name, res: rolled ? (row.success ? 'PASS' : 'FAIL') : '', resClass: rolled ? (row.success ? 'is-hit' : 'is-miss') : '' };
+        }
+
+        case 'dot':
+            return { ...view, icon: row.kind === 'infection' ? 'fas fa-biohazard' : 'fas fa-fire', who: pair(row.by, row.target), what: `${String(row.kind).toUpperCase()} +${row.amount}` };
+
+        case 'deploy':
+            return { ...view, icon: 'fas fa-cubes', what: `DEPLOYED ${String(row.name).toUpperCase()}${row.count > 1 ? ` ×${row.count}` : ''}` };
+
+        case 'structure-loss':
+            return { ...view, icon: 'fas fa-heart-crack', what: 'STRUCTURE DAMAGE', resClass: 'is-kill' };
+
+        case 'stress-loss':
+            return { ...view, icon: 'fas fa-temperature-high', what: 'REACTOR STRESS', resClass: 'is-kill' };
+
+        case 'meltdown':
+            return { ...view, icon: 'fas fa-radiation', what: 'REACTOR MELTDOWN' };
+
+        case 'left':
+            return { ...view, icon: 'fas fa-person-running', what: 'LEFT THE BATTLEFIELD' };
+
+        case 'revived':
+            return { ...view, icon: 'fas fa-heart-pulse', what: 'BACK IN ACTION' };
+
+        case 'gear':
+            return { ...view, icon: 'fas fa-gear', what: `${String(row.name).toUpperCase()} ${String(row.state).toUpperCase()}` };
+
+        default:
+            return view;
+    }
+}
+
+function _timelineTabHtml(battle)
+{
+    const units = _timelineUnits(battle);
+    const byRound = new Map();
+
+    for (const row of battle.timeline)
+    {
+        const list = byRound.get(row.round) ?? [];
+        list.push(_timelineRowView(row, units));
+        byRound.set(row.round, list);
+    }
+
+    const rounds = [...byRound.keys()].sort((lhs, rhs) => lhs - rhs);
+
+    return renderLATemplateSync('battelog/recap-timeline-tab.html', {
+        count: battle.timeline.length,
+        rounds: rounds.map((round, index) => ({ round, on: index === 0, rows: byRound.get(round) })),
+    });
 }
 
 function _telemetryTabHtml(battle)
 {
-    return `
-        ${_telemetrySectionHtml(battle, 'hp')}
-        <div class="battelog-telemetry" data-view="hp" data-highlight="" data-total="0">
-            ${_telemetryInnerHtml(battle, 'hp', null, false)}
-        </div>
-    `;
+    return renderLATemplateSync('battelog/recap-telemetry-tab.html', { section: _telemetrySectionHtml(battle, 'hp'), inner: _telemetryInnerHtml(battle, 'hp', null, false) });
 }
 
 function _telemetryInnerHtml(battle, view, highlight, showTotal, chartSize = null)
@@ -2642,30 +2395,19 @@ function _telemetryInnerHtml(battle, view, highlight, showTotal, chartSize = nul
     const metric = _telemetryMetric(view);
     const rounds = battle.mission?.rounds ?? battle.rounds?.length ?? 0;
 
-    const metricButtons = TELEMETRY_METRICS.map(metric => `
-        <button type="button" class="battelog-telemetry-metric ${metric.key === view ? 'on' : ''}" data-metric="${metric.key}">
-            ${_metricIconHtml(metric)}
-            <span class="battelog-telemetry-metric-label">${_escape(localize(metric.label))}</span>
-        </button>
-    `).join('');
-
     const turns = battle.mission?.turns ?? null;
 
     const noteText = highlight
         ? 'ISOLATED · click again to reset'
         : `click a name to isolate · ${rounds} ROUNDS${turns ? ` · ${turns} TURNS` : ''}`;
 
-    return `
-        <div class="battelog-telemetry-metrics">${metricButtons}</div>
-        <div class="battelog-telemetry-panel">
-            <div class="battelog-telemetry-panel-head">
-                <span class="battelog-telemetry-panel-title"><i class="fas fa-chart-line"></i> ${_escape(localize(metric.title))}</span>
-                <span class="battelog-telemetry-panel-note">${_escape(noteText)}</span>
-            </div>
-            <div class="battelog-telemetry-chart">${_telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize)}</div>
-        </div>
-        <div class="battelog-telemetry-legend">${_telemetryLegendHtml(battle, metric, highlight, showTotal)}</div>
-    `;
+    return renderLATemplateSync('battelog/recap-telemetry-inner.html', {
+        metrics: TELEMETRY_METRICS.map(entry => ({ key: entry.key, on: entry.key === view, icon: _metricIconHtml(entry), label: localize(entry.label) })),
+        title: localize(metric.title),
+        note: noteText,
+        chart: _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize),
+        legend: _telemetryLegendHtml(battle, metric, highlight, showTotal),
+    });
 }
 
 function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = null)
@@ -2747,21 +2489,13 @@ function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = nul
     const xOf = idx => pl + (columnCount === 1 ? innerW / 2 : (idx / (columnCount - 1)) * innerW);
     const yOf = value => pt + plotH - ((value - yMin) / (yMax - yMin)) * plotH;
 
-    const gridY = ticks.map(tick => `
-        <line x1="${pl}" x2="${gridRight}" y1="${yOf(tick)}" y2="${yOf(tick)}" class="battelog-telemetry-grid" ${tick === yMin && !truncated ? '' : 'stroke-dasharray="2 3"'} />
-        <text x="${pl - 7}" y="${yOf(tick) + 3}" text-anchor="end" class="battelog-telemetry-axis-text">${tick}</text>
-    `).join('');
+    const gridY = ticks.map(tick => ({ y: yOf(tick), textX: pl - 7, textY: yOf(tick) + 3, tick, dashed: !(tick === yMin && !truncated) }));
 
-    const axisBreak = truncated ? `
-        <line x1="${pl}" x2="${gridRight}" y1="${pt + innerH}" y2="${pt + innerH}" class="battelog-telemetry-grid" />
-        <text x="${pl - 7}" y="${pt + innerH + 3}" text-anchor="end" class="battelog-telemetry-axis-text">0</text>
-        <line x1="${pl - 5}" x2="${pl + 5}" y1="${baseY + 12}" y2="${baseY + 6}" class="battelog-telemetry-grid" stroke-width="1.3" />
-        <line x1="${pl - 5}" x2="${pl + 5}" y1="${baseY + 15}" y2="${baseY + 9}" class="battelog-telemetry-grid" stroke-width="1.3" />` : '';
+    const axisBreak = truncated
+        ? { zeroY: pt + innerH, textX: pl - 7, textY: pt + innerH + 3, left: pl - 5, right: pl + 5, a1: baseY + 12, a2: baseY + 6, b1: baseY + 15, b2: baseY + 9 }
+        : null;
 
-    const gridX = columns.map((col, colIdx) => `
-        <line x1="${xOf(colIdx)}" x2="${xOf(colIdx)}" y1="${pt}" y2="${pt + innerH}" class="battelog-telemetry-grid dim" ${col.label ? 'stroke-dasharray="2 4"' : 'stroke-dasharray="1 6" opacity="0.35" stroke-width="0.7"'}/>
-        ${col.label ? `<text x="${xOf(colIdx)}" y="${h - 10}" text-anchor="middle" class="battelog-telemetry-tick-text">${col.label}</text>` : ''}
-    `).join('');
+    const gridX = columns.map((col, colIdx) => ({ x: xOf(colIdx), label: col.label }));
 
     const lightPlate = !document.documentElement.classList.contains('la-dark');
     const inkOf = color => lightPlate ? _telemetryInk(color) : color;
@@ -2822,7 +2556,6 @@ function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = nul
         const lineD = smoothPathD(points);
         // Area fill ends at the last real data point, not the axis end, so short battles don't smear right.
         const lastX = ser.data.length > 0 ? xOf(ser.data.length - 1) : pl;
-        const areaPoly = ser.thick ? '' : `<path class="battelog-telemetry-area" d="${lineD} L ${lastX} ${baseY} L ${pl} ${baseY} Z" fill="${ser.color}" pointer-events="none"/>`;
         // Keep in sync with the CSS timings below: linear line draw makes each dot's fade finish as the polyline sweeps past it.
         const lineStartDelay = 0.04;
         const lineDuration = 0.6;
@@ -2837,17 +2570,21 @@ function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = nul
             const minor = !columns[colIdx]?.label;
             const radius = ser.thick ? (minor ? 2.1 : 3.5) : (minor ? 1.6 : 2.8);
             const dotStroke = ser.thick ? (minor ? 1.4 : 2.4) : (minor ? 1 : 1.8);
-            return `<circle cx="${point[0]}" cy="${point[1]}" r="${radius}" class="battelog-telemetry-dot" stroke="${lineColor}" stroke-width="${dotStroke}" pointer-events="none" style="animation-delay:${delay}s" />`;
-        }).join('');
+            return { cx: point[0], cy: point[1], r: radius, strokeWidth: dotStroke, delay };
+        });
 
-        return `
-            <g style="opacity:${groupOpacity};">
-                ${areaPoly}
-                <path class="${ser.dashed ? 'battelog-telemetry-line-dashed' : 'battelog-telemetry-line'}" d="${lineD}" ${ser.dashed ? '' : 'pathLength="1"'} fill="none" stroke="${lineColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none" ${ser.dashed ? 'stroke-dasharray="7 4"' : ''}/>
-                ${dots}
-            </g>
-        `;
-    }).join('');
+        return {
+            opacity: groupOpacity,
+            area: ser.thick ? '' : `${lineD} L ${lastX} ${baseY} L ${pl} ${baseY} Z`,
+            fill: ser.color,
+            lineClass: ser.dashed ? 'battelog-telemetry-line-dashed' : 'battelog-telemetry-line',
+            d: lineD,
+            dashed: !!ser.dashed,
+            stroke: lineColor,
+            strokeWidth,
+            dots,
+        };
+    });
 
     const endLabels = series.map((ser, seriesIdx) =>
     {
@@ -2877,10 +2614,15 @@ function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = nul
         labelFloor = endLabels[labelIdx].y - 13;
     }
 
-    const endLabelSvg = endLabels.map(label => `
-        <polyline points="${label.x + 4},${label.anchorY} ${label.x + 12},${label.anchorY} ${label.x + 22},${label.y}" fill="none" stroke="${label.color}" stroke-width="1.4" stroke-dasharray="2 2" opacity="${label.dim ? 0.25 : 0.8}" pointer-events="none"/>
-        <text x="${label.x + 26}" y="${label.y + 4}" class="battelog-telemetry-endlabel" fill="${label.color}" opacity="${label.dim ? 0.25 : 1}" pointer-events="none">${_escape(label.text)}</text>
-    `).join('');
+    const endLabelViews = endLabels.map(label => ({
+        points: `${label.x + 4},${label.anchorY} ${label.x + 12},${label.anchorY} ${label.x + 22},${label.y}`,
+        color: label.color,
+        lineOpacity: label.dim ? 0.25 : 0.8,
+        textX: label.x + 26,
+        textY: label.y + 4,
+        textOpacity: label.dim ? 0.25 : 1,
+        text: label.text,
+    }));
 
     const hitCircles = series.flatMap((ser, seriesIdx) =>
     {
@@ -2899,23 +2641,29 @@ function _telemetrySvgHtml(battle, metric, highlight, showTotal, chartSize = nul
                 }));
 
             const payload = encodeURIComponent(JSON.stringify({ round: columns[i]?.tip ?? String(i), items: bucket, x: xOf(i), y: yOf(value) + jitter, color: ser.color }));
-            return `<circle class="battelog-telemetry-hit" cx="${xOf(i)}" cy="${yOf(value) + jitter}" r="11" fill="transparent" data-hover="${payload}"/>`;
+            return { cx: xOf(i), cy: yOf(value) + jitter, payload };
         });
-    }).join('');
+    });
 
-    return `
-        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block; width:100%; height:100%;" data-chart-w="${w}" data-chart-h="${h}" data-chart-pl="${pl}" data-chart-pr="${pr}" data-chart-pt="${pt}">
-            <defs><clipPath id="battelog-telemetry-clip"><rect x="${pl - 6}" y="${pt - 3}" width="${innerW + 12}" height="${innerH + 6}"/></clipPath></defs>
-            ${gridY}
-            ${metric.key === 'hp' ? `<text x="${pl}" y="${pt - 6}" class="battelog-telemetry-axis-text">${_escape(localize('LA.recap.effectiveHp'))}</text>` : ''}
-            ${axisBreak}
-            ${gridX}
-            <g clip-path="url(#battelog-telemetry-clip)">${seriesSvg}</g>
-            ${endLabelSvg}
-            <g class="battelog-telemetry-hits">${hitCircles}</g>
-            <g class="battelog-telemetry-hover"></g>
-        </svg>
-    `;
+    return renderLATemplateSync('battelog/recap-telemetry-svg.html', {
+        w,
+        h,
+        pl,
+        pr,
+        pt,
+        clip: { x: pl - 6, y: pt - 3, w: innerW + 12, h: innerH + 6 },
+        gridRight,
+        gridBottom: pt + innerH,
+        tickY: h - 10,
+        gridY,
+        hpLabel: metric.key === 'hp' ? localize('LA.recap.effectiveHp') : '',
+        hpLabelY: pt - 6,
+        axisBreak,
+        gridX,
+        series: seriesSvg,
+        endLabels: endLabelViews,
+        hits: hitCircles,
+    });
 }
 
 function _telemetryLegendHtml(battle, metric, highlight, showTotal)
@@ -2943,17 +2691,8 @@ function _telemetryLegendHtml(battle, metric, highlight, showTotal)
             sub = `${roundValues.reduce((a, b) => a + b, 0)} DMG`;
 
         const active = highlight === player.id;
-        const dim = highlight && !active;
-        return `
-            <button type="button" class="battelog-telemetry-legend-item ${active ? 'is-active' : ''} ${dim ? 'is-dim' : ''}" data-series-id="${player.id}" style="--accent:${player.accent};">
-                <span class="battelog-telemetry-legend-swatch"></span>
-                <div class="battelog-telemetry-legend-text">
-                    <div class="battelog-telemetry-legend-label">${_escape(player.callsign)}</div>
-                    <div class="battelog-telemetry-legend-sub">${_metricIconHtml(metric)} ${_escape(sub)}</div>
-                </div>
-            </button>
-        `;
-    }).join('');
+        return { id: player.id, accent: player.accent, callsign: player.callsign, sub, active, dim: !!highlight && !active };
+    });
 
     let totalLabel;
 
@@ -2974,16 +2713,5 @@ function _telemetryLegendHtml(battle, metric, highlight, showTotal)
     }
 
     const totalSub = showTotal ? totalLabel : `OFF · ${totalLabel}`;
-
-    const totalBtn = `
-        <button type="button" class="battelog-telemetry-legend-total ${showTotal ? 'is-active' : ''}" data-series-id="total">
-            <span class="battelog-telemetry-legend-swatch dashed"></span>
-            <div class="battelog-telemetry-legend-text">
-                <div class="battelog-telemetry-legend-label">SQUAD TOTAL</div>
-                <div class="battelog-telemetry-legend-sub">${_metricIconHtml(metric)} ${_escape(totalSub)}</div>
-            </div>
-        </button>
-    `;
-
-    return items + totalBtn;
+    return renderLATemplateSync('battelog/recap-telemetry-legend.html', { items, icon: _metricIconHtml(metric), showTotal, totalSub });
 }

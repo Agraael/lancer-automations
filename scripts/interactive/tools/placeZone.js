@@ -11,8 +11,11 @@ import {
 
 import {
     suppressTokenLayerClick, pointerToWorld,
-    createMergedRangeHighlight, isPulseLosEnabled,
+    createMergedRangeHighlight, isPulseLosEnabled, makePulseCellFilter,
 } from "../canvas-helpers.js";
+import { createShapePlacement, createPlacedShapeStore } from "../shape-placement-engine.js";
+import { createAreaReachRules } from "./pickAreaTargetToggle.js";
+import { weaponPulseRange } from "../../tools/weapon-bonus-utils.js";
 import { playTargetingMove, playUiSound } from "../../tah/sound.js";
 import { getLAFlag, setLAFlag } from "../../tools/flag-utils.js";
 import { deleteRouted } from "../../tools/routed-update.js";
@@ -156,7 +159,7 @@ Hooks.on('combatTurnChange', async (combat, prior, current) =>
     }
 
     for (const template of expired)
-        await template.delete().catch(() => {});
+        await template.delete().catch(() => null);
     for (const entry of ticked)
         await setLAFlag(entry.template,'zoneExpires', entry.expiry);
 });
@@ -253,14 +256,21 @@ async function _placeZoneInner(casterToken, options = {})
             icon,
             headerClass = "",
             rangeOrigin = null,
+            soft = true,
             elevationAware = true,
             autoElevation = true,
-            los: optLos = null
+            los: optLos = null,
+            deferCreate = false,
+            onConfirm = null
         } = /** @type {any} */ (options);
 
         const placedZones = [];
         let cancelled = false;
         let confirmed = false;
+        const deferred = !!deferCreate && String(type).toLowerCase() === 'blast';
+        const placedStore = deferred ? createPlacedShapeStore() : null;
+        const reach = deferred && range !== null ? weaponPulseRange({ Range: range, Blast: size }) : range;
+        const reachRules = deferred ? createAreaReachRules({ casterToken, castRange: reach ?? -1, pattern: 'blast', areaRange: size, originRange: range ?? 0 }) : null;
         let autoElev = autoElevation !== false;
         const casterElev = Number(casterToken?.document?.elevation) || 0;
 
@@ -288,7 +298,7 @@ async function _placeZoneInner(casterToken, options = {})
             rangePulse.set('interactive:placeZone', {
                 priority: RANGE_PULSE_PRIORITY.INTERACTIVE,
                 build: () => createMergedRangeHighlight(
-                    [anchorIsPoint ? { point: rangeAnchor, range } : { token: rangeAnchor, range, los: losOn }],
+                    [anchorIsPoint ? { point: rangeAnchor, range: reach } : { token: rangeAnchor, range: reach, los: losOn }],
                     { includeSelf: false }
                 ),
             });
@@ -313,6 +323,39 @@ async function _placeZoneInner(casterToken, options = {})
             rangePulse.clear('interactive:placeZone');
             restoreLayerClick();
             _removeInfoCard(cardEl);
+            placedStore?.destroy();
+        };
+
+        const finishConfirmed = async () =>
+        {
+            doCleanup();
+
+            try
+            {
+                await onConfirm?.(placedZones.map(zone => ({ x: zone.x, y: zone.y, template: zone.template ?? null })));
+            }
+            catch (error)
+            {
+                console.error('lancer-automations | placeZone onConfirm failed:', error);
+            }
+
+            if (!deferred)
+                return placedZones;
+
+            const created = [];
+            for (const zone of placedZones)
+            {
+                const base = zone.band ? Math.max(groundAt(zone.x, zone.y), zone.band.bot) : zoneElevation(zone.x, zone.y);
+                const tmacGraphics = zone.band
+                    ? { ..._opts.tmacGraphics, elevationRangeManual: true, elevationRange: zone.band.top - base }
+                    : _opts.tmacGraphics;
+                const result = await _placeZoneInner(casterToken, {
+                    ...options, x: zone.x, y: zone.y, elevation: base, tmacGraphics, elevationAware: _opts.tmacGraphics.elevationGated !== false,
+                });
+                if (result?.[0])
+                    created.push(result[0]);
+            }
+            return created;
         };
 
         let placing = true; // auto-start placement when the card opens
@@ -398,6 +441,8 @@ async function _placeZoneInner(casterToken, options = {})
                 onDeleteZone: async (idx) =>
                 {
                     const removed = placedZones.splice(idx, 1);
+                    if (removed[0]?.origin)
+                        placedStore?.removeAt(removed[0].origin);
 
                     if (removed[0]?.template)
                     {
@@ -418,6 +463,7 @@ async function _placeZoneInner(casterToken, options = {})
         const placeOne = async () =>
         {
             templateMacroApi?.setPreviewElevationBase?.((doc) => zoneElevation(doc.x, doc.y));
+            const controlledBefore = [...(canvas.tokens?.controlled ?? [])];
 
             const onMove = (e) =>
             {
@@ -456,8 +502,61 @@ async function _placeZoneInner(casterToken, options = {})
             {
                 templateMacroApi?.setPreviewElevationBase?.(null);
                 canvas.stage.off('pointermove', onMove);
+                for (const token of controlledBefore)
+                {
+                    if (!token.destroyed && !token.controlled)
+                        token.control({ releaseOthers: false });
+                }
             }
         };
+
+        const placeOneDeferred = () => new Promise((resolveSpot) =>
+        {
+            let settled = false;
+            let watch = null;
+
+            const settle = (spot) =>
+            {
+                if (settled)
+                    return;
+                settled = true;
+                clearInterval(watch);
+                resolveSpot(spot);
+            };
+
+            const controller = createShapePlacement({
+                casterToken,
+                baseElevation: casterToken ? casterElev : null,
+                pattern: 'blast',
+                areaRange: size,
+                multiStack: false,
+                getToggles: () => ({ elevationAware: _opts.tmacGraphics.elevationGated !== false, autoElevation: autoElev, propagation: false }),
+                placedStore,
+                colorFor: reachRules.colorFor,
+                verticalLimits: reachRules.verticalLimits,
+                onResolve: (result) =>
+                {
+                    const origin = pixelToOffset(result.labelPt.x, result.labelPt.y);
+                    settle({
+                        x: result.labelPt.x,
+                        y: result.labelPt.y,
+                        band: result.elevAware ? { bot: result.elevBot, top: result.elevTop } : null,
+                        origin: `${origin.col},${origin.row}`,
+                        template: null,
+                    });
+                },
+                onCancel: () => settle(null),
+            });
+
+            controller.start();
+            watch = setInterval(() =>
+            {
+                if (!cancelled && !confirmed)
+                    return;
+                controller.dispose();
+                settle(null);
+            }, 100);
+        });
 
         const deleteAll = async () =>
         {
@@ -465,7 +564,7 @@ async function _placeZoneInner(casterToken, options = {})
             {
                 try
                 {
-                    await zone.template.delete();
+                    await zone.template?.delete();
                 }
                 catch (_)
                 { /* ignore */ }
@@ -488,8 +587,7 @@ async function _placeZoneInner(casterToken, options = {})
 
                 if (confirmed)
                 {
-                    doCleanup();
-                    resolve(placedZones);
+                    resolve(await finishConfirmed());
                     return;
                 }
 
@@ -500,7 +598,7 @@ async function _placeZoneInner(casterToken, options = {})
                     continue;
                 }
 
-                const result = await placeOne();
+                const result = await (deferred ? placeOneDeferred() : placeOne());
 
                 if (result?.template && !templateMacroApi?.setPreviewElevationBase)
                 {
@@ -533,13 +631,12 @@ async function _placeZoneInner(casterToken, options = {})
 
                 if (confirmed)
                 {
-                    doCleanup();
-                    resolve(placedZones);
+                    resolve(await finishConfirmed());
                     return;
                 }
 
                 // Escape during placement: stop auto-placing, idle for Place / Confirm / Cancel.
-                if (!result?.template)
+                if (!result?.template && !result?.origin)
                 {
                     placing = false;
                     continue;
@@ -570,11 +667,22 @@ async function _placeZoneInner(casterToken, options = {})
                         dist = Math.round(canvas.grid.measurePath([origin, { x: result.x, y: result.y }]).distance / canvas.dimensions.distance);
                     }
 
-                    if (dist > range)
+                    const placedOffset = pixelToOffset(result.x, result.y);
+
+                    const outOfSight = dist <= range && losOn && !!origin.document
+                        && makePulseCellFilter(origin, { los: true })([`${placedOffset.col},${placedOffset.row}`]).length === 0;
+
+                    if (dist > range || outOfSight)
                     {
-                        await result.template.delete();
-                        ui.notifications.warn(localize('LA.notify.targetIsOutOfRange'));
-                        continue; // placing stays true -> retry
+                        ui.notifications.warn(localize(outOfSight ? 'LA.notify.targetIsOutOfSight' : 'LA.notify.targetIsOutOfRange'));
+
+                        if (!soft)
+                        {
+                            await result.template?.delete();
+                            if (result.origin)
+                                placedStore?.removeAt(result.origin);
+                            continue; // placing stays true -> retry
+                        }
                     }
                 }
 

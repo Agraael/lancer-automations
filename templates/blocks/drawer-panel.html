@@ -1,0 +1,70 @@
+{{#*inline "field"}}
+{{~#if isChoice~}}
+<select data-blocks-block="{{block}}" data-blocks-param="{{param}}" data-blocks-kind="choice">
+    {{~#each options~}}
+    <option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>
+    {{~/each~}}
+</select>
+{{~/if~}}
+{{~#if isInput~}}
+<input type="{{type}}" data-blocks-block="{{block}}" data-blocks-param="{{param}}" data-blocks-kind="{{type}}" value="{{value}}">
+{{~/if~}}
+{{~#if isTiles~}}
+<div class="la-blocks-statuses">
+    {{~#each tiles~}}
+    <a class="la-blocks-status{{#if on}} on{{/if}}" data-blocks-block="{{../block}}" data-blocks-param="{{../param}}" data-blocks-kind="{{kind}}" data-blocks-value="{{value}}"{{#if icon}} title="{{label}}"{{/if}}>{{#if icon}}<img src="{{img}}" alt="">{{/if}}<span>{{label}}</span></a>
+    {{~/each~}}
+    {{~#if customTile~}}
+    <a class="la-blocks-status la-blocks-custom{{#if customTile.on}} on{{/if}}" data-blocks-block="{{block}}" data-blocks-param="{{param}}" data-blocks-kind="status-custom"><i class="fas fa-plus"></i><span>{{customTile.label}}</span></a>
+    {{~/if~}}
+</div>
+{{~/if~}}
+{{~#if custom~}}
+<div class="la-blocks-customfields">
+    {{~#each custom~}}
+    <input type="text" data-blocks-block="{{../block}}" data-blocks-param="{{../param}}" data-blocks-kind="{{kind}}" value="{{value}}" placeholder="{{placeholder}}">
+    {{~/each~}}
+</div>
+{{~/if~}}
+{{~#if names~}}
+<input type="text" class="la-blocks-names" data-blocks-block="{{block}}" data-blocks-param="{{param}}" data-blocks-kind="statuses-names" value="{{names.value}}" placeholder="{{names.placeholder}}">
+{{~/if~}}
+{{/inline}}
+{{#*inline "form"}}
+<div class="la-blocks-form">
+    {{~#each fields~}}
+    <label class="la-blocks-label{{#if wide}} wide{{/if}}">{{label}}</label><div class="la-blocks-value{{#if wide}} wide{{/if}}">{{> field control}}</div>
+    {{~/each~}}
+    <pre class="la-blocks-code">{{code}}</pre><a class="la-blocks-insert la-blocks-go" data-blocks-insert="{{id}}">{{insert}}</a>
+</div>
+{{/inline}}
+{{#*inline "row"}}
+<div class="la-blocks-row{{#unless fit}} dim{{/unless}}{{#if open}} open{{/if}}">
+    <span class="la-blocks-name" data-blocks-open="{{id}}">{{#if dot}}<i class="la-blocks-dot"></i>{{/if}}{{title}}</span>{{#if action}}<a class="la-blocks-insert" {{#if action.open}}data-blocks-open="{{id}}"{{else}}data-blocks-insert="{{id}}"{{/if}}>{{action.label}}</a>{{/if}}
+    <span class="la-blocks-meta"><span class="la-blocks-field {{field}}">{{fieldLabel}}</span> {{where}}</span>
+    {{#if form}}{{> form form}}{{/if}}{{#if showCode}}<pre class="la-blocks-code">{{code}}</pre>{{/if}}{{#if note}}<div class="la-blocks-note">{{note}}</div>{{/if}}</div>
+{{/inline}}
+<header class="la-blocks-head"><i class="fas fa-cubes"></i> {{title}}
+    <a class="la-blocks-help" data-blocks-action="help" title="{{help}}"><i class="fas fa-question-circle"></i></a>
+    <a class="la-blocks-close" data-blocks-action="toggle" title="{{close}}"><i class="fas fa-times"></i></a></header>
+<div class="la-blocks-tools">
+    <input type="search" class="la-blocks-search" placeholder="{{searchHint}}" value="{{search}}">
+    <div class="la-blocks-chips">
+        {{~#each chips~}}
+        <span class="la-blocks-chip{{#if on}} on{{/if}}" data-blocks-field="{{field}}">{{label}}</span>
+        {{~/each~}}
+        <span class="la-blocks-chip{{#if onlyFit.on}} on{{/if}}" data-blocks-action="fit">{{onlyFit.label}}</span>
+    </div>
+    <div class="la-blocks-fitline"><i class="fas fa-circle"></i> {{fitsLine}} <b>{{ticked}}</b></div>
+</div>
+{{#if pair}}
+<div class="la-blocks-pair"><span>{{pair.needs}} <b>{{pair.title}}</b> ({{pair.field}})</span><a class="la-blocks-insert" data-blocks-action="pair">{{pair.action}}</a><a class="la-blocks-close" data-blocks-action="unpair" title="{{pair.dismiss}}"><i class="fas fa-times"></i></a></div>
+{{/if}}
+<div class="la-blocks-list">
+    {{~#each groups~}}
+    <div class="la-blocks-group">{{label}}</div>
+    {{~#each rows}}{{> row}}{{/each~}}
+    {{~else~}}
+    <div class="la-blocks-empty">{{@root.nothing}}</div>
+    {{~/each~}}
+</div>

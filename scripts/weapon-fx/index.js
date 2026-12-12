@@ -170,6 +170,21 @@ function planWeaponFx(state)
     return builds.map(build => ({ ...build, lwfxPlays }));
 }
 
+export async function playBasicAttackFX(sourceToken, targets, { melee = false } = {})
+{
+    if (!getModuleSetting('weaponFxDefaults') || !globalThis.Sequencer || !game.modules.get('lancer-weapon-fx')?.active || !lwfxListReady())
+        return;
+
+    const targetTokens = (Array.isArray(targets) ? targets : [targets]).filter(Boolean);
+    if (!centerOf(sourceToken) || !targetTokens.length)
+        return;
+
+    setGridSize(canvas.grid.size);
+    const profile = { type: melee ? 'Melee' : 'Basic', damage: 'Kinetic', range: null, size: null, basic: true };
+    const builds = planSingle(profile, null, { sourceToken, targetTokens, targetsMissed: new Set() }).filter(build => build.recipe.steps.length);
+    await Promise.all(builds.map(build => playRecipe(build.recipe, build.cues)));
+}
+
 export async function playWeaponFxDefault(state)
 {
     try

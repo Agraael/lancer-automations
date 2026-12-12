@@ -326,6 +326,25 @@ if (api.hasStatus(target, 'prone', 'cover_hard', 'cover_soft'))
 
 </details>
 
+<details id="isConditionStatus">
+<summary><b><code>isConditionStatus</code></b> → <code>boolean</code></summary>
+
+<br>
+
+```js
+api.isConditionStatus(statusId)
+```
+
+**Params:** <kbd>statusId</kbd> `string`
+
+True when the status id is a Lancer condition (Immobilized, Impaired, Jammed, Lock On, Shredded, Slowed, Stunned, and any LCP status typed as a condition).
+
+```js
+const conditions = api.getAllEffects(target).filter(effect => [...effect.statuses].some(api.isConditionStatus));
+```
+
+</details>
+
 <details id="inDangerZone">
 <summary><b><code>inDangerZone</code></b> → <code>boolean</code></summary>
 
@@ -494,7 +513,7 @@ Out of combat, `'start'` and `'end'` become indefinite. The prototype write (no 
 |:---------|:-----|:------------|
 | <kbd>id</kbd> | `string` | Optional custom ID |
 | <kbd>name</kbd> | `string` | Display name |
-| <kbd>type</kbd> | `string` | `"accuracy"`, `"difficulty"`, `"damage"`, `"stat"`, `"immunity"`, `"resistance"`, `"vulnerability"`, `"tag"`, `"range"`, `"multi"`, `"target_modifier"`, `"reroll"`, `"movement_extra"` |
+| <kbd>type</kbd> | `string` | `"accuracy"`, `"difficulty"`, `"damage"`, `"stat"`, `"immunity"`, `"resistance"`, `"vulnerability"`, `"tag"`, `"range"`, `"multi"`, `"target_modifier"`, `"reroll"`, `"movement"`, `"movement_extra"`, `"action_cost"` |
 | <kbd>val</kbd> | `number\|string` | Value for stat, accuracy, difficulty, tag, or range bonuses |
 | <kbd>uses</kbd> | `number` | Charges. Written to the linked effect's counter, the same one `consumeEffectCharge` reads |
 | <kbd>consumeOnUsage</kbd> | `boolean` | Burn 1 charge only when the bonus actually applies (still checked at roll time / immunity blocked / reroll accepted). Supported: accuracy, difficulty, damage, target_modifier, reroll, resistance, vulnerability, immunity (effect/crit/hit/miss/damage/provoke/terrain). An immunity, resistance or vulnerability charge burns where it is consulted, never on the bearer's own roll, so resistance burns at damage-apply time. Default true, except immunity, resistance and vulnerability, which default false. The `Auto-consume on:` triggers burn regardless and take precedence. |
@@ -504,7 +523,7 @@ Out of combat, `'start'` and `'end'` become indefinite. The prototype write (no 
 | <kbd>applyToCondition</kbd> | `string\|fn` | `(target, state, reactorToken, entry) => boolean`. **Per-target** gate for `accuracy`, `difficulty`, `target_modifier` and every filtered `immunity`. `reactorToken` is the owner, `target` the Token rolled against. On an immunity `target` is the other party instead, and `entry` is `null`. Skipped, not failed, when there is no other party. Must be synchronous. Serialized via `@@fn:`, so it survives reloads. |
 | <kbd>itemLids</kbd> | `Array` | LID filters |
 | <kbd>applyTo</kbd> | `Array` | Token ID filters. Static, set at bonus creation. For a dynamic per-target gate, see `applyToCondition`. |
-| <kbd>applyToTargetter</kbd> | `boolean` | Reverse direction: the bonus sits on the defender and applies to anyone rolling against it, never to the owner's own rolls. `condition` then runs in the attacker's flow (`state.actor` is the attacker, the owner is `context.ownerTokenId`) and `applyTo` filters attacker token IDs instead. Not for `stat` or `range`. How Brace grants its +1 difficulty. |
+| <kbd>applyToTargetter</kbd> | `boolean` \| `"both"` | `true`: reverse direction, the bonus sits on the defender and applies to anyone rolling against it, never to the owner's own rolls. `condition` then runs in the attacker's flow (`state.actor` is the attacker, the owner is `context.ownerTokenId`) and `applyTo` filters attacker token IDs instead. How Brace grants its +1 difficulty. `"both"`: applies to the owner's own rolls and to rolls against the owner, `applyTo` filters both sides. How Type-3 Projected Shield works. Not for `stat` or `range`. |
 | <kbd>tier</kbd> | `1\|2\|3` | Gate to an NPC owner tier. Unset = any. Non-NPC owners ignore it |
 
 </details>
@@ -526,7 +545,6 @@ Filters honoured per subtype:
 |:--------|:---------|
 | `damage`, `crit`, `hit`, `miss` | `rollTypes`, `itemLids`, `condition`, `applyToCondition` |
 | `effect`, `provoke` | `condition`, `applyToCondition` |
-| `terrain`, `obstacle`, `elevation` | none |
 
 `itemLids` filters the other party's weapon. `applyTo` and `applyToTargetter` are ignored.
 
@@ -551,17 +569,66 @@ A filtered resistance is not written to `system.resistances`, so it no longer sh
 </details>
 
 <details>
+<summary>Movement fields (type: "movement")</summary>
+
+| Property | Type | Description |
+|:---------|:-----|:------------|
+| <kbd>subtype</kbd> | `string` | `"climber"`, `"terrain_immunity"`, `"surefoot"`, `"phasing"` or `"straight_line"` |
+
+Works like the status of the same name, with no token icon. `terrain_immunity` also brings up the dangerous terrain card, `surefoot` only waives difficult terrain. No filters are honoured. Uses and `frequency` only apply to `terrain_immunity`, spent on the dangerous terrain card.
+
+The old immunity subtypes `elevation`, `terrain` and `obstacle` are read as `climber`, `terrain_immunity` and `phasing`, with a deprecation warning.
+
+</details>
+
+<details>
 <summary>Movement extra fields (type: "movement_extra")</summary>
 
 | Property | Type | Description |
 |:---------|:-----|:------------|
 | <kbd>subtype</kbd> | `string` | `"boost"` (default) lengthens every Boost, `"standard"` lengthens the Standard Move |
-| <kbd>val</kbd> | `number` | Spaces added to each matching move |
+| <kbd>val</kbd> | `number \| "speed"` | Spaces added to each matching move. `"speed"` adds the token's Speed |
+| <kbd>defaultOff</kbd> | `boolean` | Boost only. Opt-in: never added by itself. The ruler shows it as an orange band, and the Boost & Move card and the ask at each Boost offer it |
+| <kbd>boostItem</kbd> | `string` | With `defaultOff`. Item LID or id. Using the extra activates this item, which pays its Recharge, uses and Heat. Without it, the bonus's own `uses` and `frequency` are the price |
 
 Feeds both the ruler bands and the movement cap through
 [`getMovementBands`](API_MOVEMENT.md#getMovementBands). Use it for standing effects ("your boosts are longer").
+A Boost bonus with `uses` only lengthens the next Boosts, one use each.
 For a one-shot on a single move use `recordMovementExtra` instead. The legacy type id `speed_boost_extra` is
 read as `movement_extra` with `subtype: "boost"`.
+
+```js
+await api.ensureLinkedBonus({
+    items: [item],
+    bonusData: { id: `harpy_turbojets_${item.id}`, name: item.name, type: "movement_extra", subtype: "boost", val: "speed", defaultOff: true, boostItem: item.system.lid },
+    addOptions: { duration: 'constant' }
+});
+```
+
+</details>
+
+<details>
+<summary>Action cost fields (type: "action_cost")</summary>
+
+| Property | Type | Description |
+|:---------|:-----|:------------|
+| <kbd>action</kbd> | `string` | The action's name, as on its TAH row (`"Boost"`, `"Skirmish"`, `"Lock On"`) |
+| <kbd>actionKind</kbd> | `string` | Instead of `action`, any action of a kind: `"Quick"`, `"Full"`, `"Quick Tech"`, `"Full Tech"`, `"Protocol"`, `"Reaction"` |
+| <kbd>cost</kbd> | `string` | `"Free"`, `"Protocol"`, `"Quick"`, `"Full"` or `"Reaction"` |
+| <kbd>mode</kbd> | `string` | `"add"` (default) offers the cost as a second choice, `"replace"` replaces the action's cost |
+| <kbd>heat</kbd> | `string` | Heat taken each time this cost is used: `"2"`, `"1d6"` |
+| <kbd>weaponTypes</kbd> | `Array<string>` | Skirmish and Barrage only. Weapon types allowed at this cost (`["melee"]`) |
+| <kbd>linkedCounter</kbd> | `{ itemId }` | Spends the item's own per-round, turn, encounter or mission counter (the one matching `frequency`) instead of a separate one |
+
+The TAH row gets a cost menu, the detail popup a button per option. `uses` and `frequency` limit it. A `"Free"` option on a named action also gets its own row in Free Actions.
+
+```js
+await api.ensureLinkedBonus({
+    items: [item],
+    bonusData: { id: `everest_power_up_boost_${item.id}`, name: "Power Up", type: "action_cost", action: "Boost", cost: "Free", frequency: "turn", linkedCounter: { itemId: item.id } },
+    addOptions: { duration: 'constant' }
+});
+```
 
 </details>
 
@@ -697,6 +764,29 @@ const single = api.getGlobalBonus(actor, bonusId)  // → BonusData | null
 
 ```js
 const bonus = api.getGlobalBonus(actor, 'lightning-reflexes');
+```
+
+</details>
+
+<details id="isBonusUsedInFlow">
+<summary><b><code>isBonusUsedInFlow</code></b> → <code>boolean</code></summary>
+
+<br>
+
+```js
+api.isBonusUsedInFlow(flowState, bonusId)
+```
+
+True when the bonus applied to this roll: collected by the flow, not unticked in the roll HUD, and for an `applyTo` bonus, aimed at a matching target. Same check that spends `uses` and frequency after the roll. Read it once the roll HUD is confirmed, e.g. from `onAttack`.
+
+| Param | Type | Description |
+|:------|:-----|:------------|
+| <kbd>flowState</kbd> | `FlowState` | `triggerData.flowState` |
+| <kbd>bonusId</kbd> | `string` | The bonus ID |
+
+```js
+if (api.isBonusUsedInFlow(triggerData.flowState, `projected_shield_${item.id}`))
+    await api.actionFX.playBarrierFX(triggerData.triggeringToken, reactorToken);
 ```
 
 </details>
@@ -944,7 +1034,7 @@ await api.injectBonusToFlowState(triggerData.flowState, {
 ## Immunity, Resistance and Vulnerability Queries
 
 <details id="getImmunityBonuses">
-<summary><b><code>getImmunityBonuses</code></b><br><b><code>getResistanceBonuses</code></b><br><b><code>getVulnerabilityBonuses</code></b> → <code>any[]</code><br><b><code>checkDamageResistances</code></b><br><b><code>checkDamageVulnerabilities</code></b> → <code>string[]</code><br><b><code>applyDamageImmunities</code></b> → <code>Array&lt;{ type: string; val: any }&gt;</code><br><b><code>consumeResistanceUse</code></b><br><b><code>consumeVulnerabilityUse</code></b> <sup>async</sup> → <code>boolean</code></summary>
+<summary><b><code>getImmunityBonuses</code></b><br><b><code>getResistanceBonuses</code></b><br><b><code>getVulnerabilityBonuses</code></b><br><b><code>getMovementBonuses</code></b> → <code>any[]</code><br><b><code>checkDamageResistances</code></b><br><b><code>checkDamageVulnerabilities</code></b> → <code>string[]</code><br><b><code>applyDamageImmunities</code></b> → <code>Array&lt;{ type: string; val: any }&gt;</code><br><b><code>consumeResistanceUse</code></b><br><b><code>consumeVulnerabilityUse</code></b><br><b><code>consumeMovementUse</code></b> <sup>async</sup> → <code>boolean</code></summary>
 
 <br>
 
@@ -971,6 +1061,13 @@ await api.consumeVulnerabilityUse(actor, state, { damageTypes, bonuses, aoe })
 | `applyDamageImmunities` | Takes an array of damage objects `{type, val}` and returns a copy with the immune types zeroed. Both `val` and `amount` are zeroed where present. With no immunities it returns the array it was given, not a copy. <kbd>bonuses</kbd> (`object[]`, default `null`) supplies a prefiltered list instead of re-reading the flags. <kbd>aoe</kbd> (`boolean`, default `false`) lets `"AoE"` entries zero every type. |
 
 `getImmunityBonuses` takes <kbd>state</kbd> only to fold in flow-scoped bonuses. To apply a bonus's own filters, use one of the three helpers below.
+
+```js
+api.getMovementBonuses(actor, subtype?, state)                        // → Array<object>
+await api.consumeMovementUse(actor, subtype, state, { bonuses })      // → boolean
+```
+
+`getMovementBonuses` returns the actor's [movement bonuses](#addGlobalBonus) of one subtype, or all of them, raw like `getImmunityBonuses`. `consumeMovementUse` burns their frequency gate and, with `consumeOnUsage`, one charge. `true` when something was spent.
 
 ```js
 const resist = api.checkDamageResistances(target.actor, 'Energy');

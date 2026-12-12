@@ -142,7 +142,7 @@ export function openSearchResults(col, results, { el, makeRow, token, onCtrlRigh
             }
 
             const catColor = stripe && !stripe.light ? 'color:rgba(255,255,255,0.9);' : '';
-            row.append(htmlToElement(`<span class="la-hud-cat" style="flex-shrink:0;padding-right:8px;font-size:0.62em;text-transform:uppercase;letter-spacing:0.06em;line-height:1;${catColor}">${catLabel(item._catLabel)}</span>`));
+            row.append(htmlToElement(`<span class="la-hud-cat"${catColor ? ` style="${catColor}"` : ''}>${catLabel(item._catLabel)}</span>`));
             if (item.onRightClick)
                 markRightClick(row);
             row.on('mouseenter', () => playUiSound('hover'));

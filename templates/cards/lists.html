@@ -1,0 +1,15 @@
+{{#if knockBack}}<h3 class="la-section-header lancer-border-primary">Tokens to Move</h3>
+<div class="la-knockback-list" data-role="knockback-list">
+</div>{{/if}}{{#if choiceCard}}{{#unless disabled}}<h3 class="la-section-header lancer-border-primary">{{{modeLabel}}}</h3>{{/unless}}
+<div class="la-choice-list" data-role="choice-list"></div>{{/if}}{{#if pickCard}}<div class="la-pick-head" data-role="pick-head"></div>
+{{#if hint}}<div class="la-pick-hint"><i class="fas fa-mouse-pointer"></i> {{{hint}}}</div>{{/if}}
+<div class="la-choice-list la-pick-list" data-role="pick-list"></div>
+{{#if foot}}<div class="la-info-description la-pick-foot">{{{foot}}}</div>{{/if}}{{/if}}{{#if deploymentCard}}<h3 class="la-section-header lancer-border-primary">Deployables</h3>
+<div class="la-deployment-list" data-role="deployment-list"></div>{{/if}}{{#if voteCard}}{{#unless disabled}}<h3 class="la-section-header lancer-border-primary">Cast Your Vote</h3>{{/unless}}
+<div class="la-choice-list" data-role="choice-list"></div>
+<div class="la-vote-status" data-role="vote-status"></div>{{/if}}{{#if teleport}}{{#if isMulti}}<h3 class="la-section-header lancer-border-primary">Tokens to Move</h3>
+<div class="la-selected-targets" data-role="token-list"></div>{{/if}}
+<h3 class="la-section-header lancer-border-primary">Destination</h3>
+<div class="la-selected-targets" data-role="dest-info">
+    <div class="la-empty-state">No destination selected</div>
+</div>{{/if}}

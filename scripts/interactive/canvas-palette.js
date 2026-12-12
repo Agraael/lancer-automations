@@ -17,8 +17,6 @@ export const TG = {
     traceLine: 0xffffff,
     markAdd: 0x33ff66,
     markRemove: 0xff3b30,
-    cardOrigin: 0xff6400,
-    cardRelated: 0x4488ff,
 };
 
 // Range-pulse glow per range kind.
@@ -54,11 +52,11 @@ export const RANGE_PULSE_STYLE = {
 
 // Client color settings backing the palettes above. [settingKey, object, prop, menuLabel]
 const _PALETTE_DEFS = [
-    ['color.inRange', TG, 'inRange', 'In Range'],
+    ['color.inRange', TG, 'inRange', 'In Range / Related'],
     ['color.target', TG, 'target', 'Target'],
     ['color.reference', TG, 'reference', 'Reference Token'],
     ['color.outOfRange', TG, 'outOfRange', 'Out of Range'],
-    ['color.placed', TG, 'placed', 'Placed Shape'],
+    ['color.placed', TG, 'placed', 'Chosen'],
     ['color.noHost', TG, 'noHost', 'No Host'],
     ['color.selected', TG, 'selected', 'Selected'],
     ['color.crit', TG, 'crit', 'Critical'],
@@ -102,6 +100,10 @@ function applyPaletteColorSettings()
         if (value !== null)
             obj[prop] = value;
     }
+
+    document.documentElement.style.setProperty('--la-placed', _toHex(TG.placed));
+    document.documentElement.style.setProperty('--la-placed-rgb', [16, 8, 0].map(shift => (TG.placed >> shift) & 0xff).join(', '));
+    document.documentElement.style.setProperty('--la-in-range', _toHex(TG.inRange));
 }
 
 /**

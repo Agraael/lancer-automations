@@ -9,6 +9,8 @@ import { getActorMaxReach_WithBonus, getActorReachBands_WithBonus, getWeaponReac
 import { rangePulse, RANGE_PULSE_PRIORITY, RANGE_GLOW } from '../interactive/canvas.js';
 import { resolveDeployRangeCount } from '../interactive/deployables.js';
 import { resolveGrantedActionRange } from '../interactive/action-overlays.js';
+import { hoverSightlines, clearHoverSightlines } from '../vision/sightlines.js';
+import { hostileObservers } from '../combat/hide-check.js';
 
 const _rangePreviewOwnerByTokenId = new Map();
 const hoverPulseOwner = tokenId => `tah-hover:${tokenId}`;
@@ -275,6 +277,15 @@ export async function onHudRowHover({ actor, item, action, category, profile, to
 {
     if (!token)
         return;
+
+    if (action?.name === 'Hide' && !item)
+    {
+        if (isEntering)
+            hoverSightlines(token, hostileObservers(token).filter(hostile => hostile.visible), { single: true, share: false });
+        else
+            clearHoverSightlines({ share: false });
+    }
+
     if (!getModuleSetting('tah.rangePreview'))
         return;
 

@@ -6,6 +6,7 @@ import { getPerRoundLimit, getPerTurnLimit, getPerSceneLimit, getPerMissionLimit
 import { getLAFlag, setLAFlag } from '../tools/flag-utils.js';
 import { updateRouted } from '../tools/routed-update.js';
 import { MODULE_ID } from '../tools/constants.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 const FLAG_KEY = 'extraConfig';
 
 export const CANONICAL_TYPES = ['uses', 'loading', 'charged', 'perTurn', 'perRound', 'perScene', 'perMission', 'reserveUsed'];
@@ -341,14 +342,15 @@ export function _consumeWhen(item, type)
 
 function _inlineRow(type, disabled, when, subKey, suffix)
 {
-    const icon = disabled ? 'fa-square-xmark' : 'fa-square-check';
-    const color = disabled ? '#c97a2b' : '#3a9e6e';
-    const verb = disabled ? 'Does NOT consume' : 'Consumes';
-    const subAttr = subKey ? ` data-sub-key="${subKey}"` : '';
-    return `<div class="la-ec-inline-row" data-type="${type}" data-when="${when}"${subAttr} style="display:flex;align-items:center;gap:6px;padding:2px 6px;cursor:pointer;user-select:none;font-size:0.82em;color:#ccc;" title="Click to toggle auto-consume for ${RESOURCE_LABELS[type]}">
-        <i class="fas ${icon}" style="color:${color};"></i>
-        <span>${verb} <b>${RESOURCE_LABELS[type]}</b> ${when}${suffix}</span>
-    </div>`;
+    return {
+        type,
+        when,
+        subKey,
+        suffix,
+        label: RESOURCE_LABELS[type],
+        icon: disabled ? 'fa-square-xmark' : 'fa-square-check',
+        verb: disabled ? 'Does NOT consume' : 'Consumes',
+    };
 }
 
 // With a nested action that has its own counter, the block shows that action's toggles instead of the item's.
@@ -360,20 +362,17 @@ export function renderConsumeStatusHtml(item, action = null)
     if (subKey)
     {
         const disabled = getSubAutoConsumeDisabled(item, subKey);
-        rows = _subResources(action, { item, key: subKey }).map(type => _inlineRow(type, disabled.has(type), 'on activation', subKey, '')).join('');
+        rows = _subResources(action, { item, key: subKey }).map(type => _inlineRow(type, disabled.has(type), 'on activation', subKey, ''));
     }
     else
     {
         const disabled = getAutoConsumeDisabled(item);
-        rows = _detectResources(item).map(type => _inlineRow(type, disabled.has(type), _consumeWhen(item, type), null, _usesCountSuffix(item, type))).join('');
+        rows = _detectResources(item).map(type => _inlineRow(type, disabled.has(type), _consumeWhen(item, type), null, _usesCountSuffix(item, type)));
     }
 
-    if (!rows)
+    if (!rows.length)
         return '';
-    return `<div class="la-ec-inline" style="margin-bottom:6px;padding:4px 6px;background:rgba(0,0,0,0.15);border-radius:3px;">
-        <div style="font-size:0.72em;text-transform:uppercase;letter-spacing:0.05em;color:#888;margin:2px 4px 3px;">Auto-Consume</div>
-        ${rows}
-    </div>`;
+    return renderLATemplateSync('interactive/consume-status.html', { rows });
 }
 
 export function bindConsumeStatusToggles(root, item)
@@ -402,7 +401,6 @@ export function bindConsumeStatusToggles(root, item)
             const iconEl = $el.find('i');
             iconEl.removeClass('fa-square-xmark fa-square-check');
             iconEl.addClass(nowOff ? 'fa-square-xmark' : 'fa-square-check');
-            iconEl.css('color', nowOff ? '#c97a2b' : '#3a9e6e');
             const when = String($el.data('when') || 'on activation');
             $el.find('span').html(`${nowOff ? 'Does NOT consume' : 'Consumes'} <b>${RESOURCE_LABELS[type]}</b> ${when}${_usesCountSuffix(item, type)}`);
         });

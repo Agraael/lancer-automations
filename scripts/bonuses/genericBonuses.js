@@ -5,15 +5,18 @@ import { getLAFlag, setLAFlag, getLAFlags } from "../tools/flag-utils.js";
 import { MODULE_ID } from "../tools/constants.js";
 import { executeEffectManager } from "./effectManager.js";
 import { stringToAsyncFunction } from "../activations/automation-manager.js";
-import { weaponClass, getWeaponType, checkGate, consumeGate, isItemAvailable, isExecutorGM } from "../tools/misc-tools.js";
+import { weaponClass, getWeaponType, checkGate, consumeGate, clearGate, isItemAvailable, isExecutorGM } from "../tools/misc-tools.js";
 import { v3ActorRows, v3BonusDurationOptions, isV3DataReplaced } from "../tools/v3-data.js";
 import { v3ConditionMet } from "../tools/v3-condition.js";
 import { isItemCascading } from "../setup/lancer-modif.js";
 import { playBonusAddedFX } from "../fx/actionFX.js";
 import { accDiffTargetToken } from "../combat/grid-helpers.js";
 import { linkTierGate } from "../interactive/deployables.js";
+import { getWeaponSize } from "../tah/item-helpers.js";
 import { localizeFormat } from "../tools/string-utils.js";
 import { EXTRA_ACTION_KINDS, setActionExtrasProvider } from "../combat/action-extras.js";
+import { getSubUsed, patchSubUses } from "../combat/per-frequency-tags.js";
+import { updateRouted } from "../tools/routed-update.js";
 export { injectKnockbackCheckbox, injectNoBonusDmgCheckbox, injectThrottledCheckbox } from "./bonus-roll-hud.js";
 export { genericAccuracyStepAttack, genericAccuracyStepTechAttack, genericAccuracyStepWeaponAttack, genericAccuracyStepStatRoll, genericBonusStepDamage, resolveDamageBonus } from "./bonus-flow-step.js";
 export { initDamageCalcWrapper, receiveDeferredResistanceConsumption, deferResistanceEffectConsumption } from "./damage-calc-bridge.js";
@@ -490,10 +493,14 @@ export function getBonusDetailString(bonus)
     if (bonus.type === 'action_extra')
         return `Extra ${ACTION_EXTRA_LABELS[bonus.subtype] ?? bonus.subtype} +${bonus.val ?? 1}`;
 
+    if (bonus.type === 'action_cost')
+        return `${bonus.actionKind ? `Any ${bonus.actionKind}` : (bonus.action ?? '?')} as ${bonus.cost ?? '?'}${bonus.mode === 'replace' ? ' only' : ''}${bonus.heat ? `, ${bonus.heat} Heat` : ''}`;
+
     if (bonus.type === 'movement_extra' || bonus.type === 'speed_boost_extra')
     {
         const leg = bonus.type === 'movement_extra' && bonus.subtype === 'standard' ? 'Standard Move' : 'Boost';
-        return `${leg} ${signedValueText(bonus.val)} ${Math.abs(Number(bonus.val)) === 1 ? 'space' : 'spaces'}`;
+        const amount = bonus.val === 'speed' ? '+Speed' : `${signedValueText(bonus.val)} ${Math.abs(Number(bonus.val)) === 1 ? 'space' : 'spaces'}`;
+        return `${leg} ${amount}${bonus.defaultOff || bonus.optional ? ', opt-in' : ''}${bonus.boostItem || bonus.optional ? ', uses item' : ''}`;
     }
 
     const defense = normalizeBonusShape(bonus);
@@ -516,6 +523,10 @@ export function getBonusDetailString(bonus)
             return 'Immunity: Miss';
         if (bonus.subtype === 'provoke')
             return 'Immunity: Provoke (Engagement & Reactions)';
+        if (bonus.subtype === 'hide_rules')
+            return 'Skips Hide rules';
+        if (bonus.subtype === 'hidden_loss')
+            return 'Keeps HIDDEN';
         return bonus.subtype;
     }
 
@@ -532,7 +543,8 @@ export function getBonusDetailString(bonus)
             paracausal: 'Cannot be Reduced',
             crit: 'Force Crit',
             hit: 'Force Hit',
-            miss: 'Force Miss'
+            miss: 'Force Miss',
+            no_hidden: 'Ignores HIDDEN'
         };
 
         return `Target: ${labels[bonus.subtype] || bonus.subtype}`;
@@ -579,6 +591,8 @@ export const MOVEMENT_TRAITS = {
     straight_line: { label: 'Straight Line', icon: 'modules/lancer-automations/icons/rail-road.svg' },
 };
 
+const ACTION_COST_ICONS = { Free: 'free_action', Protocol: 'protocol', Reaction: 'reaction', Quick: 'activation_quick', Full: 'activation_full' };
+
 /** Icon for an ActiveEffect img, which cannot be a font class. */
 export function getBonusIconImage(bonus, override = null)
 {
@@ -605,6 +619,9 @@ export function getBonusIcon(bonus)
 
     if (bonus.type === 'movement_extra')
         return MOVEMENT_ICON;
+    if (bonus.type === 'action_cost')
+        return ACTION_COST_ICONS[bonus.cost] ? `systems/lancer/assets/icons/white/${ACTION_COST_ICONS[bonus.cost]}.svg` : GENERIC;
+
     const movement = normalizeBonusShape(bonus);
     if (movement.type === 'movement')
         return MOVEMENT_TRAITS[movement.subtype]?.icon ?? MOVEMENT_ICON;
@@ -645,6 +662,7 @@ export function getBonusIcon(bonus)
 }
 
 const ATTACK_TYPE_CLASSES = { Melee: 'melee', Ranged: 'ranged' };
+const STAT_TAG_BY_PATH_KEY = { hull: 'hull', agi: 'agility', agility: 'agility', sys: 'systems', systems: 'systems', eng: 'engineering', engineering: 'engineering', grit: 'grit', tier: 'grit' };
 
 export function getFlowTags(flowType, state)
 {
@@ -681,14 +699,12 @@ export function getFlowTags(flowType, state)
         tags.add("check");
         const kind = tags.has("save") ? "save" : "check";
         const path = state.data?.path?.toLowerCase() || "";
-        ["hull", "agility", "systems", "engineering", "grit"].forEach(statName =>
+        const statName = STAT_TAG_BY_PATH_KEY[path.split('.').pop()];
+        if (statName)
         {
-            if (path.includes(statName) || path.includes(statName.slice(0, 3)))
-            {
-                tags.add(statName);
-                tags.add(`${statName}_${kind}`);
-            }
-        });
+            tags.add(statName);
+            tags.add(`${statName}_${kind}`);
+        }
         if (state.actor?.is_npc && path.includes("tier"))
             tags.add("tier");
     }
@@ -787,8 +803,7 @@ export function isBonusApplicable(bonus, flowTags, state, { ignoreFrequency = fa
     return bonusMatchesWeapon(bonus, state.item, flowTags);
 }
 
-const WEAPON_SIZES = new Set(['auxiliary', 'main', 'heavy', 'superheavy']);
-const WEAPON_FILTER_FIELDS = ['weaponTypes', 'weaponSizes', 'weaponRangeTypes', 'weaponDamageTypes'];
+export const WEAPON_FILTER_FIELDS = ['weaponTypes', 'weaponSizes', 'weaponRangeTypes', 'weaponDamageTypes'];
 
 function lowerList(values)
 {
@@ -807,7 +822,7 @@ function weaponFilterValues(item)
     const profile = weaponProfile(item);
     return {
         weaponTypes: words,
-        weaponSizes: lowerList(item?.system?.size || words.find(word => WEAPON_SIZES.has(word)) || ''),
+        weaponSizes: lowerList(getWeaponSize(item) ?? ''),
         weaponRangeTypes: lowerList((profile?.range ?? []).flat().map(range => range?.type)),
         weaponDamageTypes: lowerList((profile?.damage ?? []).flat().map(damage => damage?.type))
     };
@@ -1667,6 +1682,62 @@ export async function consumeBonusUse(actor, bonus, { removeWhenNoUses = false }
     return stored.id;
 }
 
+export async function refundBonusUse(actor, bonusId)
+{
+    const found = actor && bonusId ? _findStoredBonus(actor, bonusId) : null;
+    if (!found)
+        return false;
+
+    const { stored, source } = found;
+
+    const linkedEffect = /** @type {any} */ (Array.from(actor.effects ?? []).find(effect =>
+        getLAFlags(effect)?.linkedBonusId === stored.id));
+
+    const currentUses = _usesLeft(stored, source === 'global' ? linkedEffect : null);
+    if (currentUses === null)
+        return false;
+
+    const newUses = currentUses + 1;
+
+    if (source === 'constant')
+        await addConstantBonus(actor, { ...stored, uses: newUses });
+    else if (linkedEffect)
+        await linkedEffect.update({ 'flags.statuscounter.value': newUses });
+    else
+    {
+        const bonuses = getLAFlag(actor,'global_bonuses') || [];
+        const updated = bonuses.map(existing => existing.id === stored.id ? { ...existing, uses: newUses } : existing);
+        await setLAFlag(actor,'global_bonuses', updated);
+    }
+
+    await _persistBonusUsesToTemplate(actor, stored, newUses);
+    return stored.id;
+}
+
+export function bonusRestorePoint(actor, bonusId)
+{
+    const found = actor && bonusId ? _findStoredBonus(actor, bonusId) : null;
+    if (!found)
+        return null;
+
+    const effect = Array.from(actor.effects ?? []).find(entry => getLAFlags(entry)?.linkedBonusId === found.stored.id);
+    return { source: found.source, bonus: foundry.utils.deepClone(found.stored), effect: effect ? effect.toObject() : null };
+}
+
+export async function restoreBonus(actor, point)
+{
+    if (!actor || !point?.bonus || _findStoredBonus(actor, point.bonus.id))
+        return false;
+
+    const key = point.source === 'constant' ? 'constant_bonuses' : 'global_bonuses';
+    await setLAFlag(actor, key, [...(getLAFlag(actor, key) || []), point.bonus]);
+
+    if (point.effect)
+        await actor.createEmbeddedDocuments('ActiveEffect', [point.effect]);
+    await _persistBonusUsesToTemplate(actor, point.bonus, _usesLeft(point.bonus, point.effect));
+    return point.bonus.id;
+}
+
 /**
  * @param {any} actor
  * @param {string} subtype
@@ -1722,11 +1793,7 @@ async function _consumeDefenseUse(actor, candidates, state, { damageTypes, aoe }
 {
     const wanted = damageTypes?.map(type => String(type).toLowerCase());
 
-    const matchesType = (bonus) => !wanted || !bonus.damageTypes || bonus.damageTypes.some(type =>
-    {
-        const lower = String(type).toLowerCase();
-        return lower === 'all' || lower === 'variable' || wanted.includes(lower) || (aoe && lower === 'aoe');
-    });
+    const matchesType = (bonus) => !wanted || !bonus.damageTypes || expandDamageTypes(bonus.damageTypes, aoe).some(type => wanted.includes(type));
 
     const pool = candidates.filter(matchesType);
     let spent = false;
@@ -1754,6 +1821,41 @@ async function _consumeDefenseUse(actor, candidates, state, { damageTypes, aoe }
     return spent;
 }
 
+function candidateUsed(usage, candidate, state)
+{
+    if (candidate.bucket === 'acc')
+        return usage.enabledById.get(candidate.id) !== false;
+
+    if (candidate.bucket === 'targeted')
+    {
+        const mode = usage.appliedMode?.get(candidate.id);
+
+        if (mode === 'base')
+            return usage.enabledById.get(candidate.id) !== false;
+        if (mode !== 'target')
+            return false;
+
+        const targets = state.data?.acc_diff?.targets ?? [];
+        const matchedIds = usage.appliedTargetIds?.get(candidate.id) ?? candidate.applyTo ?? [];
+        return targets.some(entry =>
+        {
+            const tokenId = accDiffTargetToken(entry)?.id;
+            return tokenId && matchedIds.includes(tokenId) && !usage.disabledByUser?.has(`${candidate.id}:${tokenId}`);
+        });
+    }
+
+    if (candidate.bucket === 'tmod')
+        return (usage.modEnabled?.get(candidate.id || candidate.subtype)) !== false;
+    return usage.dmgEnabled.get(candidate.id) !== false;
+}
+
+export function isBonusUsedInFlow(state, bonusId)
+{
+    const usage = state?.la_extraData?.bonusUsage;
+    const candidate = usage?.candidates?.[bonusId];
+    return !!candidate && candidateUsed(usage, candidate, state);
+}
+
 // Post-roll pass: burn "consume on usage" bonuses that actually applied in this flow.
 export async function burnBonusUsageForFlow(state)
 {
@@ -1779,31 +1881,7 @@ export async function burnBonusUsageForFlow(state)
         if ([...usage.burned].some(id => candidate.id === id || String(candidate.id).startsWith(`${id}_sub_`)))
             continue;
 
-        let used = false;
-        if (candidate.bucket === 'acc')
-            used = usage.enabledById.get(candidate.id) !== false;
-        else if (candidate.bucket === 'targeted')
-        {
-            const mode = usage.appliedMode?.get(candidate.id);
-
-            if (mode === 'base')
-                used = usage.enabledById.get(candidate.id) !== false;
-            else if (mode === 'target')
-            {
-                const targets = state.data?.acc_diff?.targets ?? [];
-                const matchedIds = usage.appliedTargetIds?.get(candidate.id) ?? candidate.applyTo ?? [];
-                used = targets.some(entry =>
-                {
-                    const tokenId = accDiffTargetToken(entry)?.id;
-                    return tokenId && matchedIds.includes(tokenId) && !usage.disabledByUser?.has(`${candidate.id}:${tokenId}`);
-                });
-            }
-        }
-        else if (candidate.bucket === 'tmod')
-            used = (usage.modEnabled?.get(candidate.id || candidate.subtype)) !== false;
-        else
-            used = usage.dmgEnabled.get(candidate.id) !== false;
-        if (!used)
+        if (!candidateUsed(usage, candidate, state))
             continue;
 
         const frequencyKey = candidate.frequencyKey ?? candidate.id;
@@ -2098,7 +2176,7 @@ export function executeGenericBonusMenu(actor = null)
     executeEffectManager({ initialTab: 'bonus', actor });
 }
 
-const IMMUNITY_SUBTYPES = new Set(['effect', 'damage', 'crit', 'hit', 'miss', 'provoke']);
+const IMMUNITY_SUBTYPES = new Set(['effect', 'damage', 'crit', 'hit', 'miss', 'provoke', 'hide_rules', 'hidden_loss']);
 export const LEGACY_MOVEMENT_IMMUNITIES = { elevation: 'climber', terrain: 'terrain_immunity', obstacle: 'phasing' };
 const DAMAGE_DEFENSE_TYPES = new Set(['resistance', 'vulnerability']);
 const CONSULTED_TYPES = new Set(['immunity', 'resistance', 'vulnerability', 'movement']);
@@ -2193,6 +2271,22 @@ function bonusFrequencyKey(bonus)
     return bonus?.frequencyKey ?? bonus?.id;
 }
 
+const LINKED_COUNTER_FIELDS = { round: 'uses_per_round', turn: 'uses_per_turn', combat: 'uses_per_scene', mission: 'uses_per_mission' };
+
+function linkedCounter(bonus, owner)
+{
+    const link = bonus?.linkedCounter;
+    const field = LINKED_COUNTER_FIELDS[bonus?.frequency];
+    const item = link?.itemId && field ? (owner?.actor ?? owner)?.items?.get(link.itemId) : null;
+    if (!item)
+        return null;
+
+    return {
+        used: () => (link.subKey ? getSubUsed(item, link.subKey, field) : Number(item.system?.[field]?.value ?? 0)),
+        set: value => (link.subKey ? patchSubUses(item, link.subKey, { [field]: { value } }) : updateRouted(item, { [`system.${field}.value`]: value })),
+    };
+}
+
 function bonusMissionUsed(owner, bonus)
 {
     const actor = owner?.actor ?? owner;
@@ -2202,6 +2296,10 @@ function bonusMissionUsed(owner, bonus)
 /** False when the bonus has a frequency and its gate is already taken. */
 export function bonusFrequencyFree(bonus, state = null)
 {
+    const linked = linkedCounter(bonus, bonusGateOwner(bonus, state));
+    if (linked)
+        return linked.used() < bonusFrequencyCount(bonus);
+
     if (bonus?.frequency === 'mission')
     {
         const owner = bonusGateOwner(bonus, state);
@@ -2217,6 +2315,10 @@ export function bonusFrequencyFree(bonus, state = null)
 
 function bonusFrequencyUsed(bonus, owner)
 {
+    const linked = linkedCounter(bonus, owner);
+    if (linked)
+        return Math.min(linked.used(), bonusFrequencyCount(bonus));
+
     if (bonus?.frequency === 'mission')
         return Math.min(bonusMissionUsed(owner, bonus), bonusFrequencyCount(bonus));
     return bonusFrequencySlots(bonus).filter(slot => !checkGate(owner, `bonus:${bonusFrequencyKey(bonus)}`, slot)).length;
@@ -2241,6 +2343,19 @@ export function bonusUsageParts(bonus, state, limitReached = false)
     if (owner)
         parts.push({ text: `${Math.max(0, bonusFrequencyCount(bonus) - bonusFrequencyUsed(bonus, owner))}/${bonusFrequencyCount(bonus)} ${period}`, limit: limitReached });
     return parts;
+}
+
+export function bonusUsageState(bonus, state)
+{
+    const owner = bonusGateOwner(bonus, state);
+    const usesLeft = bonus.uses === undefined ? null : (_usesLeft(bonus, _linkedEffectOf(owner?.actor ?? owner, bonus.id)) ?? bonus.uses);
+    const frequency = LIMIT_PERIOD_SHORT[bonus.frequency] ? bonus.frequency : null;
+    return {
+        usesLeft,
+        frequency,
+        count: frequency ? bonusFrequencyCount(bonus) : 0,
+        used: frequency && owner ? bonusFrequencyUsed(bonus, owner) : 0,
+    };
 }
 
 function bonusHasAutoConsume(actor, bonusId)
@@ -2286,6 +2401,16 @@ export function itemAttachmentOrigin(record)
 
 async function takeBonusFrequency(bonus, owner)
 {
+    const linked = linkedCounter(bonus, owner);
+    if (linked)
+    {
+        const used = linked.used();
+        if (used >= bonusFrequencyCount(bonus))
+            return false;
+        await linked.set(used + 1);
+        return true;
+    }
+
     if (bonus?.frequency === 'mission')
     {
         const actor = owner?.actor ?? owner;
@@ -2308,6 +2433,42 @@ async function takeBonusFrequency(bonus, owner)
     }
 
     return false;
+}
+
+export async function setBonusFrequencyUsed(bonus, state, used)
+{
+    const owner = bonusGateOwner(bonus, state);
+    if (!owner)
+        return;
+
+    const target = Math.max(0, Math.min(bonusFrequencyCount(bonus), used));
+    const linked = linkedCounter(bonus, owner);
+    if (linked)
+    {
+        await linked.set(target);
+        return;
+    }
+
+    if (bonus?.frequency === 'mission')
+    {
+        const actor = owner?.actor ?? owner;
+        await setLAFlag(actor, BONUS_MISSION_FLAG, { ...(getLAFlag(actor, BONUS_MISSION_FLAG) ?? {}), [bonusFrequencyKey(bonus)]: target });
+        return;
+    }
+
+    const options = BONUS_FREQUENCY_GATES[bonus?.frequency];
+    if (!options)
+        return;
+
+    const key = `bonus:${bonusFrequencyKey(bonus)}`;
+    for (const [index, slot] of bonusFrequencySlots(bonus).entries())
+    {
+        const taken = !checkGate(owner, key, slot);
+        if (index < target && !taken)
+            await consumeGate(owner, key, { ...options, subject: slot });
+        else if (index >= target && taken)
+            await clearGate(owner, key, slot);
+    }
 }
 
 /** Take the bonus's frequency gate, recording it on the flow so reactions can see it fired. */
@@ -2352,7 +2513,7 @@ export function registerBonusFrequencyFlowSteps(flowSteps, flows)
 }
 
 const DAMAGE_TYPE_WILDCARDS = new Set(['all', 'variable']);
-const CONCRETE_DAMAGE_TYPES = ['kinetic', 'energy', 'explosive', 'variable', 'burn', 'heat'];
+const CONCRETE_DAMAGE_TYPES = ['kinetic', 'energy', 'explosive', 'variable', 'burn'];
 
 /** Lower-cased damage types a bonus covers, wildcards expanded. */
 function expandDamageTypes(damageTypes, aoe = false)
@@ -2372,8 +2533,6 @@ function expandDamageTypes(damageTypes, aoe = false)
         }
 
         CONCRETE_DAMAGE_TYPES.forEach(type => out.add(type));
-        if (getModuleSetting('enableInfectionDamageIntegration'))
-            out.add('infection');
     }
 
     return [...out];
@@ -2423,6 +2582,14 @@ export function getMovementBonuses(actor, subtype = null, state = null)
 
     return _bonusPool(actor, state)
         .filter(bonus => bonus.type === "movement" && (!subtype || bonus.subtype === subtype) && linkTierGate(bonus, actor));
+}
+
+export function getActionCostBonuses(actor)
+{
+    actor = actor?.actor ?? actor;
+    if (!actor?.getFlag)
+        return [];
+    return _bonusPool(actor, null, true).filter(bonus => bonus.type === 'action_cost' && linkTierGate(bonus, actor));
 }
 
 function _bonusPool(actor, state, withData = false)
@@ -2635,6 +2802,22 @@ function passesGateFilters(bonus, state, ownerTokenId, otherToken)
     return !otherToken || runApplyToCondition(bonus, otherToken, gateState, ownerToken);
 }
 
+export function getTargetModifierBonuses(actor, subtype, { ownerToken = null, otherToken = null, state = null, tags = ['all'] } = {})
+{
+    actor = actor?.actor ?? actor;
+    if (!actor?.getFlag)
+        return [];
+
+    const gateState = state ?? { actor, data: {} };
+    const flowTags = new Set(tags);
+
+    return _bonusPool(actor, state)
+        .filter(bonus => bonus.type === 'target_modifier' && bonus.subtype === subtype && linkTierGate(bonus, actor))
+        .map(bonus => withOwnerContext(bonus, ownerToken?.id ?? null))
+        .filter(bonus => isBonusApplicable(bonus, flowTags, gateState, { ignoreFrequency: true })
+            && (!otherToken || runApplyToCondition(bonus, otherToken, gateState, ownerToken)));
+}
+
 /**
  * Immunity bonuses passing their condition / applyToCondition gates outside a flow.
  * Unfiltered when no context is supplied, so liveness checks keep the fast path.
@@ -2748,7 +2931,7 @@ function _damageBonusesCovering(actor, type, damageType, allowedIds, aoe)
     const incomingLower = damageType.toLowerCase();
     return _getTypedBonuses(actor, type, null)
         .filter(bonus => !allowedIds || !hasBonusFilters(bonus) || !bonus.id || allowedIds.includes(bonus.id))
-        .filter(bonus => bonus.damageTypes && bonus.damageTypes.some(type => type.toLowerCase() === incomingLower || type.toLowerCase() === "variable" || type.toLowerCase() === "all" || (aoe && type.toLowerCase() === "aoe")));
+        .filter(bonus => bonus.damageTypes && expandDamageTypes(bonus.damageTypes, aoe).includes(incomingLower));
 }
 
 /**
@@ -2894,6 +3077,7 @@ export const BonusesAPI = {
     addGlobalBonus,
     removeGlobalBonus,
     getGlobalBonuses,
+    isBonusUsedInFlow,
     getGlobalBonus,
     consumeBonusUse,
     consumeImmunityUse,

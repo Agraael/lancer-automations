@@ -231,6 +231,15 @@ Other LA features read that ownership to tell whether a player may see a target'
 
 ---
 
+## Hide
+
+- **Hide** opens a card with what LA could check: engaged, line of sight, Invisible, soft cover. Rows LA can't check say **Your call**.
+- Hovering **Hide** in the TAH draws a sightline to each visible hostile.
+- **Reveal Hidden?** reminds the owner after an attack or an action while HIDDEN, and the GM when a hostile sees the unit.
+- **Search** rolls carry the `search` roll type and fire `onSearch`.
+
+---
+
 ## Rest
 
 <img align="right" src="../img/ga-rest.png" width="40%"/>

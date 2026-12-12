@@ -1,16 +1,15 @@
-import { isLancerActor as isLancerCombatant, isTokenInCombat } from '../../utils/lancer-token.js';
+import { isLancerActor as isLancerCombatant, isTokenVisible } from '../../utils/lancer-token.js';
 import { playStatsSound } from '../sound.js';
 import {
     MODULE_ID,
-    SETTING_FLASH_FOLLOWS_VIS,
     FLASH_HOLD_MS, FLASH_SHRINK_MS, FLASH_TOTAL_MS, FLASH_LINGER_MS,
     FLAG_EXTRAS,
 } from './config.js';
 import { _lastValues, _flashingTokens, _fadeState, _overlayHubs, _countFrom } from './state.js';
-import { isEnabled, statBarDisabled, passesVisibilityMode, shouldShowBars } from './rules.js';
+import { isEnabled, statBarDisabled, statBarAccess, shouldShowBars } from './rules.js';
 import { _resolveExtraBarVisibility } from './extras.js';
 import { getEffectiveMax, snapshotValues } from './model.js';
-import { getModuleSetting } from '../../tools/settings-utils.js';
+import { canSee as canSeeIntel } from '../../tools/intel.js';
 import { floatTokenText } from '../../tools/float-text.js';
 import { signedNumber } from '../../tools/string-utils.js';
 import { mixColor, overchargeColor, REPAIR_COLOR } from '../../tools/color-utils.js';
@@ -897,6 +896,7 @@ function spawnFlashExtra(token, entryId, oldVal, newVal)
 
     let barGeom = null;
     let lineY = 0;
+    let stripH = 0;
 
     for (const line of geom.extras)
     {
@@ -906,6 +906,7 @@ function spawnFlashExtra(token, entryId, oldVal, newVal)
         {
             barGeom = found;
             lineY = line.y;
+            stripH = line.stripH ?? 0;
             break;
         }
     }
@@ -915,14 +916,16 @@ function spawnFlashExtra(token, entryId, oldVal, newVal)
 
     const { rowHeight } = geom;
     const isDamage = newVal < oldVal;
+    const flashY = stripH ? lineY : lineY + 1;
+    const flashH = stripH || rowHeight - 2;
 
     if (barGeom.segmented)
     {
         const pipMax = Math.max(1, barGeom.segments);
         const colX = barGeom.x;
         const colW = barGeom.w;
-        const rowY = lineY + 1;
-        const rowH = rowHeight - 2;
+        const rowY = flashY;
+        const rowH = flashH;
         const pipGapPx = 1;
         const innerW = colW - 2;
         const pipSegW = (innerW - pipGapPx * (pipMax - 1)) / pipMax;
@@ -959,8 +962,8 @@ function spawnFlashExtra(token, entryId, oldVal, newVal)
     const hostMax = Math.max(1, Number(barGeom.max) || 0, oldVal, newVal);
     const barX = barGeom.x + 1;
     const barW = barGeom.w - 2;
-    const rowY = lineY + 1;
-    const rowH = rowHeight - 2;
+    const rowY = flashY;
+    const rowH = flashH;
     const minVal = Math.max(0, Math.min(oldVal, newVal));
     const maxVal = Math.max(oldVal, newVal);
     const initialFlashX = barX + (minVal / hostMax) * barW;
@@ -1014,7 +1017,7 @@ export function scheduleFlashFade(tok)
     _flashingTokens.add(tok.id);
     Hooks.callAll('lancer-automations.statBarFlash', tok.id, true);
     const fadeTarget = _getFadeTarget(tok);
-    const revealed = !getModuleSetting(SETTING_FLASH_FOLLOWS_VIS) || passesVisibilityMode(tok, isTokenInCombat(tok));
+    const revealed = !!statBarAccess(tok) && isTokenVisible(tok);
 
     if (fadeTarget && revealed)
         fadeTarget.alpha = 1;
@@ -1137,12 +1140,14 @@ export function animateActorChanges(actor)
         }
 
         // Reaction: only a spend reveals the bars, not the turn reset.
-        if (next.reaction < prev.reaction)
+        const reactionShown = canSeeIntel(game.user, tok, 'resources');
+
+        if (reactionShown && next.reaction < prev.reaction)
         {
             spawnFlash(tok, 'reaction', prev.reaction, next.reaction);
             flashed = true;
         }
-        else if (next.reaction > prev.reaction)
+        else if (reactionShown && next.reaction > prev.reaction)
             spawnFlash(tok, 'reactionGain', prev.reaction, next.reaction);
 
         if (prev.armor !== undefined && next.armor !== prev.armor)

@@ -1,0 +1,12 @@
+<div class="battelog-encounter-filter">{{#each filters}}{{#if sep}}<span class="battelog-encounter-filter-sep"></span>{{/if}}
+    <button type="button"
+        class="battelog-encounter-filter-btn{{#if active}} is-active{{/if}}"
+        data-dispo="{{key}}"
+        {{#if teamId}}data-team="{{teamId}}"{{/if}}
+        {{#if disabled}}disabled{{/if}}
+        style="--dispo:{{color}}; --dispo-ink:{{ink}};">
+        <i class="fas {{icon}}"></i>
+        <span class="battelog-encounter-filter-lbl">{{label}}</span>
+        <span class="battelog-encounter-filter-count">{{count}}</span>
+    </button>
+{{/each}}</div>

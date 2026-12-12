@@ -1,0 +1,8 @@
+{{#each rows}}<div class="la-clock-row" data-index="{{@index}}">
+    <span class="la-clock-name">{{{name}}}</span>
+    {{#if hasPin}}<a class="la-clock-pin{{#if pinned}} is-on{{/if}}" data-tooltip="{{{pinTooltip}}}"><i class="mdi {{#if pinned}}mdi-pin{{else}}mdi-pin-outline{{/if}}"></i></a>{{/if}}
+    <span class="la-clock-pips">{{#each pips}}<span class="la-clock-pip" data-segment="{{segment}}" style="border-color:{{{border}}};background:{{{fill}}};"></span>{{/each}}</span>
+    <span data-count class="la-clock-count">{{{value}}}/{{{max}}}</span>
+    {{{fields}}}
+    <a class="la-clock-del"><i class="fas fa-times"></i></a>
+</div>{{else}}<div class="la-clock-empty">{{{emptyText}}}</div>{{/each}}

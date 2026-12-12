@@ -1,0 +1,1 @@
+<form><div class="form-group"><label>Linked Item</label><select name="uuid" class="la-extra-bar-link-select">{{#each groups}}<optgroup label="{{label}}">{{#each items}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}} [{{type}}]</option>{{/each}}</optgroup>{{else}}<option value="">(no items found)</option>{{/each}}</select></div></form>

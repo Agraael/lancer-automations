@@ -1,0 +1,10 @@
+<div class="lancer-dialog-header la-bond-unlock-header">
+    <div class="lancer-dialog-title">UNLOCK POWER</div>
+    <div class="lancer-dialog-subtitle">{{bond}}</div>
+</div>
+<div class="la-bond-unlock-list">{{#each entries}}<div class="lancer-item-card la-bond-unlock-entry" data-idx="{{this.idx}}">
+    <div class="lancer-item-content">
+        <div class="lancer-item-name">{{name}} <span class="la-bond-rank is-{{rank}}">[{{rankLabel}}]</span></div>
+        {{#if prerequisite}}<div class="la-bond-unlock-prereq">{{{prerequisite}}}</div>{{/if}}
+    </div>
+</div>{{/each}}</div>

@@ -3,6 +3,8 @@
  * and the apply() body that advances their clock and rebuilds the filter matrix.
  */
 
+import { isTokenFxUpright } from '../setup/iso-settings.js';
+
 export const customVertex2D = `
 precision mediump float;
 
@@ -326,7 +328,7 @@ export function applyCustomFilter(filter, filterManager, input, output, clear)
         if (filter.spriteCoords)
             fitArtBounds(target, localBounds);
 
-        if (filter.sticky)
+        if (filter.sticky || isTokenFxUpright(filter.targetPlaceable))
         {
             worldTransform.copyFrom(target.transform.worldTransform);
             worldTransform.invert();

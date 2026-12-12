@@ -1,9 +1,10 @@
 /* global game */
 
 import { MODULE_ID } from '../tools/constants.js';
-import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
+import { localize, localizeFormat } from '../tools/string-utils.js';
 import { isBonusApplicable, burnBonusFrequency, flattenBonuses } from '../bonuses/genericBonuses.js';
-import { showFlowDice } from './dice-first.js';
+import { showFlowDice, SHOWN_FLAG } from './dice-first.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const _clone = (value) => (typeof foundry?.utils?.deepClone === 'function' ? foundry.utils.deepClone(value) : JSON.parse(JSON.stringify(value ?? null)));
 
@@ -50,6 +51,7 @@ async function _setStructureValues(actor, values)
 
     const [structurePath, hpPath] = _STRUCTURE_PATHS;
     const order = values[structurePath] === 0 ? _STRUCTURE_PATHS : [hpPath, structurePath];
+
     for (const path of order)
     {
         if (foundry.utils.getProperty(actor, path) !== values[path])
@@ -184,9 +186,9 @@ const ROLL_TYPES = {
         getSuccess: (state) =>
         {
             const total = state.data?.result?.roll?.total;
-            if (typeof total !== 'number')
+            if (typeof total !== 'number' || state.la_extraData?.contest)
                 return undefined;
-            return total >= 10;
+            return total >= (state.la_extraData?.targetVal ?? 10);
         },
         getTargets: () => undefined,
         snapshot: _snapshotSimpleRoll,
@@ -214,12 +216,7 @@ const ROLL_TYPES = {
             await _setStructureValues(state.actor, snap.actor);
         },
         beforeReroll: (state) => _setStructureValues(state.actor, state.la_rerollBase),
-        applyChangeRoll: (state, newTotal) =>
-        {
-            const roll = state.data?.result?.roll;
-            if (roll)
-                roll._total = newTotal;
-        }
+        applyChangeRoll: (state, newTotal) => setTableRoll(state, 'structureRoll', newTotal)
     },
     stressRoll: {
         flows: ['OverheatFlow'],
@@ -230,14 +227,79 @@ const ROLL_TYPES = {
         getTargets: () => undefined,
         snapshot: _snapshotTableRoll,
         restore: _restoreTableRoll,
-        applyChangeRoll: (state, newTotal) =>
-        {
-            const roll = state.data?.result?.roll;
-            if (roll)
-                roll._total = newTotal;
-        }
+        applyChangeRoll: (state, newTotal) => setTableRoll(state, 'stressRoll', newTotal)
     }
 };
+
+let _forcedFaces = [];
+
+function _facesForTotal(roll, total)
+{
+    const term = roll.terms?.[0];
+    const dice = term?.rolls?.length ? term.rolls.map(inner => inner.terms[0]) : [term];
+    const target = Math.min(Math.max(Math.round(total), 0), 6);
+    const kept = Math.max(target, 1);
+
+    return dice.filter(die => Array.isArray(die?.results)).flatMap(die =>
+    {
+        const ones = target === 0 && die.results.length > 1 ? 2 : 0;
+
+        return die.results.map((result, index) =>
+        {
+            if (index < ones)
+                return { faces: die.faces, result: 1 };
+            if (index === 0)
+                return { faces: die.faces, result: kept };
+            return { faces: die.faces, result: Math.max(result.result, kept === 1 ? 2 : kept) };
+        });
+    });
+}
+
+export async function setTableRoll(state, rollType, total)
+{
+    const def = ROLL_TYPES[rollType];
+    const roll = def?.getRoll(state);
+    const primaryStep = game.lancer?.flowSteps?.get(def?.rerollStepName);
+
+    if (!roll || typeof primaryStep !== 'function')
+        return;
+
+    const faces = _facesForTotal(roll, total);
+
+    if (def.beforeReroll)
+        await def.beforeReroll(state);
+
+    _forcedFaces = faces;
+
+    try
+    {
+        await primaryStep(state);
+    }
+    finally
+    {
+        _forcedFaces = [];
+    }
+
+    const newRoll = def.getRoll(state);
+    if (newRoll && roll.options?.[SHOWN_FLAG])
+        newRoll.options[SHOWN_FLAG] = true;
+}
+
+export function initForcedDice()
+{
+    if (typeof libWrapper === 'undefined')
+        return;
+
+    libWrapper.register(MODULE_ID, 'foundry.dice.terms.DiceTerm.prototype.roll', async function (wrapped, ...args)
+    {
+        if (_forcedFaces[0]?.faces !== this.faces)
+            return wrapped(...args);
+
+        const result = { result: _forcedFaces.shift().result, active: true };
+        this.results.push(result);
+        return result;
+    }, 'MIXED');
+}
 
 function dieClasses(die, result)
 {
@@ -254,9 +316,9 @@ function dieClasses(die, result)
     return classes.join(' ');
 }
 
-function diceRowHtml(roll)
+function diceItems(roll)
 {
-    let html = '';
+    const items = [];
     let pendingOp = '';
 
     for (const term of roll.terms ?? [])
@@ -270,21 +332,20 @@ function diceRowHtml(roll)
         const dice = term.faces && Array.isArray(term.results) ? [term] : (term.dice ?? []);
         if (!dice.length)
             continue;
-        if (html || pendingOp === '−')
-            html += `<li class="la-reroll-op">${pendingOp || '+'}</li>`;
+        if (items.length || pendingOp === '−')
+            items.push({ op: pendingOp || '+' });
 
         for (const die of dice)
-            html += (die.results ?? []).map(result => `<li class="${dieClasses(die, result)}">${die.getResultLabel?.(result) ?? result.result}</li>`).join('');
+            items.push(...(die.results ?? []).map(result => ({ className: dieClasses(die, result), label: die.getResultLabel?.(result) ?? result.result })));
         pendingOp = '';
     }
 
-    return html;
+    return items;
 }
 
 function rollTrayHtml(roll)
 {
-    const header = `<header class="part-header flexrow"><span class="part-formula">${escapeHtml(String(roll.formula ?? ''))}</span><span class="part-total">${roll.total}</span></header>`;
-    return `<div class="la-reroll-tray"><div class="dice-tooltip"><div class="wrapper"><section class="tooltip-part"><div class="dice">${header}<ol class="dice-rolls">${diceRowHtml(roll)}</ol></div></section></div></div></div>`;
+    return renderLATemplateSync('flow/reroll-tray.html', { formula: String(roll.formula ?? ''), total: String(roll.total), dice: diceItems(roll) }).trim();
 }
 
 function rollSummaryHtml(def, state)
@@ -448,7 +509,7 @@ function buildPayload(rollType, def, state, rerollCount, markDirty)
 
         const apply = async () =>
         {
-            def.applyChangeRoll(state, newTotal);
+            await def.applyChangeRoll(state, newTotal);
             markDirty();
         };
 
@@ -529,6 +590,8 @@ async function _runRerollWithSubtype(def, state, subtype, chooseHandler)
 
     if (keptOriginal && snap && def.restore)
         await def.restore(state, snap);
+    else if (typeof originalTotal === 'number')
+        state.la_rerollFrom ??= originalTotal;
 
     return { originalTotal, altTotal, keptOriginal };
 }

@@ -1,0 +1,9 @@
+{{#if waiting}}
+<div class="la-pick-inside"><span class="la-pick-inside-text">{{clickAlly}}</span><button type="button" data-inside-cancel="1"><i class="fas fa-times"></i> {{cancel}}</button></div>
+{{/if}}
+{{#if choosing}}
+<div class="la-pick-inside"><span class="la-pick-cleared"><img class="la-pick-inside-art" src="{{art}}" alt=""><b>{{text}}</b></span></div>
+{{/if}}
+{{#if done}}
+<div class="la-pick-inside la-pick-inside--done"><span class="la-pick-inside-label">{{willClear}}</span><span class="la-pick-cleared"><img class="la-pick-inside-icon{{#if invert}} is-inverted{{/if}}" src="{{icon}}" alt=""><b>{{name}}</b>{{#if token}}<span>{{onToken}}</span><img class="la-pick-inside-art" src="{{token.art}}" alt=""><b>{{token.name}}</b>{{/if}}</span></div>
+{{/if}}

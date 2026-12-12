@@ -2,6 +2,7 @@
 
 import { getAutoConsumeDisabled, getSubAutoConsumeDisabled, getConsumeOn } from '../interactive/extra-config.js';
 import { localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { getSettingEnabled } from '../setup/settings-register.js';
 
 import { MODULE_ID } from '../tools/constants.js';
@@ -871,85 +872,48 @@ export function initPerFrequencyHooks()
     });
 }
 
-function pipsHtmlStandard(max, used, iconReady, iconConsumed, field)
+function pipsData(max, used, iconReady, iconConsumed, field)
 {
     const ready = Math.max(0, max - Math.min(max, used));
-    const dimStyle = !inCombat() ? 'opacity:0.5;' : '';
-    const pips = [];
-
-    for (let i = 0; i < max; i++)
-    {
-        const isReady = i < ready;
-        pips.push(`<span class="la-pf-pip mdi ${isReady ? iconReady : iconConsumed}" data-field="${field}" data-index="${i + 1}" style="cursor:pointer;font-size:1.3em;color:#ffffff;${dimStyle}padding:0 1px;"></span>`);
-    }
-
-    return pips.join('');
+    const dim = !inCombat();
+    return Array.from({ length: max }, (_unused, index) => ({ icon: index < ready ? iconReady : iconConsumed, field, index: index + 1, ready: index < ready, dim }));
 }
 
-function pipsHtmlAlt(max, used, iconReady, iconConsumed, field)
+const cardsHtml = (alt, cards) => (cards.length ? renderLATemplateSync('actor-sheet/pf-cards.html', { alt, cards }) : '');
+
+function badgeCards(item)
 {
-    const ready = Math.max(0, max - Math.min(max, used));
-    const dimStyle = !inCombat() ? 'opacity:0.5;' : '';
-    const pips = [];
+    const roundLimit = getPerRoundLimit(item);
+    const turnLimit = getPerTurnLimit(item);
+    const sceneLimit = getPerSceneLimit(item);
+    const missionLimit = getPerMissionLimit(item);
+    const cards = [];
+    const card = (label, pips) => cards.push({ itemId: item.id, label, pips });
 
-    for (let i = 0; i < max; i++)
-    {
-        const isReady = i < ready;
-        pips.push(`<button type="button" class="la-pf-pip la-counterbox__button mdi ${isReady ? iconReady : iconConsumed} la-prmy-header -glow-prmy la-scdy-primary -glow-scdy-hover -fontsize7" data-field="${field}" data-index="${i + 1}" data-available="${isReady}" style="${dimStyle}"></button>`);
-    }
-
-    return pips.join('');
+    if (roundLimit)
+        card('PER ROUND', pipsData(roundLimit, getPerRoundUsed(item), 'mdi-restart', 'mdi-restart-off', 'uses_per_round'));
+    if (turnLimit)
+        card('PER TURN', pipsData(turnLimit, getPerTurnUsed(item), 'mdi-circle-slice-8', 'mdi-circle-outline', 'uses_per_turn'));
+    if (sceneLimit)
+        card(localize('LA.perFrequency.perScene'), pipsData(sceneLimit, getPerSceneUsed(item), 'mdi-cog', 'mdi-cog-off', 'uses_per_scene'));
+    if (missionLimit)
+        card(localize('LA.perFrequency.perMission'), pipsData(missionLimit, getPerMissionUsed(item), 'mdi-flag', 'mdi-flag-off', 'uses_per_mission'));
+    return cards;
 }
 
 function buildBadgeStandard(item)
 {
-    const roundLimit = getPerRoundLimit(item);
-    const turnLimit = getPerTurnLimit(item);
-    const sceneLimit = getPerSceneLimit(item);
-    const missionLimit = getPerMissionLimit(item);
-
-    if (!roundLimit && !turnLimit && !sceneLimit && !missionLimit)
-        return '';
-
-    const blocks = [];
-    if (roundLimit)
-        blocks.push(`<div class="clipped card charged-box la-pf-card" data-item-id="${item.id}"><span style="margin:4px;">PER ROUND</span>${pipsHtmlStandard(roundLimit, getPerRoundUsed(item), 'mdi-restart', 'mdi-restart-off', 'uses_per_round')}</div>`);
-    if (turnLimit)
-        blocks.push(`<div class="clipped card charged-box la-pf-card" data-item-id="${item.id}"><span style="margin:4px;">PER TURN</span>${pipsHtmlStandard(turnLimit, getPerTurnUsed(item), 'mdi-circle-slice-8', 'mdi-circle-outline', 'uses_per_turn')}</div>`);
-    if (sceneLimit)
-        blocks.push(`<div class="clipped card charged-box la-pf-card" data-item-id="${item.id}"><span style="margin:4px;">${localize('LA.perFrequency.perScene')}</span>${pipsHtmlStandard(sceneLimit, getPerSceneUsed(item), 'mdi-cog', 'mdi-cog-off', 'uses_per_scene')}</div>`);
-    if (missionLimit)
-        blocks.push(`<div class="clipped card charged-box la-pf-card" data-item-id="${item.id}"><span style="margin:4px;">${localize('LA.perFrequency.perMission')}</span>${pipsHtmlStandard(missionLimit, getPerMissionUsed(item), 'mdi-flag', 'mdi-flag-off', 'uses_per_mission')}</div>`);
-    return blocks.join('');
+    return cardsHtml(false, badgeCards(item));
 }
 
 function buildBadgeAlt(item)
 {
-    const roundLimit = getPerRoundLimit(item);
-    const turnLimit = getPerTurnLimit(item);
-    const sceneLimit = getPerSceneLimit(item);
-    const missionLimit = getPerMissionLimit(item);
-
-    if (!roundLimit && !turnLimit && !sceneLimit && !missionLimit)
-        return '';
-
-    const blocks = [];
-    const wrap = (label, pips) => `<div class="la-counterbox la-flexrow -aligncenter la-text-header -padding1-lr la-pf-card" data-item-id="${item.id}"><span class="la-counterbox__span -fontsizemedium">${label}</span>${pips}</div>`;
-
-    if (roundLimit)
-        blocks.push(wrap('PER ROUND', pipsHtmlAlt(roundLimit, getPerRoundUsed(item), 'mdi-restart', 'mdi-restart-off', 'uses_per_round')));
-    if (turnLimit)
-        blocks.push(wrap('PER TURN', pipsHtmlAlt(turnLimit, getPerTurnUsed(item), 'mdi-circle-slice-8', 'mdi-circle-outline', 'uses_per_turn')));
-    if (sceneLimit)
-        blocks.push(wrap(localize('LA.perFrequency.perScene'), pipsHtmlAlt(sceneLimit, getPerSceneUsed(item), 'mdi-cog', 'mdi-cog-off', 'uses_per_scene')));
-    if (missionLimit)
-        blocks.push(wrap(localize('LA.perFrequency.perMission'), pipsHtmlAlt(missionLimit, getPerMissionUsed(item), 'mdi-flag', 'mdi-flag-off', 'uses_per_mission')));
-    return blocks.join('');
+    return cardsHtml(true, badgeCards(item));
 }
 
 function buildSubBadges(item, subs, alt)
 {
-    const blocks = [];
+    const cards = [];
 
     for (const sub of subs)
     {
@@ -962,15 +926,11 @@ function buildSubBadges(item, subs, alt)
                 continue;
 
             const used = getSubUsed(item, sub.key, spec.field);
-            const label = `${sub.label} · ${spec.label}`;
-            const pips = alt ? pipsHtmlAlt(spec.max, used, spec.ready, spec.off, spec.field) : pipsHtmlStandard(spec.max, used, spec.ready, spec.off, spec.field);
-            blocks.push(alt
-                ? `<div class="la-counterbox la-flexrow -aligncenter la-text-header -padding1-lr la-pf-card" data-item-id="${item.id}" data-sub-key="${sub.key}"><span class="la-counterbox__span -fontsizemedium">${label}</span>${pips}</div>`
-                : `<div class="clipped card charged-box la-pf-card" data-item-id="${item.id}" data-sub-key="${sub.key}"><span style="margin:4px;">${label}</span>${pips}</div>`);
+            cards.push({ itemId: item.id, subKey: sub.key, label: `${sub.label} · ${spec.label}`, pips: pipsData(spec.max, used, spec.ready, spec.off, spec.field) });
         }
     }
 
-    return blocks.join('');
+    return cardsHtml(alt, cards);
 }
 
 function rankActionSubs(item, rankIdx)
@@ -1072,7 +1032,7 @@ export function onRenderActorSheetPerFrequency(app, html)
 
             if (!band)
             {
-                const bandHtml = '<div class="-widthfull -padding2-l la-pf-band"><div class="la-flexrow clipped-bot-alt la-text-header la-bckg-header-anti -widthfull -fontface-stylized"></div></div>';
+                const bandHtml = renderLATemplateSync('actor-sheet/pf-band.html');
                 const summary = el.querySelector(':scope > .la-summary');
 
                 if (summary)
@@ -1096,7 +1056,6 @@ export function onRenderActorSheetPerFrequency(app, html)
 
             const group = document.createElement('div');
             group.className = 'la-pf-group';
-            group.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 0;';
             group.append(...counters);
             group.insertAdjacentHTML('beforeend', badgeHtml);
             const header = el.querySelector(':scope > .lancer-header') ?? el.querySelector('.lancer-header');
@@ -1150,20 +1109,17 @@ export function onRenderActorSheetPerFrequency(app, html)
         if (body.querySelector(`:scope > .la-pf-card[data-item-id="${frame.id}"][data-trait-idx="${traitIdx}"]`))
             continue;
 
-        for (const spec of specs)
-        {
-            const used = getSubUsed(frame, ctx.key, spec.field);
+        const cards = specs.map(spec => ({
+            itemId: frame.id,
+            hasTrait: true,
+            traitIdx,
+            subKey: ctx.key,
+            band: true,
+            label: spec.label,
+            pips: pipsData(spec.max, getSubUsed(frame, ctx.key, spec.field), spec.ready, spec.off, spec.field),
+        }));
 
-            const pips = useAlt
-                ? pipsHtmlAlt(spec.max, used, spec.ready, spec.off, spec.field)
-                : pipsHtmlStandard(spec.max, used, spec.ready, spec.off, spec.field);
-
-            const card = useAlt
-                ? `<div class="la-counterbox la-flexrow -aligncenter la-text-header -padding1-lr clipped-alt -widthfull la-bckg-header-anti la-pf-card" data-item-id="${frame.id}" data-trait-idx="${traitIdx}" data-sub-key="${ctx.key}"><span class="la-counterbox__span -fontsizemedium">${spec.label}</span>${pips}</div>`
-                : `<div class="clipped card charged-box la-pf-card" data-item-id="${frame.id}" data-trait-idx="${traitIdx}" data-sub-key="${ctx.key}"><span style="margin:4px;">${spec.label}</span>${pips}</div>`;
-
-            body.insertAdjacentHTML('beforeend', card);
-        }
+        body.insertAdjacentHTML('beforeend', cardsHtml(useAlt, cards));
     }
 
     bindPipClicks(root, actor);

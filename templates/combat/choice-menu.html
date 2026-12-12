@@ -1,0 +1,55 @@
+
+        <style>
+            .la-choice-config { display: flex; flex-direction: column; gap: 8px; }
+            .la-choice-users-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border: 1px solid #7a7971; padding: 6px; border-radius: 4px; background: rgba(0,0,0,0.15); }
+            .la-choice-user-card { transition: all 0.1s ease; opacity: 0.8; }
+            .la-choice-user-card:hover { opacity: 1; background: rgba(255,255,255,0.05) !important; }
+            .la-choice-user-card.selected { border-color: #ff6400 !important; background: rgba(255, 100, 0, 0.25) !important; box-shadow: 0 0 4px #ff6400 inset; font-weight: bold; opacity: 1; }
+            .la-choices-container { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+            .la-choice-config input, .la-choice-config select, .la-choice-config textarea { background: color-mix(in srgb, var(--la-plate), var(--la-ink) 8%); color: var(--la-ink); border: 1px solid var(--la-edge); border-radius: 4px; }
+            .la-choice-add { background: var(--la-plate); color: var(--la-ink); border: 2px solid var(--la-edge); padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 0.8em; font-weight: 600; align-self: flex-start; margin-top: 4px; }
+            .la-choice-add:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); border-color: var(--primary-color); color: var(--la-ink); }
+            .la-choice-mode:focus { border-color: var(--primary-color); outline: none; }
+            .la-choice-field { margin: 0; }
+            .la-choice-field > label { font-size: 0.85em; }
+            .la-choice-field > input { height: 24px; }
+            .la-choice-section { font-weight: bold; font-size: 0.85em; margin-top: 4px; }
+            .la-choice-section.is-gap { margin-top: 8px; }
+            .la-choice-user-card { padding: 4px 6px; min-height: 28px; display: flex; align-items: center; border: 1px solid #7a7971; border-radius: 4px; background: rgba(0,0,0,0.1); cursor: pointer; margin: 0; gap: 4px; overflow: hidden; }
+            .la-choice-user-card > img { width: 18px; height: 18px; border: none; flex-shrink: 0; }
+            .la-choice-user-name { font-size: 0.75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+            .la-choice-user-gm { font-size: 0.6em; color: #ff6400; flex-shrink: 0; }
+            .la-choice-mode-row { margin: 0; display: flex; align-items: center; gap: 10px; }
+            .la-choice-mode-row > label { font-size: 0.85em; flex: 1; }
+            .la-choice-config select.la-choice-mode { height: 24px; font-size: 0.85em; flex: 2; color: #fff; background: #222; border: 1px solid #7a7971; border-radius: 4px; padding: 0 4px; }
+            .la-choice-mode option { background: #222; color: #fff; }
+            .la-choice-row { display: flex; gap: 5px; margin-bottom: 2px; align-items: center; }
+            .la-choice-num { font-size: 0.9em; font-weight: bold; width: 15px; text-align: right; }
+            .la-choice-config input.la-choice-text { flex: 1; height: 24px; font-size: 0.9em; }
+            .la-choice-config button.la-choice-remove { flex: 0 0 24px; height: 24px; padding: 0; background: none; border: none; color: #c33; cursor: pointer; }
+        </style>
+        <div class="lancer-dialog-base la-choice-config">
+            <div class="lancer-dialog-header">
+                <div class="lancer-dialog-title">CHOICE MENU</div>
+                <div class="lancer-dialog-subtitle">Configure a card to send to players.</div>
+            </div>
+
+            <div class="form-group la-choice-field">
+                <label>Title</label>
+                <input type="text" class="la-choice-title" value="{{{title}}}" />
+            </div>
+            <div class="form-group la-choice-field">
+                <label>Description</label>
+                <input type="text" class="la-choice-description" value="{{{description}}}" />
+            </div>
+
+            <div class="la-choice-mode-container"></div>
+
+            <label class="la-choice-section">Recipients ({{count}} Active)</label>
+            <div class="la-choice-users-grid"></div>
+
+            <label class="la-choice-section is-gap">Options</label>
+            <div class="la-choices-container"></div>
+            <button type="button" class="la-choice-add"><i class="fas fa-plus"></i> Add Option</button>
+        </div>
+    

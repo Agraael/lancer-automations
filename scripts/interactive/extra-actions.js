@@ -580,7 +580,7 @@ export function isPrimaryActionHidden(item)
  * Hide (or show) an item's primary action in the TAH. For deploy-only items whose base
  * action is redundant with an added deployable (the deploy row already prints the card).
  * @param {Item|string} itemOrUuid  An Item document or its uuid
- * @param {boolean} [hidden=true]    true to hide the primary action, false to restore it
+ * @param {boolean|null} [hidden=true]    true hides the primary action, false forces a system's root activation shown, null restores the default
  * @returns {Promise<Item|null>}
  */
 export async function setHidePrimaryAction(itemOrUuid, hidden = true)
@@ -593,10 +593,10 @@ export async function setHidePrimaryAction(itemOrUuid, hidden = true)
         return null;
     }
 
-    if (hidden)
-        await setItemFlag(item, MODULE_ID,'hidePrimaryAction', true);
-    else
+    if (hidden === null)
         await unsetItemFlag(item, MODULE_ID,'hidePrimaryAction');
+    else
+        await setItemFlag(item, MODULE_ID,'hidePrimaryAction', !!hidden);
     return item;
 }
 

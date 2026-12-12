@@ -5,7 +5,7 @@ import "./movement/token-ruler.js";
 import "./movement/tactical-distance.js";
 import "./movement/iso-elevation-anim.js";
 import "./movement/elevation.js";
-import "./movement/cost-rules.js";
+import { tokenHasMovementTrait } from "./movement/cost-rules.js";
 import "./movement/vision-throttle.js";
 import "./movement/movement-actions.js";
 import "./movement/movement-wheel.js";
@@ -37,13 +37,17 @@ import {
     _isActiveMoveStackFor, _wipeMoveStack, _advanceMoveStack,
     clearMoveData, undoMoveData, getCumulativeMoveData, getIntentionalMoveData,
     getMovementCap, getMoveDataList, getMovementHistory, isPositionChange,
-    initMovementCap, increaseMovementCap, recordBoostCast, recordMovementExtra, getMovementBands, tokenSpeed, _rulerMove
+    initMovementCap, increaseMovementCap, recordBoostCast, recordMovementExtra, hasBoostExtra, getMovementBands, tokenSpeed, _rulerMove
 } from "./movement/move-tracking.js";
 export { _isActiveMoveStackFor, _wipeMoveStack, _advanceMoveStack, _rulerMove };
 
 // Combat
 import { OverwatchAPI } from "./combat/overwatch.js";
+import { hideCheck, showHideCard, seenByHostiles } from "./combat/hide-check.js";
+import { hiddenFromActor } from "./combat/hidden-targets.js";
+import { loseHiddenLine, revealHidden } from "./combat/lose-hidden.js";
 import { refreshActionLimits, registerActionLimitsHooks } from "./combat/action-limits.js";
+import { initActionCosts } from "./combat/action-costs.js";
 import {
     snapTokenCenter, getOccupiedCenters, getHexCenter, pixelToOffset,
     measureGridDistance, neighborKeys, getCellToward
@@ -55,6 +59,7 @@ import { initReinforcements, scheduleReinforcement, getReinforcements, removeRei
 import { initReinforcementMarkers } from "./combat/reinforcement-markers.js";
 import { initReinforcementSelect } from "./combat/reinforcement-select.js";
 import { initReinforcementBar, toggleReinforcementBar } from "./combat/reinforcement-bar.js";
+import { openBattleArchive } from "./Battelog/archive-window.js";
 import { initReinforcementSheets } from "./combat/reinforcement-sheet.js";
 import { initGrappleTether } from "./combat/grapple-tether.js";
 import { initLeaveBattlefield, toggleLeaving } from "./combat/leave-battlefield.js";
@@ -99,22 +104,26 @@ import { deployablesOf, movesOnItsOwn } from "./interactive/deployable-owner.js"
 import { AutomationManager, stringToAsyncFunction, AutomationConfig } from "./activations/automation-manager.js";
 import { runDeprecationScans } from "./setup/deprecations.js";
 import { AutomationsAPI } from "./activations/automation-registry.js";
+import { loadAutomationTree } from "./automations/load-tree.js";
+import { FILES as ITEM_FILES } from "./automations/item/files.js";
+import { FILES as EXTRA_FILES } from "./automations/extra/files.js";
 import { AutomationPresetsAPI } from "./activations/automation-presets.js";
 import { registerUndoSnapshotStep } from "./tah/tape-changes.js";
 import { registerModuleFlows, registerFlowStatePersistence,
     bindChatMessageStateInterceptor,
     forceTechHUDStep
 } from "./activations/flows.js";
-import { registerRerollFlowSteps } from "./activations/reroll.js";
+import { registerRerollFlowSteps, initForcedDice } from "./activations/reroll.js";
 import { registerInvadeFlowSteps } from "./activations/invade-flow.js";
 import { registerDiceFirstFlowSteps } from "./activations/dice-first.js";
 import { registerPrepareFlow, usePrepared } from "./activations/prepare-flow.js";
 import { bindAfterFxDrain } from "./activations/after-fx.js";
-import { playWeaponFxDefault, loadLwfxKnownIds } from "./weapon-fx/index.js";
+import { playWeaponFxDefault, playBasicAttackFX, loadLwfxKnownIds } from "./weapon-fx/index.js";
 import { registerAccDiffTargetButton } from "./activations/accdiff-target-button.js";
 import { registerStatRollTargetButton } from "./activations/statroll-target-button.js";
 import { registerDamageTargetButton } from "./activations/damage-target-button.js";
 import { initFlowQueue } from "./activations/flow-queue.js";
+import { initGroupedStatRolls } from "./activations/stat-roll-group.js";
 import { initAutoDamage } from "./activations/auto-damage.js";
 import { initAutoStruct } from "./activations/auto-struct.js";
 import { initCombatBannerFit } from "./tools/combat-banner-fit.js";
@@ -128,6 +137,7 @@ import {
     _buildCancelFn
 } from "./activations/flow-steps.js";
 import { uplinkHudOpenStep } from "./uplink/live-rolls.js";
+import { wrapOverchargeChoice } from "./tools/overcharge-choice.js";
 import {
     noBonusDmgInjectStep,
     wrapRollDamageForNoBonusDmg,
@@ -201,12 +211,13 @@ import {
     BonusesAPI
 } from "./bonuses/genericBonuses.js";
 import { EffectManagerAPI } from "./bonuses/effectManager.js";
-import { injectInfectionSchemaField, injectInfectionDamageType, injectInfectionCSS, registerInfectionFlows, initInfectionHooks, applyInfection, onRenderActorSheetInfection } from "./bonuses/infection.js";
+import { injectInfectionSchemaField, injectInfectionDamageType, registerInfectionFlows, initInfectionHooks, applyInfection, onRenderActorSheetInfection } from "./bonuses/infection.js";
 
 // Token Action HUD
 import { registerTokenStatBarSettings, initTokenStatBar, ExtraBarsAPI, reinjectAutoBarsForActor } from "./tah/tokenStatBar.js";
 import { initConsumeFeedback } from "./tah/consume-feedback.js";
 import { registerTokenStatHintSettings, initTokenStatHint } from "./tah/tokenStatHint.js";
+import { registerIntelSettings, initIntel } from "./tools/intel.js";
 import { registerCarouselSettings, initCarousel } from "./carousel/carousel.js";
 
 // FX
@@ -234,7 +245,7 @@ import { initAutoFocus, registerCardFocusFlags } from "./tools/auto-focus.js";
 import { dedupeWorldSettings } from "./setup/settings-dedupe.js";
 
 // Setup
-import { injectDisabledSchemaField, registerDisabledFlowSteps, registerPermanentStatusFlowSteps, onRenderActorSheet, onRenderItemSheet, injectDisabledCSS, ItemDisabledAPI, registerExtraTrackableAttributes, registerMeleeCoverFix, patchStatRollCardTemplate, initCustomFlowDispatch, registerUseAmmoFlow, repairLCPData, TriggerUseAmmoFlow, wrapInitTechAttackData, wrapInitAttackData, wrapSetDamageTags, registerNonTechAttackStep } from "./setup/lancer-modif.js";
+import { injectDisabledSchemaField, registerDisabledFlowSteps, registerPermanentStatusFlowSteps, onRenderActorSheet, onRenderItemSheet, ItemDisabledAPI, registerExtraTrackableAttributes, registerMeleeCoverFix, patchStatRollCardTemplate, initCustomFlowDispatch, registerUseAmmoFlow, repairLCPData, registerLcpFixesReminder, TriggerUseAmmoFlow, wrapInitTechAttackData, wrapInitAttackData, wrapSetDamageTags, registerNonTechAttackStep } from "./setup/lancer-modif.js";
 import { registerSettingsMenus, LancerAutomationsConfig } from "./setup/settingsMenus.js";
 import { registerSettings, getBoostOfferMode } from "./setup/settings-register.js";
 import { registerTourBootstrap, startConfigTour, startActivationManagerTour } from "./setup/tour.js";
@@ -270,6 +281,9 @@ import { MovementCapTests } from "../tests/movement-cap.js";
 import { FlowQueueTests } from "../tests/flow-queue.js";
 import { StructStressTests } from "../tests/struct-stress.js";
 import { V3LimitsTests } from "../tests/v3-limits.js";
+import { LADialog } from "./tools/la-dialog.js";
+import { resetItemSetup, resetActorSetup, resetChangedSetups, confirmSetupReset } from "./activations/setup-reset.js";
+import { preloadLATemplates, renderLATemplateSync } from "./tools/template-utils.js";
 
 // Eager registrations (all imports above evaluate first)
 registerAccDiffTargetButton();
@@ -517,6 +531,7 @@ function insertModuleFlowSteps(flowSteps, flows)
     wrapApplySelfHeat(flowSteps);
     wrapUpdateOverchargeActor(flowSteps);
     wrapApplyOverkillHeat(flowSteps);
+    wrapOverchargeChoice(flowSteps);
     wrapShowDamageHUD(flowSteps);
     // Fragment Signal's tech title gets clobbered without this
     wrapInitTechAttackData(flowSteps);
@@ -564,17 +579,13 @@ function openResetMovementDialog(token)
 {
     if (!token)
         return;
-    new Dialog({
+    new LADialog({
         title: localizeFormat('LA.dialogTitle.movementHistoryFor', { name: token.name }),
-        content: `
-            <div class="lancer-dialog-header">
-                <h2 class="lancer-dialog-title">${localize('LA.movement.historyTitle')}</h2>
-                <p class="lancer-dialog-subtitle">${token.name}</p>
-            </div>
-            <div class="form-group">
-                <p>${localize('LA.movement.historyPrompt')}</p>
-            </div>
-        `,
+        content: renderLATemplateSync('main/movement-history.html', {
+            title: localize('LA.movement.historyTitle'),
+            name: token.name,
+            prompt: localize('LA.movement.historyPrompt'),
+        }),
         buttons: {
             revertOne: {
                 icon: '<i class="fas fa-step-backward"></i>',
@@ -604,14 +615,18 @@ function openResetMovementDialog(token)
 Hooks.on('init', () =>
 {
     console.log('lancer-automations | Init');
+    preloadLATemplates();
     initDowntimeItems(); // Downtime activity item sub-type + sheet
     registerSettings();
     registerStatusFXSettings(); // StatusFX settings + config menu
     registerSettingsMenus(); // Grouped Activations / Combat / Deployables menus
     registerOnboardingBootstrap(); // Setup wizard (runs before the tour)
+    registerLcpFixesReminder();
     registerTourBootstrap();
     registerTokenStatBarSettings(); // Custom token stat bar (standalone setting)
     registerTokenStatHintSettings(); // Hover stat-hint popup
+    registerIntelSettings();
+    initIntel();
     registerCarouselSettings();
     registerIsoSettings(); // Isometric-perspective compat toggles
     registerFlowStatePersistence();
@@ -630,13 +645,12 @@ Hooks.on('init', () =>
     initDestroyedMeshGuard();
     initCombatBoosterMarkerGuard();
     injectDisabledSchemaField();
-    injectDisabledCSS(); // Item Disabled system
     injectInfectionSchemaField();
 
     if (getModuleSetting('enableInfectionDamageIntegration'))
     {
         injectInfectionDamageType(); // Add "Infection" to DamageField choices
-        injectInfectionCSS(); // Infection damage icon + color
+        document.body.classList.add('la-infection-damage');
     }
 
     injectPerFrequencySchemaFields();
@@ -860,6 +874,7 @@ Hooks.once('ready', async () =>
 
                 const sceneId = operation.parent.id;
                 const deletedIds = new Set(tokens.map(token => token.id));
+
                 for (const combat of game.combats)
                 {
                     if (combat.scene && combat.scene.id !== sceneId)
@@ -867,7 +882,8 @@ Hooks.once('ready', async () =>
 
                     const updates = [];
                     const deletions = [];
-                    for (const combatant of combat.combatants)
+
+                    for (const combatant of /** @type {Iterable<any>} */ (combat.combatants))
                     {
                         if (combatant.sceneId !== sceneId || !deletedIds.has(combatant.tokenId))
                             continue;
@@ -957,6 +973,7 @@ Hooks.once('ready', async () =>
     initStatusIconHover();
     initStatusCounter();
     initV3TimedDefenses();
+    initActionCosts();
     if (game.modules.get('status-halo')?.active && getModuleSetting('statusHalo'))
         ui.notifications.warn(localize('LA.notify.lancerAutomationsTheStatusIconHaloSetting'));
 
@@ -1292,6 +1309,7 @@ function getUserHelper(name)
 }
 
 const builtinStartups = [];
+let automationsRegistered = false;
 
 function registerBuiltinStartup(entry)
 {
@@ -1303,6 +1321,12 @@ async function syncBuiltinStartups()
     AutomationManager.builtinStartups = [];
     let persistentScripts = AutomationManager.getStartupScripts();
     let persistentChanged = false;
+
+    if (persistentScripts.some(script => script.id === 'builtin-lasossis-items'))
+    {
+        persistentScripts = persistentScripts.filter(script => script.id !== 'builtin-lasossis-items');
+        persistentChanged = true;
+    }
 
     for (const entry of builtinStartups)
     {
@@ -1369,14 +1393,6 @@ function runStartupScripts(api)
 }
 
 registerBuiltinStartup({
-    id: 'builtin-lasossis-items',
-    settingKey: 'enableLaSossisItems',
-    name: "LaSossis's Items",
-    description: localize('LA.main.lasossisSItemActivations'),
-    filePath: 'startups/itemActivations.js'
-});
-
-registerBuiltinStartup({
     id: 'builtin-lasossis-personal',
     settingKey: 'enablePersonalStuff',
     name: "LaSossis's Personal Stuff",
@@ -1415,6 +1431,7 @@ Hooks.on('ready', async () =>
         ...ExtraBarsAPI,
         ...ExtraConfigAPI,
         applyInfection,
+        playBasicAttackFX,
         openExtrasDialog,
         openItemLaMenu,
         getItemAttachmentChips: itemAttachmentChips,
@@ -1434,6 +1451,7 @@ Hooks.on('ready', async () =>
         getMoveDataList,
         getMovementCap,
         getMovementBands,
+        hasMovementTrait: tokenHasMovementTrait,
         isPositionChange,
         tokenSpeed,
         laTokenHeight,
@@ -1446,15 +1464,22 @@ Hooks.on('ready', async () =>
         increaseMovementCap,
         recordBoostCast,
         recordMovementExtra,
+        hasBoostExtra,
         initMovementCap,
         actionFX,
         playBurstFX: actionFX.playBurstFX,
         processEffectConsumption,
         handleTrigger,
         dispatchCustomTrigger,
+        isAutomationEnabled: (target) => AutomationManager.isAutomationEnabled(target),
+        setAutomationEnabled: (target, enabled) => AutomationManager.setAutomationEnabled(target, enabled),
+        toggleAutomation: (target) => AutomationManager.toggleAutomation(target),
         checkOnInitAutomations,
         // LEGACY NAME, kept for user scripts. See the note on AutomationManager.
         checkOnInitReactions: checkOnInitAutomations,
+        resetItemSetup,
+        resetActorSetup,
+        resetChangedSetups,
         isPilotToken,
         registerUserHelper,
         getUserHelper,
@@ -1462,6 +1487,7 @@ Hooks.on('ready', async () =>
         getActiveGMId,
         getTokenOwnerUserId,
         toggleReinforcementBar,
+        openBattleArchive,
         toggleLeaving,
         scheduleReinforcement,
         getReinforcements,
@@ -1480,6 +1506,12 @@ Hooks.on('ready', async () =>
         isCurrentTurnActive,
         hasTurnAvailable,
         hasLineOfSight,
+        hideCheck,
+        showHideCard,
+        seenByHostiles,
+        hiddenFromActor,
+        loseHiddenLine,
+        revealHidden,
         snapTokenCenter,
         getOccupiedCenters,
         getHexCenter,
@@ -1503,6 +1535,7 @@ Hooks.on('ready', async () =>
         token.renderFlags?.set?.({ refreshRuler: true });
     // wait one tick so initFlowQueue ends up the outermost wrap on game.lancer.flowSteps
     setTimeout(initFlowQueue, 0);
+    setTimeout(initGroupedStatRolls, 0);
     // after initFlowQueue so the measure auto-close wraps outermost (closes before HUD pulses)
     setTimeout(initAdvancedMeasureAutoClose, 0);
 
@@ -1516,8 +1549,18 @@ Hooks.on('ready', async () =>
     initGrappleTether();
     initArrivalFx();
     await syncBuiltinStartups();
+    if (getModuleSetting('enableLaSossisDefault') !== false)
+        await loadAutomationTree(game.modules.get(MODULE_ID).api, 'item', 'LA - Item (v2 LCP)', ITEM_FILES);
+    if (getModuleSetting('enableLaSossisItems'))
+        await loadAutomationTree(game.modules.get(MODULE_ID).api, 'extra', 'LaSossis - Item Extra (v2 LCP)', EXTRA_FILES);
     runStartupScripts(game.modules.get(MODULE_ID).api);
     Hooks.callAll('lancer-automations.ready', game.modules.get(MODULE_ID).api);
+    automationsRegistered = true;
+    if (isExecutorGM())
+    {
+        for (const token of canvas.tokens?.placeables ?? [])
+            await resetChangedSetups(token);
+    }
     runDeprecationScans();
 
     registerExtraTrackableAttributes();
@@ -1532,6 +1575,7 @@ Hooks.on('ready', async () =>
     initAutoStruct();
     initCombatBannerFit();
     initDamageCalcWrapper();
+    initForcedDice();
     if (getModuleSetting('enableInfectionDamageIntegration'))
         initInfectionHooks();
     initConstantStatHooks();
@@ -1864,17 +1908,20 @@ function _openLaSheetMenu(app)
     const isPrototype = !isItem && !app.token && !target.token;
     const { bonusCount, statusCount, extraActionCount, extraDepCount, extraBarCount, extraConfigConfigured } = _laSheetCounts(target);
 
-    const row = (count, label) => `<div style="display:flex;justify-content:space-between;padding:2px 0;">
-        <span style="color:var(--la-ink-dim);">${label}</span>
-        <span style="font-weight:bold;color:${count > 0 ? 'var(--primary-color)' : 'var(--la-ink-dim)'};">${count}</span>
-    </div>`;
-
-    const stateRow = (on, label) => `<div style="display:flex;justify-content:space-between;padding:2px 0;">
-        <span style="color:var(--la-ink-dim);">${label}</span>
-        <span style="color:${on ? 'var(--primary-color)' : 'var(--la-ink-dim)'};">${on ? '<i class="fas fa-check"></i>' : '—'}</span>
-    </div>`;
-
+    const row = (count, label) => ({ label, count, on: count > 0 });
     const subtitleSuffix = isItem ? ' (item)' : isPrototype ? ' (prototype)' : '';
+
+    /** @type {Array<{label: string, count?: number, state?: boolean, on: boolean}>} */
+    const rows = [
+        row(bonusCount, 'Bonuses'),
+        row(statusCount, 'Statuses / Effects'),
+        row(extraActionCount, 'Extra Actions'),
+        row(extraDepCount, 'Extra Deployables'),
+        row(extraBarCount, 'Extra Resources'),
+    ];
+
+    if (isItem)
+        rows.push({ label: 'Extra Config', state: true, on: extraConfigConfigured > 0 });
 
     const buttons = {
         extras: {
@@ -1904,22 +1951,15 @@ function _openLaSheetMenu(app)
         };
     }
 
-    new Dialog({
+    buttons.resetSetup = {
+        icon: '<i class="fas fa-rotate-left"></i>',
+        label: localize('LA.setupReset.button'),
+        callback: () => confirmSetupReset(target),
+    };
+
+    new LADialog({
         title: localize('LA.dialogTitle.lancerAutomations'),
-        content: `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">LANCER AUTOMATIONS</div>
-                <div class="lancer-dialog-subtitle">${target.name}${subtitleSuffix}</div>
-            </div>
-            <div style="margin:8px 4px 10px;padding:8px 10px;background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);border:1px solid var(--la-edge);border-radius:3px;font-size:0.88em;">
-                ${row(bonusCount, 'Bonuses')}
-                ${row(statusCount, 'Statuses / Effects')}
-                ${row(extraActionCount, 'Extra Actions')}
-                ${row(extraDepCount, 'Extra Deployables')}
-                ${row(extraBarCount, 'Extra Resources')}
-                ${isItem ? stateRow(extraConfigConfigured > 0, 'Extra Config') : ''}
-            </div>
-        `,
+        content: renderLATemplateSync('main/sheet-menu.html', { name: target.name, suffix: subtitleSuffix, rows }),
         buttons,
     }, { classes: ['lancer-dialog-base', 'lancer-no-title'] }).render(true);
 }
@@ -2021,7 +2061,9 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
 
             let tagsHtml = '';
 
-            const CONCRETE_DMG_TYPES = ['kinetic', 'energy', 'explosive', 'burn', 'heat'];
+            const CONCRETE_DMG_TYPES = ['kinetic', 'energy', 'explosive', 'burn'];
+            const OUTSIDE_ALL_TYPES = new Set(['heat', 'infection']);
+            const coversAll = (types) => types.has('all') || types.has('variable') || CONCRETE_DMG_TYPES.every(type => types.has(type));
             const capitalize = (type) => type.charAt(0).toUpperCase() + type.slice(1);
 
             const chip = (tooltip, icon) => tagsContainer.find(`span[data-tooltip="${tooltip}"]`).length
@@ -2051,19 +2093,19 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
 
             const immuneTypes = judgedTypes(getImmunityBonuses(actor, "damage"), targetResult?.laImmunity);
 
-            if (immuneTypes.has('all') || immuneTypes.has('variable') || CONCRETE_DMG_TYPES.every(type => immuneTypes.has(type)))
+            const immuneAll = coversAll(immuneTypes);
+            if (immuneAll)
                 tagsHtml += chip('Immune to All', 'mdi mdi-shield');
-            else
+
+            immuneTypes.forEach(damageType =>
             {
-                immuneTypes.forEach(damageType =>
-                {
+                if (!immuneAll || OUTSIDE_ALL_TYPES.has(damageType))
                     tagsHtml += chip(`Immune to ${typeLabel(damageType)}`, 'mdi mdi-shield');
-                });
-            }
+            });
 
             const resistTypes = new Set();
 
-            for (const type of [...CONCRETE_DMG_TYPES, 'infection'])
+            for (const type of [...CONCRETE_DMG_TYPES, ...OUTSIDE_ALL_TYPES])
             {
                 if (actor.system?.resistances?.[type])
                     resistTypes.add(type);
@@ -2071,29 +2113,28 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
 
             judgedTypes(getResistanceBonuses(actor), targetResult?.laResistance).forEach(damageType => resistTypes.add(damageType));
 
-            if (resistTypes.has('all') || resistTypes.has('variable') || CONCRETE_DMG_TYPES.every(type => resistTypes.has(type)))
-                tagsHtml += chip('Resist All', 'mdi mdi-shield-half-full');
-            else
+            const resistAll = coversAll(resistTypes);
+            if (resistAll)
+                tagsHtml += chip('Resist All Damage', 'mdi mdi-shield-half-full');
+
+            resistTypes.forEach(damageType =>
             {
-                resistTypes.forEach(damageType =>
-                {
-                    const capitalizedType = typeLabel(damageType);
-                    if (!tagsContainer.find(`span[data-tooltip="Resistance to ${capitalizedType}"]`).length)
-                        tagsHtml += chip(`Resist ${capitalizedType}`, 'mdi mdi-shield-half-full');
-                });
-            }
+                const capitalizedType = typeLabel(damageType);
+                if ((!resistAll || OUTSIDE_ALL_TYPES.has(damageType)) && !tagsContainer.find(`span[data-tooltip="Resistance to ${capitalizedType}"]`).length)
+                    tagsHtml += chip(`Resist ${capitalizedType}`, 'mdi mdi-shield-half-full');
+            });
 
             const vulnerableTypes = judgedTypes(getVulnerabilityBonuses(actor), targetResult?.laVulnerability);
 
-            if (vulnerableTypes.has('all') || vulnerableTypes.has('variable') || CONCRETE_DMG_TYPES.every(type => vulnerableTypes.has(type)))
+            const vulnerableAll = coversAll(vulnerableTypes);
+            if (vulnerableAll)
                 tagsHtml += chip('Vulnerable to All', 'mdi mdi-shield-alert');
-            else
+
+            vulnerableTypes.forEach(damageType =>
             {
-                vulnerableTypes.forEach(damageType =>
-                {
+                if (!vulnerableAll || OUTSIDE_ALL_TYPES.has(damageType))
                     tagsHtml += chip(`Vulnerable to ${typeLabel(damageType)}`, 'mdi mdi-shield-alert');
-                });
-            }
+            });
 
             if (tagsHtml)
             {
@@ -2125,11 +2166,7 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
 
             if (!Number.isNaN(rollTotal) && rollTotal >= 20)
             {
-                hitChip.css({
-                    'background-color': '#eab308',
-                    'color': '#000',
-                    'border-color': '#ca8a04'
-                });
+                hitChip.addClass('la-hit-chip--crit-immune');
                 hitChip.attr('data-tooltip', 'Immune to Critical Hits');
             }
         }
@@ -2272,11 +2309,13 @@ Hooks.on('combatTurnChange', (combat, prior, current) =>
             if (token)
             {
                 clearMoveData(token.document.id);
+
                 for (const deployable of deployablesOf([token.document.id]).filter(owned => movesOnItsOwn(owned)))
                 {
                     clearMoveData(deployable.document.id);
                     await deployable.document.clearMovementHistory();
                 }
+
                 await handleTrigger('onTurnStart', { triggeringToken: token });
             }
 
@@ -2666,6 +2705,7 @@ Hooks.on('createToken', (tokenDocument, options, userId) =>
     setTimeout(async () =>
     {
         await waitForTokenTemplateSync(tokenDocument.id);
+        await resetChangedSetups(token);
         checkOnInitAutomations(token);
         handleManualDeployLink(tokenDocument);
         handleTrigger('onTokenCreated', { triggeringToken: token });
@@ -2701,6 +2741,14 @@ Hooks.on('canvasReady', () =>
 {
     if (getModuleSetting('enableWrecks'))
         canvasReadyWreck();
+});
+
+Hooks.on('canvasReady', async () =>
+{
+    if (!isExecutorGM() || !automationsRegistered)
+        return;
+    for (const token of canvas.tokens?.placeables ?? [])
+        await resetChangedSetups(token);
 });
 Hooks.on('createToken', (tokenDoc, options, userId) =>
 {
@@ -2775,7 +2823,8 @@ Hooks.on('renderSettings', (app, html) =>
     divider.textContent = localize('LA.moduleTitle');
     const overviewButton = makeBtn('lancer-automations-overview', 'fa-cog', 'Lancer Automations');
     const managerButton = makeBtn('lancer-automations-manager', 'fa-tasks', 'Automation Manager');
-    settingsSection.append(divider, overviewButton, managerButton);
+    const archiveButton = makeBtn('lancer-automations-archive', 'fa-box-archive', localize('LA.battleArchive.windowTitle'));
+    settingsSection.append(divider, overviewButton, managerButton, archiveButton);
 
     overviewButton.addEventListener('click', (ev) =>
     {
@@ -2786,6 +2835,11 @@ Hooks.on('renderSettings', (app, html) =>
     {
         ev.preventDefault();
         new AutomationConfig().render(true);
+    });
+    archiveButton.addEventListener('click', (ev) =>
+    {
+        ev.preventDefault();
+        openBattleArchive();
     });
 });
 

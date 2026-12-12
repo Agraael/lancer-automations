@@ -8,18 +8,22 @@ import {
 import { rollHitCritChance } from '../interactive/canvas-helpers.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
-import { buildTargetingUI, aoeRanges, clearAllAttackShapes, injectWhenReady, targetInfoAllowed, targetInfoAllowedFor, UNKNOWN_CHANCE, TARGETING_SECTION_HTML } from './targeting-ui.js';
+import { buildTargetingUI, aoeRanges, clearAllAttackShapes, injectWhenReady, targetInfoAllowed, targetInfoAllowedFor, UNKNOWN_CHANCE, targetingSectionHtml } from './targeting-ui.js';
 import { weaponTypeIcon } from '../tah/item-helpers.js';
 import { accDiffTargetInvisible } from '../combat/grid-helpers.js';
 import { laInstallRollCardTags } from '../bonuses/roll-card-rows.js';
+import { hiddenMapLabel } from '../combat/hidden-targets.js';
 import { laInstallRollCardHeader } from './roll-card-header.js';
 import { getPlacedAreas } from '../interactive/tools/pickAreaTargetToggle.js';
 
 function buildHitChanceFor(state)
 {
-    if (!targetInfoAllowed())
-        return null;
+    const attacker = state?.actor?.getActiveTokens?.()[0] ?? null;
+    return hiddenMapLabel(targetInfoAllowed() ? hitChanceFor(state) : null, attacker, { state, attack: true });
+}
 
+function hitChanceFor(state)
+{
     return (token) =>
     {
         const accDiff = state?.data?.acc_diff;
@@ -117,7 +121,7 @@ async function injectButton(state, $form)
 
     if (!$row.length)
     {
-        const $section = $(htmlToElement(TARGETING_SECTION_HTML));
+        const $section = $(htmlToElement(targetingSectionHtml()));
         const $footer = $form.find('.accdiff-footer').first();
 
         if ($footer.length)

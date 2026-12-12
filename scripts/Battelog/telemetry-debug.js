@@ -3,6 +3,8 @@ import { getLAFlag, getLAFlags } from '../tools/flag-utils.js';
 import { EVENT_TYPES } from './combat-telemetry.js';
 import { liveDestroyed } from './kill-attribution.js';
 import { escapeHtml as _escape, localize } from '../tools/string-utils.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const BUCKET_COLOR = {
     players: '#7bd3ff',
@@ -66,25 +68,22 @@ function _contentHtml()
         return '<p class="battelog-debug-empty">No telemetry-flagged combat. Enable the Battle Log and start a combat.</p>';
 
     const picker = combats.length > 1
-        ? `<select class="battelog-debug-combat">${combats.map(entry =>
-            `<option value="${entry.id}" ${entry.id === combat.id ? 'selected' : ''}>${_escape(entry.scene?.name ?? entry.id)}${entry.active ? ' (active)' : ''}</option>`).join('')}</select>`
-        : '';
+        ? combats.map(entry => ({ id: entry.id, name: entry.scene?.name ?? entry.id, active: entry.active, selected: entry.id === combat.id }))
+        : null;
 
     const flat = _flatEntries(telemetry);
     const nameOf = new Map(flat.map(({ entry }) => [entry.tokenId, entry.name ?? entry.tokenId]));
     const colorOf = new Map(flat.map(({ entry, bucket }) => [entry.tokenId, BUCKET_COLOR[bucket] ?? '#888']));
 
-    const rows = flat.map(({ entry, bucket }) =>
-    {
-        const destroyed = !!liveDestroyed(entry.events);
-        return `
-            <tr>
-                <td style="color:${BUCKET_COLOR[bucket] ?? '#888'};">${_escape(bucket)}</td>
-                <td>${_escape(entry.name ?? '-')}${destroyed ? ' <i class="fas fa-skull" title="destroyed"></i>' : ''}</td>
-                <td class="battelog-debug-id" title="actorId: ${_escape(entry.actorId)}">${_escape(entry.tokenId)}</td>
-                <td style="text-align:right;">${entry.events.length}</td>
-            </tr>`;
-    }).join('');
+    const rows = flat.map(({ entry, bucket }) => ({
+        color: BUCKET_COLOR[bucket] ?? '#888',
+        bucket,
+        name: entry.name ?? '-',
+        destroyed: !!liveDestroyed(entry.events),
+        actorId: entry.actorId,
+        tokenId: entry.tokenId,
+        count: entry.events.length,
+    }));
 
     const events = flat
         .flatMap(({ entry }) => entry.events.map(event => ({ entry, event })))
@@ -94,41 +93,33 @@ function _contentHtml()
     for (const { event } of events)
         countByType.set(event.type, (countByType.get(event.type) ?? 0) + 1);
 
-    const chips = EVENT_TYPES.map(type =>
-        `<span class="battelog-debug-chip ${_hiddenTypes.has(type) ? 'off' : ''}" data-type="${type}">${type} <b>${countByType.get(type) ?? 0}</b></span>`).join('');
+    const chips = EVENT_TYPES.map(type => ({ type, off: _hiddenTypes.has(type), count: countByType.get(type) ?? 0 }));
 
     const feed = events
         .filter(({ event }) => !_hiddenTypes.has(event.type))
-        .map(({ entry, event }) => `
-            <div class="battelog-debug-line">
-                <span class="battelog-debug-round">R${event.round ?? '?'}</span>
-                <span class="battelog-debug-seq">#${event.seq ?? '-'}</span>
-                <span class="battelog-debug-type">${_escape(event.type)}</span>
-                <span class="battelog-debug-owner" style="color:${colorOf.get(entry.tokenId) ?? '#888'};">${_escape(nameOf.get(entry.tokenId) ?? entry.tokenId)}</span>
-                ${_payloadHtml(event)}
-            </div>`).join('');
+        .map(({ entry, event }) => ({
+            round: event.round ?? '?',
+            seq: event.seq ?? '-',
+            type: event.type,
+            color: colorOf.get(entry.tokenId) ?? '#888',
+            owner: nameOf.get(entry.tokenId) ?? entry.tokenId,
+            payload: _payloadHtml(event),
+        }));
 
-    return `
-        <div class="battelog-debug-head">
-            ${picker}
-            <span>ROUND ${combat.round ?? 0} · SEQ ${telemetry.seq ?? 0} · ${events.length} EVENTS</span>
-            <span class="battelog-debug-tools">
-                <a class="battelog-debug-copy" title="Copy raw telemetry JSON"><i class="fas fa-copy"></i></a>
-                <a class="battelog-debug-refresh" title="Refresh"><i class="fas fa-rotate"></i></a>
-            </span>
-        </div>
-        <table class="battelog-debug-table">
-            <thead><tr><th>bucket</th><th>name</th><th>tokenId</th><th style="text-align:right;">events</th></tr></thead>
-            <tbody>${rows}</tbody>
-        </table>
-        <div class="battelog-debug-chips">${chips}</div>
-        <div class="battelog-debug-feed">${feed || '<div class="battelog-debug-empty">No events yet.</div>'}</div>
-    `;
+    return renderLATemplateSync('battelog/telemetry-debug.html', {
+        combats: picker,
+        round: combat.round ?? 0,
+        seq: telemetry.seq ?? 0,
+        eventCount: events.length,
+        rows,
+        chips,
+        feed,
+    });
 }
 
 function _rerender()
 {
-    const body = _dialog?.element?.[0]?.querySelector?.('.battelog-debug-body');
+    const body = _dialog?.element?.querySelector('.battelog-debug-body');
     if (!body)
         return;
 
@@ -153,7 +144,7 @@ export function openTelemetryDebugWindow()
 {
     if (_dialog)
     {
-        _dialog.bringToTop?.();
+        _dialog.bringToFront();
         _rerender();
         return _dialog;
     }
@@ -161,7 +152,7 @@ export function openTelemetryDebugWindow()
     const hookId = Hooks.on('updateCombat', _onCombatChange);
     const deleteHookId = Hooks.on('deleteCombat', () => _rerender());
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.battleLogTelemetryDebug'),
         content: `<div class="battelog-debug-body">${_contentHtml()}</div>`,
         buttons: {

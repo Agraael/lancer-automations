@@ -4,7 +4,7 @@ const FIXED_STATUS_GROUPS = {
     conditions: ['immobilized', 'impaired', 'jammed', 'lockon', 'shredded', 'slow', 'stunned', 'dazed'],
     statuses: ['dangerzone', 'downandout', 'engaged', 'exposed', 'hidden', 'invisible', 'intangible', 'prone', 'shutdown', 'overheated', 'hiddeninvis'],
     cover: ['cover_hard', 'cover_soft'],
-    resistances: ['resistance_burn', 'resistance_energy', 'resistance_explosive', 'resistance_heat', 'resistance_kinetic', 'resistance_all'],
+    resistances: ['resistance_burn', 'resistance_energy', 'resistance_explosive', 'resistance_heat', 'resistance_kinetic', 'resistance_all', 'resistance_infection'],
     movement: ['flying', 'hover', 'straight_line', 'climber', 'falling', 'surefoot', 'terrain_immunity', 'immovable', 'disengage'],
     combat: ['aided', 'bolster', 'brace', 'bulwark', 'guardian', 'grappled', 'grappling', 'overshield', 'phasing', 'throttled', 'blinded', 'blind', 'datalinked'],
     mechState: ['burn', 'infection', 'cascading', 'core_power_active', 'reactor_meltdown', 'destroyed'],
@@ -45,4 +45,14 @@ export function statusGroupKey(statusId)
     if (itemType === 'status')
         return 'statuses';
     return FIXED_GROUP_BY_ID.get(statusId) ?? (itemType === 'effect' ? 'effects' : 'other');
+}
+
+/**
+ * True when the status id is a Lancer condition (Immobilized, Impaired, Jammed, Lock On, Shredded, Slowed, Stunned...).
+ * @param {string} statusId
+ * @returns {boolean}
+ */
+export function isConditionStatus(statusId)
+{
+    return statusGroupKey(statusId) === 'conditions';
 }

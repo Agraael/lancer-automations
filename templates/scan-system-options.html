@@ -9,24 +9,24 @@
         <span>{{localize "LA.scanUi.systemOptions.theChatCardAlwaysPostsToggle"}}</span>
     </div>
 
-    <div class="lancer-toggle-card active" data-create-journal="true" style="margin-top:12px;">
+    <div class="lancer-toggle-card active la-scan-journal-toggle" data-create-journal="true">
         <div class="lancer-toggle-card-icon"><i class="fas fa-check-square"></i></div>
         <div class="lancer-toggle-card-text">
             {{localize "LA.scanUi.systemOptions.createJournalEntry"}}
-            <div style="font-size:0.8em;font-weight:normal;opacity:0.7;margin-top:2px;">{{localize "LA.scanUi.systemOptions.updatesTheExistingEntryIfOne"}}</div>
+            <div class="la-scan-toggle-hint">{{localize "LA.scanUi.systemOptions.updatesTheExistingEntryIfOne"}}</div>
         </div>
     </div>
 
-    <div class="la-scan-custom-name" style="margin-top:8px;">
-        <label for="la-scan-custom-name" style="display:block;font-size:0.85em;font-weight:600;margin-bottom:4px;">{{localize "LA.scanUi.systemOptions.customJournalNameOptional"}}</label>
-        <input id="la-scan-custom-name" type="text" name="custom-journal-name" placeholder="Leave blank to use target name" style="width:100%;padding:6px 8px;border:1px solid #999;border-radius:3px;background:#fff;">
+    <div class="la-scan-custom-name">
+        <label for="la-scan-custom-name" class="la-scan-field-label">{{localize "LA.scanUi.systemOptions.customJournalNameOptional"}}</label>
+        <input id="la-scan-custom-name" type="text" name="custom-journal-name" placeholder="Leave blank to use target name" class="la-scan-name-input">
 
-        <div class="la-scan-owner-section" style="margin-top:10px;">
-            <div class="la-scan-owner-summary" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border:1px solid #999;border-radius:3px;background:#f7f7f7;">
-                <span class="la-scan-owner-summary-text" style="font-size:0.9em;">{{defaultOwnershipSummary}}</span>
-                <button type="button" class="la-scan-owner-toggle" style="padding:3px 10px;font-size:0.85em;">{{localize "LA.scanUi.systemOptions.customOwnership"}}</button>
+        <div class="la-scan-owner-section">
+            <div class="la-scan-owner-summary">
+                <span class="la-scan-owner-summary-text">{{defaultOwnershipSummary}}</span>
+                <button type="button" class="la-scan-owner-toggle">{{localize "LA.scanUi.systemOptions.customOwnership"}}</button>
             </div>
-            <div class="la-scan-owner-grid-wrap" style="display:none;margin-top:8px;">
+            <div class="la-scan-owner-grid-wrap" style="display:none;">
                 <div class="la-scan-owner-header">{{localize "LA.scanUi.systemOptions.ownership"}}</div>
                 <div class="la-scan-owner-grid">
                     {{#each ownerRows}}

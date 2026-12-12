@@ -2,6 +2,7 @@ import { startPickCard } from "./pick-card.js";
 import { localize, localizeFormat, escapeHtml } from "../tools/string-utils.js";
 import { laPositionPopup } from "./detail-renderers.js";
 import { toggleDetailPopup, invadePopupOptions } from "../tah/hud-popups.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 export const invadeTargetKey = token => token?.document?.uuid ?? token?.uuid ?? '';
 
@@ -81,11 +82,10 @@ export function chooseInvadePerTarget(actor, { targets, options, preview = false
             let line = localize('LA.invade.miss');
             if (entry.hit)
                 line = set ? escapeHtml(set.name) : localize('LA.invade.choose');
-            const head = entry.hit ? ` data-head="target" data-key="${key}"` : '';
-            return `<div class="${classes}"${head}><img src="${entry.token?.document?.texture?.src ?? ''}" alt=""><b>${escapeHtml(entry.token?.name ?? '')}</b><i>${line}</i></div>`;
-        }).join('');
+            return { classes, head: entry.hit, key, src: entry.token?.document?.texture?.src ?? '', name: entry.token?.name ?? '', line };
+        });
 
-        return `<div class="la-pick-targets">${chips}</div><div class="la-pick-strip-tools"><button type="button" class="la-pick-same" data-head="same"${assign.has(active) ? '' : ' disabled'}><i class="fas fa-clone"></i> ${localize('LA.invade.sameForAll')}</button></div>`;
+        return renderLATemplateSync('interactive/invade-strip.html', { chips, same: assign.has(active), sameLabel: localize('LA.invade.sameForAll') });
     };
 
     const update = (card) =>

@@ -3,7 +3,7 @@ import { getModuleSetting } from "../tools/settings-utils.js";
 import { localize } from "../tools/string-utils.js";
 import { startChoiceCard, getActiveGMId } from "../interactive/index.js";
 import { handleTrigger } from "../activations/automation-engine.js";
-import { updateStructure } from "../tools/wreck.js";
+import { updateStructure, playDeployableDestruction } from "../tools/wreck.js";
 import { isDangerZoneHeat } from "../utils/lancer-token.js";
 
 const previousHeatValues = new Map();
@@ -382,6 +382,7 @@ Hooks.on('updateActor', async (actor, change, options, userId) =>
         && game.userId === userId)
     {
         console.log(`lancer-automations | Deployable ${token.name} destroyed (HP <= 0)`);
+        await playDeployableDestruction(token);
         if (game.combat && token.combatant)
             await game.combat.combatants.get(token.combatant._id)?.delete();
         await token.document.delete();

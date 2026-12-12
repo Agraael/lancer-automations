@@ -1,0 +1,21 @@
+<div class="lancer-dialog-header la-tool-header is-roomy">
+    <h1 class="lancer-dialog-title">Find Item</h1>
+    <p class="lancer-dialog-subtitle">Search for an item by name or filter by category. Click <i class="fas fa-copy"></i> to copy LID.</p>
+</div>
+<div class="lancer-search-container la-ib-search">
+    <div class="la-ib-query">
+        <i class="fas fa-search lancer-search-icon"></i>
+        <input type="text" id="item-search" placeholder="{{{searchPlaceholder}}}">
+    </div>
+    <select id="type-filter">
+        <option value="">All Types</option>
+        {{#each types}}<option value="{{{value}}}">{{{label}}}</option>{{/each}}
+    </select>
+    <label class="la-ib-showall"{{#unless hasTokens}} title="Select a token first"{{/unless}}>
+        <input type="checkbox" id="item-browser-tokens"{{#unless hasTokens}} disabled{{/unless}}> Selected tokens
+    </label>
+    <label class="la-ib-showall">
+        <input type="checkbox" id="show-all-items"> Show all
+    </label>
+</div>
+<div id="item-list">{{> "modules/lancer-automations/templates/tools/item-browser-results.html" hint=true}}</div>

@@ -1,0 +1,5 @@
+{{#each tokens}}<div class="la-knockback-item {{{statusClass}}} {{{activeClass}}}" data-token-index="{{@index}}">
+    <img src="{{{src}}}" class="la-kb-img">
+    <span class="la-kb-name">{{{name}}}{{#if immovable}}<span title="Immovable" class="la-kb-immovable"></span>{{/if}}</span>
+    <span class="la-kb-status">{{#if moved}}<i class="fas fa-check la-kb-done"></i>{{else}}<i class="fas fa-arrow-right"></i>{{/if}}</span>
+</div>{{/each}}

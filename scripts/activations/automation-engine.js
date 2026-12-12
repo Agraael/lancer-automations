@@ -1,6 +1,6 @@
 import { AutomationManager, stringToFunction, stringToAsyncFunction, ACTIVATION_TRIGGERS, BUILT_IN_TRIGGERS, declaredActionType } from "./automation-manager.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
-import { getLAFlag, getLAFlags } from "../tools/flag-utils.js";
+import { getLAFlag, getLAFlags, setLAFlag } from "../tools/flag-utils.js";
 import { MODULE_ID, PILOT_LINKED_ITEM_TYPES, RUNS_ON_CHOICES } from "../tools/constants.js";
 import { displayAutomationPopup, activateAutomation } from "./automation-ui.js";
 import { runInFlowBody } from "./flow-queue.js";
@@ -15,6 +15,8 @@ import { isEnvironmentActor } from "../tools/template-actors.js";
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { trackerSnapshot } from '../combat/action-extras.js';
 import { billingActor, fightsThroughOwner } from '../interactive/deployable-owner.js';
+import { getItemStatus } from '../tah/item-helpers.js';
+import { actionSubKey, rankSubKey, traitSubKey } from '../combat/per-frequency-tags.js';
 let automationDebounceTimer = null;
 let automationQueue = [];
 const AUTOMATION_DEBOUNCE_MS = 100;
@@ -240,6 +242,32 @@ Hooks.on('canvasReady', () =>
 });
 Hooks.on('lancer-automations.ready', () => checkSceneOnInitAutomations(canvas.scene));
 
+export function setupSignature(item)
+{
+    const lid = getItemLID(item);
+    const entry = lid ? AutomationManager.getAutomations(lid) : null;
+    const sources = (entry?.reactions ?? [])
+        .filter(automation => automation.enabled !== false && automation.onInit)
+        .map(automation => (typeof automation.onInit === 'function' ? automation.onInit.toString() : String(automation.onInit)));
+    if (!sources.length)
+        return '';
+
+    let hash = 5381;
+    for (const char of sources.join('\n'))
+        hash = Math.imul(hash, 33) ^ char.charCodeAt(0);
+    return (hash >>> 0).toString(36);
+}
+
+async function stampSetupSignature(item)
+{
+    if (!item?.isOwner || item.parent?.isToken)
+        return;
+
+    const signature = setupSignature(item);
+    if ((getLAFlag(item, 'setupSig') ?? '') !== signature)
+        await setLAFlag(item, 'setupSig', signature);
+}
+
 async function _checkOnInitAutomationsBody(token, filterItem = null)
 {
     const api = game.modules.get(MODULE_ID).api;
@@ -283,9 +311,11 @@ async function _checkOnInitAutomationsBody(token, filterItem = null)
                 console.error(`lancer-automations | Error executing onInit for ${item.name}:`, error);
             }
         }
+
+        await stampSetupSignature(item);
     }
 
-    const generalReactions = AutomationManager.getGeneralAutomations();
+    const generalReactions = AutomationManager.getRunnableGeneralAutomations();
 
     for (const [name, automation] of Object.entries(generalReactions))
     {
@@ -364,7 +394,7 @@ export async function checkOnMessageAutomations(token, itemLid, reactionPath, ac
     }
     else
     {
-        const generalReactions = AutomationManager.getGeneralAutomations();
+        const generalReactions = AutomationManager.getRunnableGeneralAutomations();
 
         for (const [name, automation] of Object.entries(generalReactions))
         {
@@ -475,7 +505,12 @@ function evaluateGeneralAutomation(reactionName, automation, triggerType, data, 
         const distanceToTrigger = (sourceToken && token) ? getTokenDistance(token, sourceToken) : null;
         const provokeReasons = [];
         const teleportedPast = !!data.moveInfo?.isTeleport && sourceToken?.id !== token?.id;
-        const canTriggerReaction = !teleportedPast && api.canProvokeReaction(sourceToken, token, provokeReasons);
+        const disengagedPast = !!data.moveInfo?.isDisengaged && sourceToken?.id !== token?.id;
+
+        if (disengagedPast)
+            provokeReasons.push('disengage');
+
+        const canTriggerReaction = !teleportedPast && !disengagedPast && api.canProvokeReaction(sourceToken, token, provokeReasons);
 
         if (automation.requireCanProvoke && (!canTriggerReaction || data._provokeImmunityBurned))
         {
@@ -498,7 +533,7 @@ function evaluateGeneralAutomation(reactionName, automation, triggerType, data, 
 
         const shouldTrigger = runGeneralEvaluate(automation, reactionName, triggerType, enrichedData, token, api);
         dbgAuto(shouldTrigger ? 'fire:' : 'skip:', token.name, reactionName, 'evaluate →', shouldTrigger);
-        return shouldTrigger ? enrichedData : null;
+        return shouldTrigger ? withReminderLine(enrichedData, shouldTrigger) : null;
     }
     catch (error)
     {
@@ -541,6 +576,13 @@ function runGeneralEvaluate(automation, reactionName, triggerType, enrichedData,
     return true;
 }
 
+function withReminderLine(triggerData, evaluated)
+{
+    if (typeof evaluated === 'string' && evaluated.trim())
+        return { ...triggerData, reminderLine: evaluated.trim() };
+    return triggerData;
+}
+
 // Token-shaped stand-in so cards, popups and cancel plumbing work for scene reactions.
 export function makeSceneReactor(scene)
 {
@@ -569,7 +611,7 @@ function getFlatGeneralAutomations()
         return cachedFlatGeneralAutomations;
     cachedFlatGeneralAutomations = [];
 
-    for (const [reactionName, entry] of Object.entries(AutomationManager.getGeneralAutomations()))
+    for (const [reactionName, entry] of Object.entries(AutomationManager.getRunnableGeneralAutomations()))
     {
         if (Array.isArray(entry.reactions))
         {
@@ -632,7 +674,7 @@ function evaluateSceneAutomation(reactionName, automation, triggerType, data, sc
 
         const shouldTrigger = runGeneralEvaluate(automation, reactionName, triggerType, enrichedData, sceneReactor, api);
         dbgAuto(shouldTrigger ? 'fire:' : 'skip:', sceneName, reactionName, 'evaluate →', shouldTrigger);
-        return shouldTrigger ? enrichedData : null;
+        return shouldTrigger ? withReminderLine(enrichedData, shouldTrigger) : null;
     }
     catch (error)
     {
@@ -931,6 +973,66 @@ function _warnAutomationConfigOnce(key, message)
     console.warn(`lancer-automations | ${message}`);
 }
 
+function _reactionPathData(item, reactionPath)
+{
+    if (reactionPath.startsWith("extraActions."))
+    {
+        const actionName = reactionPath.slice("extraActions.".length);
+        const extraActions = getLAFlag(item,'extraActions') || [];
+        return extraActions.find(action => action.name === actionName) ?? null;
+    }
+
+    if (reactionPath.startsWith("actions."))
+    {
+        // Lookup-by-name for deployables whose action LIDs are empty strings (name is the only key).
+        const actionName = reactionPath.slice("actions.".length);
+        const list = item.system?.actions ?? [];
+        return list.find(action => action.name === actionName) ?? null;
+    }
+
+    const pathParts = reactionPath.split(/\.|\[|\]/).filter(part => part !== "");
+    let actionData = item.system;
+
+    for (const part of pathParts)
+    {
+        if (actionData && (typeof actionData === 'object' || Array.isArray(actionData)))
+            actionData = actionData[part];
+        else
+            return null;
+    }
+
+    return actionData ?? null;
+}
+
+function _usageStatus(item, reactionPath)
+{
+    if (!reactionPath || reactionPath === "system" || reactionPath === "system.trigger" || /^profiles\[\d+\]$/.test(reactionPath))
+        return getItemStatus(item);
+
+    const rankMatch = /^ranks\[(\d+)\](?:\.actions\[(\d+)\])?$/.exec(reactionPath);
+
+    if (rankMatch)
+    {
+        const rankIdx = Number(rankMatch[1]);
+        const rank = item.system?.ranks?.[rankIdx];
+        const rankAction = rankMatch[2] == null ? null : rank?.actions?.[Number(rankMatch[2])];
+
+        if (rankAction)
+            return getItemStatus(item, rankAction, { subKey: actionSubKey(item, rankAction) ?? rankSubKey(rankIdx) });
+        return getItemStatus(item, rank, { subKey: rankSubKey(rankIdx) });
+    }
+
+    const traitMatch = /^traits\[(\d+)\]$/.exec(reactionPath);
+
+    if (traitMatch)
+    {
+        const traitIdx = Number(traitMatch[1]);
+        return getItemStatus(item, item.system?.traits?.[traitIdx], { subKey: traitSubKey(traitIdx) });
+    }
+
+    return getItemStatus(item, _reactionPathData(item, reactionPath));
+}
+
 async function checkAutomations(triggerType, data)
 {
     const allTokens = getAllSceneTokens();
@@ -1090,7 +1192,12 @@ async function checkAutomations(triggerType, data)
             {
                 const distanceToTrigger = sourceToken ? getTokenDistance(token, sourceToken) : null;
                 const provokeReasons = [];
-                const canTriggerReaction = !(data.moveInfo?.isTeleport && !isSelf) && api.canProvokeReaction(sourceToken, token, provokeReasons);
+                const disengagedPast = !!data.moveInfo?.isDisengaged && !isSelf;
+
+                if (disengagedPast)
+                    provokeReasons.push('disengage');
+
+                const canTriggerReaction = !(data.moveInfo?.isTeleport && !isSelf) && !disengagedPast && api.canProvokeReaction(sourceToken, token, provokeReasons);
                 tokenContext = { provokeReasons, canTriggerReaction, enrichedData: { ...data, distanceToTrigger, canTriggerReaction, isTarget, targetEntry: findTargetEntry(data, token) } };
             }
 
@@ -1213,46 +1320,14 @@ async function checkAutomations(triggerType, data)
 
                 if (automation.checkUsage)
                 {
-                    const sys = item.system;
-                    const tags = sys?.tags ?? [];
-                    const hasTag = tagLid => tags.some(tag => tag?.lid === tagLid);
-                    const tagVal = tagLid => Number(tags.find(tag => tag?.lid === tagLid)?.val ?? 0);
-                    const hasLoading = hasTag('tg_loading');
-                    const hasRecharge = hasTag('tg_recharge');
-                    const hasUses = sys?.uses?.max > 0;
-                    const perRoundLimit = game.combat?.started && getModuleSetting('enablePerRoundTurnTags') ? tagVal('tg_round') : 0;
-                    const perTurnLimit = game.combat?.started && getModuleSetting('enablePerRoundTurnTags') ? tagVal('tg_turn') : 0;
+                    const usage = _usageStatus(item, reactionPath);
 
-                    if (!hasLoading && !hasRecharge && !hasUses && !perRoundLimit && !perTurnLimit && (token.isOwner || game.user.isGM))
-                        _warnAutomationConfigOnce(`usage|${lid}|${automation.reactionPath || ''}`, `"${item.name}" has Check Usage enabled but no loading, recharge, limited uses, or per-round/turn tag. The check has no effect.`);
+                    if (!usage.badge && (token.isOwner || game.user.isGM))
+                        _warnAutomationConfigOnce(`usage|${lid}|${automation.reactionPath || ''}`, `"${item.name}" has Check Usage enabled but no loading, recharge, limited uses, or per-round/turn/encounter/mission counter. The check has no effect.`);
 
-                    if (hasLoading && sys?.loaded === false)
+                    if (usage.unavailable)
                     {
-                        dbgAuto('skip:', token.name, item.name, 'not loaded', { setting: 'checkUsage', value: automation.checkUsage, tag: 'tg_loading' });
-                        continue;
-                    }
-
-                    if (hasUses && sys.uses.value <= 0)
-                    {
-                        dbgAuto('skip:', token.name, item.name, 'no uses left', { setting: 'checkUsage', value: automation.checkUsage, uses: sys.uses });
-                        continue;
-                    }
-
-                    if (hasRecharge && sys?.charged === false)
-                    {
-                        dbgAuto('skip:', token.name, item.name, 'not charged', { setting: 'checkUsage', value: automation.checkUsage, tag: 'tg_recharge' });
-                        continue;
-                    }
-
-                    if (perRoundLimit > 0 && Number(sys?.uses_per_round?.value ?? 0) >= perRoundLimit)
-                    {
-                        dbgAuto('skip:', token.name, item.name, 'per-round limit reached', { setting: 'checkUsage', value: automation.checkUsage, limit: perRoundLimit, used: sys?.uses_per_round?.value });
-                        continue;
-                    }
-
-                    if (perTurnLimit > 0 && Number(sys?.uses_per_turn?.value ?? 0) >= perTurnLimit)
-                    {
-                        dbgAuto('skip:', token.name, item.name, 'per-turn limit reached', { setting: 'checkUsage', value: automation.checkUsage, limit: perTurnLimit, used: sys?.uses_per_turn?.value });
+                        dbgAuto('skip:', token.name, item.name, 'usage spent', { setting: 'checkUsage', value: automation.checkUsage, badge: usage.badge, reactionPath: automation.reactionPath || null });
                         continue;
                     }
                 }
@@ -1272,41 +1347,11 @@ async function checkAutomations(triggerType, data)
 
                     if (reactionPath && reactionPath !== "" && reactionPath !== "system" && reactionPath !== "system.trigger")
                     {
-                        let actionData = null;
+                        let actionData = _reactionPathData(item, reactionPath);
 
-                        if (reactionPath.startsWith("extraActions."))
-                        {
-                            const actionName = reactionPath.slice("extraActions.".length);
-                            const extraActions = getLAFlag(item,'extraActions') || [];
-                            actionData = extraActions.find(action => action.name === actionName) ?? null;
-                        }
-                        else if (reactionPath.startsWith("actions."))
-                        {
-                            // Lookup-by-name for deployables whose action LIDs are empty strings (name is the only key).
-                            const actionName = reactionPath.slice("actions.".length);
-                            const list = item.system?.actions ?? [];
-                            actionData = list.find(action => action.name === actionName) ?? null;
-                        }
-                        else
-                        {
-                            const pathParts = reactionPath.split(/\.|\[|\]/).filter(part => part !== "");
-                            actionData = item.system;
-
-                            for (const part of pathParts)
-                            {
-                                if (actionData && (typeof actionData === 'object' || Array.isArray(actionData)))
-                                    actionData = actionData[part];
-                                else
-                                {
-                                    actionData = null;
-                                    break;
-                                }
-                            }
-
-                            // Frame core_system: `name` is the system title, `active_name` is the activation that fires.
-                            if (actionData && reactionPath === 'core_system' && actionData.active_name)
-                                actionData = { ...actionData, name: actionData.active_name };
-                        }
+                        // Frame core_system: `name` is the system title, `active_name` is the activation that fires.
+                        if (actionData && reactionPath === 'core_system' && actionData.active_name)
+                            actionData = { ...actionData, name: actionData.active_name };
 
                         if (actionData?.name)
                         {
@@ -1393,7 +1438,7 @@ async function checkAutomations(triggerType, data)
                     {
                         dbgAuto('fire:', token.name, item.name, 'autoActivate:', !!automation.autoActivate);
 
-                        const automationTriggerData = { ...enrichedData,
+                        const automationTriggerData = { ...withReminderLine(enrichedData, shouldTrigger),
                             startRelatedFlow: _buildRoutedStartRelatedFlow(token, item, automation, activationName),
                             startRelatedFlowToReactor: _buildStartRelatedFlowToReactor(token, item, automation, activationName),
                             sendMessageToReactor: _buildSendMessageToReactor(token, item, reactionPath, activationName, triggerType),
@@ -1666,7 +1711,7 @@ async function checkAutomations(triggerType, data)
 
             if (manualAutomations.length > 0)
             {
-                const mode = getModuleSetting('reactionNotificationMode');
+                const worldMode = getModuleSetting('reactionNotificationMode');
                 const distribution = new Map();
 
                 const allGMs = game.users.filter(user => user.active && user.isGM);
@@ -1674,6 +1719,7 @@ async function checkAutomations(triggerType, data)
                 for (const automation of manualAutomations)
                 {
                     const recipients = new Set();
+                    const mode = automation.reaction?.reminderAudience || worldMode;
 
                     if (mode === 'owner' || mode === 'both')
                     {

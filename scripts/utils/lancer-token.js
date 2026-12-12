@@ -4,6 +4,7 @@
 
 import { localizeFormat } from '../tools/string-utils.js';
 import { fightsThroughOwner } from '../interactive/deployable-owner.js';
+import { tierIconPath } from '../tools/scan-icons.js';
 
 export const LANCER_ACTOR_TYPES = ['mech', 'pilot', 'npc', 'deployable'];
 const MOUNT_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -50,8 +51,13 @@ export function rankParts(actor)
 {
     if (!actor)
         return null;
+
     if (actor.type === 'npc')
-        return { kind: 'T', value: Number(actor.system?.tier) || 1 };
+    {
+        const tier = Number(actor.system?.tier) || 1;
+        return { kind: 'T', value: tier, icon: tierIconPath(tier) };
+    }
+
     if (actor.type === 'pilot')
         return { kind: 'LL', value: Number(actor.system?.level) || 0 };
 
@@ -342,4 +348,9 @@ export function mountLabel(actor, mount)
         return label;
 
     return `${label} ${MOUNT_NUMERALS[index] ?? index + 1}`;
+}
+
+export function _subPath(path)
+{
+    return String(path ?? '').replace(/^system\./, '').replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '');
 }

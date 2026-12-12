@@ -1,0 +1,17 @@
+<div class="la-ammo-display la-effectbox la-bckg-card la-brdr-repcap -widthfull -fontsizemedium-bordersround-ltb">
+    <span class="la-effectbox__span clipped-bot la-bckg-primary la-text-header -fontsizesmall">AMMO</span>
+    <div class="la-flexcol -widthfull la-ammo-alt-body">
+        {{#each entries}}<div class="la-flexcol -widthfull -alignstart la-ammo-alt-entry{{#if after}} is-after{{/if}}">
+            <div class="la-flexrow -widthfull -aligncenter -justifystart la-ammo-alt-row">
+                <button type="button"
+                    class="la-ammo-use activation-free {{{../colorClass}}} clipped-bot-alt -padding1-r -padding0-tb -letterspacing0 la-text-header la-prmy-header"
+                    data-ammo-index="{{{index}}}" data-item-uuid="{{{uuid}}}"
+                    title="Use {{{name}}} (deducts {{{cost}}} charge{{#if plural}}s{{/if}})">
+                    <span class="la-cmdline -fadein">&gt;://</span>{{{name}}}
+                </button>
+                <span class="lancer-tag compact-tag">Cost: {{{cost}}}</span>{{#if tags}}<span class="la-ammo-sep">|</span><span class="la-ammo-tags">{{{tags}}}</span>{{/if}}
+            </div>
+            {{#if description}}<div class="-fontsizesmall la-ammo-alt-desc">{{{description}}}</div>{{/if}}
+        </div>{{/each}}
+    </div>
+</div>

@@ -1,0 +1,8 @@
+        <div class="preset-bar" data-prefix="{{prefix}}">
+            <label>Preset:</label>
+            <select id="{{prefix}}-preset-load" class="te-grow">
+                <option value="">— Load —</option>
+                {{#each presets}}<option value="{{name}}">{{name}}</option>{{/each}}
+            </select>
+            <button type="button" class="te-btn-icon {{prefix}}-preset-delete te-step-btn" title="Delete selected preset"><i class="fas fa-trash"></i></button>
+        </div>

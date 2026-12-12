@@ -1,5 +1,6 @@
 import { escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { laHudRenderIcon } from './item-helpers.js';
 import { playUiSound } from './sound.js';
 import { BG_DEFAULT } from './hud-palette.js';
@@ -56,8 +57,7 @@ export function buildValueCell(item, { incDepth, decDepth })
             }
         }
 
-        const ghostAttr = ghost ? ` data-ghost="${escapeHtml(ghost)}"` : '';
-        cell = $(htmlToElement(`<div class="la-hud-cell">${iconHtml}<span class="la-hud-clip"><span class="la-hud-pan">${cellName}</span></span><div class="la-hud-cell__buttons"><span class="la-inc-val la-hud-cell__val"${ghostAttr}>${valText()}</span><span class="la-hud-cell__spin"><span class="la-inc-btn la-hud-cell__btn">▲</span><span class="la-dec-btn la-hud-cell__btn">▼</span></span></div></div>`));
+        cell = $(htmlToElement(renderLATemplateSync('tah/value-cell-increment.html', { icon: iconHtml, name: cellName, ghost, value: valText() })));
 
         const suppress = () =>
         {
@@ -99,14 +99,20 @@ export function buildValueCell(item, { incDepth, decDepth })
     else if (item.subtype === 'pips')
     {
         let cur = item.getValue();
-        let pipsHtml = '';
+        const segments = [];
         for (let segment = 1; segment <= max; segment++)
-            pipsHtml += `<span class="la-hud-pip" data-segment="${segment}"></span>`;
+            segments.push(segment);
 
-        const chipHtml = item.chip ? `<span class="la-pip-chip la-pip-chip--${item.chip.kind}">${escapeHtml(item.chip.text)}</span>` : '';
-        const toneClass = item.tone ? ` la-pip-cell--${item.tone}` : '';
-        const pinHtml = item.pin ? `<i class="la-pip-pin mdi" data-tooltip="${escapeHtml(item.pin.hint)}"></i>` : '';
-        cell = $(htmlToElement(`<div class="la-hud-cell la-pip-cell${item.bad ? ' la-pip-cell--bad' : ''}${toneClass}${item.readOnly ? ' la-pip-cell--readonly' : ''}">${iconHtml}<span class="la-hud-clip"><span class="la-hud-pan">${cellName}</span></span>${chipHtml}${pinHtml}<span class="la-hud-pips">${pipsHtml}</span></div>`));
+        cell = $(htmlToElement(renderLATemplateSync('tah/value-cell-pips.html', {
+            bad: !!item.bad,
+            tone: item.tone,
+            readOnly: !!item.readOnly,
+            icon: iconHtml,
+            name: cellName,
+            chip: item.chip,
+            pin: item.pin,
+            segments,
+        })));
 
         const paintPin = () =>
         {
@@ -178,8 +184,7 @@ export function buildValueCell(item, { incDepth, decDepth })
         let on = !!item.getValue();
         const onColor = 'var(--primary-color)';
         const offColor = '#666';
-        const switchHtml = `<span class="la-toggle-switch" style="background:${on ? onColor : offColor};"><span class="la-toggle-knob" style="left:${on ? '14px' : '1px'};"></span></span>`;
-        cell = $(htmlToElement(`<div class="la-hud-cell la-toggle-cell${on ? '' : ' la-toggle-cell--off'}">${iconHtml}<span class="la-hud-clip"><span class="la-hud-pan">${cellName}</span></span>${switchHtml}</div>`));
+        cell = $(htmlToElement(renderLATemplateSync('tah/value-cell-toggle.html', { on, icon: iconHtml, name: cellName, switchBg: on ? onColor : offColor, knobLeft: on ? '14px' : '1px' })));
 
         const paintSwitch = () =>
         {
@@ -216,7 +221,7 @@ export function buildValueCell(item, { incDepth, decDepth })
     else if (item.subtype === 'pills')
     {
         const states = item.pills.map((/** @type {any} */ pill) => !!pill.getValue());
-        cell = $(htmlToElement(`<div class="la-hud-cell la-pill-cell">${item.pills.map((/** @type {any} */ pill, /** @type {number} */ idx) => `<span class="la-hud-pill" data-idx="${idx}"><i></i>${escapeHtml(pill.label)}</span>`).join('')}</div>`));
+        cell = $(htmlToElement(renderLATemplateSync('tah/value-cell-pills.html', { pills: item.pills.map((/** @type {any} */ pill) => pill.label) })));
 
         const paintPills = () => cell.find('.la-hud-pill').each((idx, el) =>
         {
@@ -247,7 +252,7 @@ export function buildValueCell(item, { incDepth, decDepth })
     }
     else
     {
-        cell = $(htmlToElement(`<div class="la-hud-cell">${iconHtml}<span class="la-hud-clip"><span class="la-hud-pan">${cellName}</span></span><input type="number" class="la-type-val la-hud-cell__input" value="${item.getValue()}"></div>`));
+        cell = $(htmlToElement(renderLATemplateSync('tah/value-cell-number.html', { icon: iconHtml, name: cellName, value: item.getValue() })));
         cell.find('.la-type-val').on('change', (ev) =>
         {
             ev.stopPropagation(); playUiSound('toggle'); const value = Number.parseInt(/** @type {HTMLInputElement} */(ev.target).value, 10); if (!Number.isNaN(value))

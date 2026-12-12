@@ -1,0 +1,8 @@
+{{#each rows}}
+                        <div class="la-extras-line">
+                            {{{icon}}}
+                            <span class="la-extras-spec-cell">{{name}} <span class="la-extras-dimtext">[{{activation}}]</span></span>
+                            {{#if mark}}<span class="la-extras-spec-mark">{{mark}}</span>{{/if}}
+                            <span class="la-extras-spec-action-edit la-extras-spec-tool" data-kind="{{kind}}" data-index="{{index}}" title="Modify"><i class="fas fa-pen"></i></span>
+                            <span class="la-extras-spec-action-del la-extras-del" data-kind="{{kind}}" data-index="{{index}}" title="Remove"><i class="fas fa-times"></i></span>
+                        </div>{{else}}<div class="la-extras-spec-empty">{{{@root.empty}}}</div>{{/each}}

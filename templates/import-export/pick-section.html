@@ -1,0 +1,7 @@
+<details class="{{sectionClass}}" data-{{attr}}="{{id}}" open>
+    <summary class="la-io-summary">
+        <input type="checkbox" class="{{allClass}}" data-{{attr}}="{{id}}" checked>
+        <span>{{label}} ({{count}})</span>
+    </summary>
+    <div class="la-io-rows">{{#each rows}}{{> @partial-block}}{{else}}<div class="la-io-empty">empty</div>{{/each}}</div>
+</details>

@@ -1,7 +1,7 @@
-import { consumeEffectCharge } from "./flagged-effects.js";
+import { consumeEffectCharge, applyEffectsToTokens } from "./flagged-effects.js";
 import { MODULE_ID } from "../tools/constants.js";
 import { broadcastFloatTokenText } from "../tools/float-text.js";
-import { consumeResistanceUse, consumeVulnerabilityUse, getResistanceBonuses, getVulnerabilityBonuses, checkDamageResistances, checkDamageVulnerabilities, judgedBonuses } from "./genericBonuses.js";
+import { consumeResistanceUse, consumeVulnerabilityUse, getResistanceBonuses, getVulnerabilityBonuses, checkDamageResistances, checkDamageVulnerabilities, judgedBonuses, removeGlobalBonus } from "./genericBonuses.js";
 import { resolveLeftoverVariable } from "./variable-type.js";
 
 // Resistance effects consumed on damage burn at apply time, after the halving they granted.
@@ -115,6 +115,22 @@ function _scaleVulnerableDamage(actor, damage, options, vulnerabilityIds, aoe)
 // Bridges bonus-based resistances into damageCalc, which only reads system.resistances.
 let _pendingApplyHalvedActorUuid = null;
 let _pendingResistanceVerdict = null;
+let _pendingAfterApply = null;
+
+async function _applyAfterDamageEffects({ tokenUuid, effects })
+{
+    const token = /** @type {any} */ (fromUuidSync(tokenUuid))?.object;
+    if (!token)
+        return;
+
+    for (const spec of effects)
+    {
+        if (spec.effectNames?.length)
+            await applyEffectsToTokens({ tokens: [token], effectNames: spec.effectNames, note: spec.note, duration: spec.duration }, spec.extraFlags ?? {});
+        if (spec.removeBonusId)
+            await removeGlobalBonus(token.actor, spec.removeBonusId);
+    }
+}
 
 export function initDamageCalcWrapper()
 {
@@ -129,6 +145,7 @@ export function initDamageCalcWrapper()
             return;
         _pendingApplyHalvedActorUuid = null;
         _pendingResistanceVerdict = null;
+        _pendingAfterApply = null;
         const chatMessageElement = button.closest('.chat-message.message');
         const damageData = game.messages?.get(chatMessageElement?.dataset.messageId)?.flags?.lancer?.damageData;
         const targetUuid = button.closest('.lancer-damage-button-group')?.dataset?.target;
@@ -138,6 +155,9 @@ export function initDamageCalcWrapper()
 
         const targetResult = damageData.targetDamageResults?.find(entry => entry.target === targetUuid);
         const actorUuid = /** @type {any} */ (fromUuidSync(targetUuid))?.actor?.uuid ?? null;
+
+        if (actorUuid && Array.isArray(targetResult?.laAfterApply) && targetResult.laAfterApply.length)
+            _pendingAfterApply = { actorUuid, tokenUuid: targetUuid, effects: targetResult.laAfterApply };
 
         if (targetResult?.half_damage)
             _pendingApplyHalvedActorUuid = actorUuid;
@@ -222,6 +242,15 @@ export function initDamageCalcWrapper()
             if (vulnerableTypes.length && floatToken)
                 broadcastFloatTokenText(floatToken, 'Vulnerable', 0xff5c5c);
             Hooks.callAll('lancer-automations.battelog.damageApplied', this, hpLanded);
+
+            const afterApply = _pendingAfterApply?.actorUuid === this.uuid ? _pendingAfterApply : null;
+
+            if (afterApply)
+            {
+                _pendingAfterApply = null;
+                await _applyAfterDamageEffects(afterApply);
+            }
+
             return hpLanded;
         }, 'WRAPPER');
 }

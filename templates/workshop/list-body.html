@@ -1,0 +1,32 @@
+<div class="reaction-header flexrow">{{#if searching}}<span class="col-name">File</span><span class="col-triggers">Contributor</span><span class="col-controls"></span>{{else}}<span class="col-enabled"></span><span class="col-type">Type</span><span class="col-name">Contributor</span><span class="col-triggers">Status</span><span class="col-controls"></span>{{/if}}</div>
+<div class="scrollable">
+    {{#if searching}}
+    {{#each rows}}
+    <div class="reaction-item flexrow">
+        <span class="col-name"><span class="la-ws-file" data-path="{{path}}">{{> "modules/lancer-automations/templates/workshop/file-control.html" control}}</span></span>
+        <span class="col-triggers la-ws-author">{{author}}</span>
+        <span class="col-controls"></span>
+    </div>
+    {{else}}
+    <p class="notes la-ws-notice">{{@root.empty}}</p>
+    {{/each}}
+    {{else}}
+    {{#each rows}}
+    <div class="reaction-item flexrow la-ws-contrib" data-author="{{author}}">
+        <span class="col-enabled"></span>
+        <span class="col-type"><i class="fas fa-folder la-ws-folder" title="Contributor"></i></span>
+        <span class="col-name"><strong>{{author}}</strong>
+            <span class="la-ws-summary">{{summary}}</span>
+            {{#if stats}}<span class="la-ws-stats">
+                <span class="la-ws-dl" title="{{stats.likeTitle}}"><i class="fas fa-heart"></i> {{stats.likes}}</span>
+                <span class="la-ws-dl" title="{{stats.installTitle}}"><i class="fas fa-download"></i> {{stats.installs}}</span>
+            </span>{{/if}}
+        </span>
+        <span class="col-triggers">{{#if progress}}{{#if progress.done}}<span class="la-ws-all-imported">all imported</span>{{else}}<span class="la-ws-pending">{{progress.news}}{{#if progress.both}}, {{/if}}{{#if progress.updates}}<b class="la-ws-updates">{{progress.updates}}</b>{{/if}}</span>{{/if}}{{/if}}</span>
+        <span class="col-controls"><i class="fas fa-chevron-right"></i></span>
+    </div>
+    {{else}}
+    <p class="notes la-ws-notice">{{@root.empty}}</p>
+    {{/each}}
+    {{/if}}
+</div>

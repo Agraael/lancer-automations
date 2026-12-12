@@ -1,23 +1,27 @@
 import { removeEffectsByNameFromTokens, applyEffectsToTokens, findEffectOnToken } from "../bonuses/flagged-effects.js";
 import { checkGate, consumeGate, clearGate, consumeOncePerRound, consumeOncePerTurn } from "./gates.js";
 import { MODULE_ID } from "./constants.js";
-import { localize, localizeFormat } from "./string-utils.js";
+import { localize, localizeFormat, escapeHtml } from "./string-utils.js";
 import { tfGetTeam, tfGetTeams } from "./token-factions-utils.js";
 import { chooseInvade, getTokenOwnerUserId, startWaitCard, chooseToken } from "../interactive/index.js";
 import { findItemByLid } from "../interactive/deployables.js";
 import { startPickCard } from "../interactive/pick-card.js";
-import { playSelfDestructFX, playContestedOutcomeFX, playMineDetonationFX } from "../fx/actionFX.js";
+import { askOwnerToRoll, resolveRollTarget, runLiveCheck } from "../interactive/tools/checkAsk.js";
+import { postCheckResult, checkLineHtml } from "./check-result.js";
+import { playSelfDestructFX, playContestedOutcomeFX, playMineDetonationFX, playGrenadeFX } from "../fx/actionFX.js";
 import { isReactorExplosionFXEnabled } from "../fx/statusFX.js";
-import { awaitPendingAck, cancelPendingAck, updateDocumentRouted } from "../socket.js";
+import { laSequence } from "../fx/sequence.js";
+import { cancelPendingAck, updateDocumentRouted } from "../socket.js";
 import { afterFx } from "../activations/after-fx.js";
 import { redirectNextLwfxSource } from "../activations/flow-steps-extra.js";
 import { getMinGridDistance } from "../combat/grid-helpers.js";
+import { computeArea } from "../interactive/area-geometry.js";
 import { handleTrigger } from "../activations/automation-engine.js";
 import { AutomationManager } from "../activations/automation-manager.js";
-import { executeStandingUp, executeTeleport, executeFall, boostMove } from "./movement-tools.js";
-import { getItemStatus } from "../tah/item-helpers.js";
+import { executeStandingUp, executeTeleport, executeFall, promptFall, boostMove } from "./movement-tools.js";
+import { getItemStatus, getWeaponSize } from "../tah/item-helpers.js";
 import { isActionLocked } from "../interactive/deployables.js";
-import { deriveSaveDc, STAT_PATHS, isExecutorGM, hasExecutorGM, inDangerZone, getTier, tierValue, getWeaponType, weaponClass, getItemType, corePowerState } from "../utils/lancer-token.js";
+import { deriveSaveDc, STAT_PATHS, isExecutorGM, hasExecutorGM, inDangerZone, getTier, tierValue, getWeaponType, weaponClass, getItemType, corePowerState, _subPath } from "../utils/lancer-token.js";
 import { getActorActionItems } from "./actor-actions.js";
 export { deriveSaveDc, isExecutorGM, hasExecutorGM, inDangerZone, getTier, tierValue, getWeaponType, weaponClass, getItemType };
 import { hasReactionAvailable, setReaction, modifyAction, consumeAction, gainAction } from "./action-economy.js";
@@ -48,7 +52,7 @@ import {
     getMaxWeaponReach_WithBonus, getMaxItemRanges_WithBonus,
     getSensorRange_WithBonus, shapeSpecFromRanges
 } from "./weapon-bonus-utils.js";
-export { executeStandingUp, executeTeleport, executeFall, boostMove } from "./movement-tools.js";
+export { executeStandingUp, executeTeleport, executeFall, promptFall, boostMove } from "./movement-tools.js";
 export { openAddReserveDialog } from "./pilot-reserves.js";
 export { openClocksDialog } from "./pilot-clocks.js";
 export { openItemBrowserDialog } from "./item-browser.js";
@@ -296,7 +300,7 @@ export async function executeStatRoll(actor, stat, title, target = 10, extraData
         return { completed: false };
     }
 
-    const { targetStat, sendToOwner, cardTitle, cardDescription, ...restExtraData } = (extraData && typeof extraData === 'object') ? extraData : {};
+    const { targetStat, sendToOwner, cardTitle, cardDescription, askBatch, ...restExtraData } = (extraData && typeof extraData === 'object') ? extraData : {};
     if (!restExtraData.rollTypes && target && typeof target === 'object' && !targetStat)
         restExtraData.rollTypes = ['save'];
 
@@ -313,35 +317,22 @@ export async function executeStatRoll(actor, stat, title, target = 10, extraData
 
             if (!isLocal && firstOwner)
             {
-                const requestId = foundry.utils.randomID();
-                const targetActor = (typeof target === 'object' && target) ? target.actor : null;
-                const targetTokenId = targetActor ? (target.id ?? null) : null;
-                let targetVal = (typeof target === 'number') ? target : 10;
-
-                if (targetActor)
-                    targetVal = deriveSaveDc(targetActor, targetStat);
-
-                game.socket.emit('module.lancer-automations', {
-                    action: 'statRollRequest',
-                    payload: {
-                        requestId,
-                        actorUuid: actor.uuid,
-                        stat,
-                        title,
-                        targetVal,
-                        cardTitle: cardTitle || null,
-                        cardDescription: cardDescription || null,
-                        targetUserId: firstOwner,
-                        extraData: {
-                            ...(restExtraData ?? {}),
-                            ...(targetTokenId ? { targetTokenId, forceTargeting: true } : {}),
-                            ...(target === "token" ? { forceTargeting: true } : {})
-                        }
+                const resolved = target === "token" ? { targetVal: 10, targetToken: null, title } : resolveRollTarget(stat, title, target, targetStat);
+                const { rowId: requestId, promise: reply } = askOwnerToRoll(firstOwner, askBatch ?? foundry.utils.randomID(), {
+                    actor,
+                    stat,
+                    title: resolved.targetToken ? resolved.title : title,
+                    targetVal: resolved.targetVal,
+                    cardTitle,
+                    cardDescription,
+                    extraData: {
+                        ...restExtraData,
+                        ...(resolved.targetToken ? { targetTokenId: resolved.targetToken.id, forceTargeting: true } : {}),
+                        ...(target === "token" ? { forceTargeting: true } : {})
                     }
                 });
 
                 const ownerName = game.users.get(firstOwner)?.name ?? 'player';
-                const reply = awaitPendingAck(requestId, { userId: firstOwner, fallback: { completed: false } });
 
                 const waitCard = startWaitCard({
                     title: cardTitle || title || 'STAT ROLL',
@@ -364,35 +355,10 @@ export async function executeStatRoll(actor, stat, title, target = 10, extraData
         }
     }
 
-    let targetVal = (typeof target === 'number') ? target : 10;
-    let targetToken = null;
-    let rollTitle = title;
     const upperStat = stat.toUpperCase();
+    const { targetVal, targetToken, title: rollTitle } = resolveRollTarget(stat, title, target, targetStat);
     // "token" surfaces the HUD picker; an explicit token target is also shown + editable in the HUD.
-    let forceTargeting = target === "token";
-
-    if (typeof target === 'object' && target)
-    {
-        if (typeof TokenDocument !== 'undefined' && target instanceof TokenDocument)
-            targetToken = target.object;
-        else if (target.actor)
-            targetToken = target;
-        else
-            console.error("lancer-automations | executeStatRoll | Invalid target type");
-    }
-
-    if (targetToken)
-        forceTargeting = true;
-
-    if (targetToken?.actor)
-    {
-        rollTitle = rollTitle || `${upperStat} Save`;
-        targetVal = deriveSaveDc(targetToken.actor, targetStat);
-    }
-
-    rollTitle = rollTitle || `${upperStat} Check`;
-    if (targetToken && typeof targetVal === 'number')
-        rollTitle += ` (>= ${targetVal})`;
+    const forceTargeting = target === "token" || !!targetToken;
 
     const isNpcGrit = actor.type === "npc" && upperStat === "GRIT";
     const statPath = isNpcGrit ? "system.tier" : (STAT_PATHS[upperStat] || stat);
@@ -424,13 +390,16 @@ export async function executeStatRoll(actor, stat, title, target = 10, extraData
         completed: true,
         total,
         roll: flow.state.data?.result?.roll ?? null,
-        passed: total !== null && typeof finalTargetVal === 'number' ? total >= finalTargetVal : false
+        passed: total !== null && typeof finalTargetVal === 'number' ? total >= finalTargetVal : false,
+        tooltip: flow.state.data?.result?.tt ?? null,
+        rerolledFrom: flow.state.la_rerollFrom ?? null,
+        rolledBy: game.user.name
     };
 }
 
 /**
  * Save-or-effect over a target list: each target rolls a stat save (owner-routed by default),
- * failures get the effects / onFail, passes get onPass. Rolls run in parallel.
+ * failures get the effects / onFail, passes get onPass. Each owner rolls in parallel, one HUD at a time per client.
  * @param {number|Function} [options.accuracy=0]     Accuracy pre-set in the HASE HUD, or (target) => number
  * @param {number|Function} [options.difficulty=0]   Difficulty pre-set in the HASE HUD, or (target) => number
  * @param {number|Function} [options.flatModifier=0] Flat modifier pre-set on the roll, or (target) => number
@@ -449,7 +418,7 @@ export async function executeStatRoll(actor, stat, title, target = 10, extraData
  * @param {Function} [options.onFail]               (target, rollResult) per failed save
  * @param {Function} [options.onPass]               (target, rollResult) per passed save
  * @param {{ value: number|string, type?: string, title?: string }} [options.halfDamageOnSave]
- *        Roll this damage on ALL targets afterwards, half on the ones that saved
+ *        Roll this damage afterwards on every target that rolled, half on the ones that saved
  * @returns {Promise<Array<{ target: Token, passed: boolean, result: any }>>}
  */
 export async function executeSaveVsEffect(targets, options = /** @type {any} */ ({}))
@@ -458,28 +427,51 @@ export async function executeSaveVsEffect(targets, options = /** @type {any} */ 
         stat, title, origin = 10, effects = null, duration = { label: 'indefinite' }, note = null,
         extraFlags = {}, cardTitle = null, cardDescription = null, sendToOwner = true,
         onFail = null, onPass = null, halfDamageOnSave = null,
-        accuracy = 0, difficulty = 0, flatModifier = 0
+        accuracy = 0, difficulty = 0, flatModifier = 0, against = []
     } = /** @type {any} */ (options);
+    const effectList = effects ? (Array.isArray(effects) ? effects : [effects]) : [];
+    const againstTags = [...effectList.map(effect => (typeof effect === 'string' ? effect : effect?.name)), ...[against ?? []].flat()]
+        .filter(Boolean).map(tag => String(tag).toLowerCase());
 
     const perTarget = (value, target) => Number(typeof value === 'function' ? value(target) : value) || 0;
     const list = (Array.isArray(targets) ? targets : [targets]).filter(target => target?.actor);
+    const resolved = resolveRollTarget(stat, title, origin);
+    const halfDamage = halfDamageOnSave?.area ? { ...halfDamageOnSave, area: resolveDamageArea(halfDamageOnSave.area) } : halfDamageOnSave;
+    const descriptions = list.map(target => (typeof cardDescription === 'function' ? cardDescription(target) : cardDescription) || '');
 
-    const results = await Promise.all(list.map(async (target) =>
+    const outcomes = list.length ? await runLiveCheck({
+        title: cardTitle || title,
+        sendToOwner,
+        rows: list.map((target, index) => ({
+            token: target,
+            actor: target.actor,
+            stat,
+            title: resolved.title,
+            targetVal: resolved.targetVal,
+            cardTitle,
+            cardDescription: descriptions[index],
+            extraData: {
+                rollTypes: ['save', ...againstTags],
+                accuracy: perTarget(accuracy, target),
+                difficulty: perTarget(difficulty, target),
+                flatModifier: perTarget(flatModifier, target),
+                ...(resolved.targetToken ? { targetTokenId: resolved.targetToken.id, forceTargeting: true } : {})
+            }
+        }))
+    }) : [];
+
+    if (outcomes.length)
     {
-        const description = typeof cardDescription === 'function' ? cardDescription(target) : cardDescription;
-
-        const result = await executeStatRoll(target.actor, stat, title, origin, {
-            sendToOwner,
-            rollTypes: ['save'],
-            accuracy: perTarget(accuracy, target),
-            difficulty: perTarget(difficulty, target),
-            flatModifier: perTarget(flatModifier, target),
-            ...(cardTitle ? { cardTitle } : {}),
-            ...(description ? { cardDescription: description } : {})
+        await postCheckResult({
+            title: cardTitle || title,
+            line: checkLineHtml(stat, resolved.targetVal, resolved.targetToken),
+            vsToken: resolved.targetToken,
+            stakes: descriptions.every(text => text === descriptions[0]) ? descriptions[0] : '',
+            entries: outcomes,
         });
+    }
 
-        return { target, passed: !!(result?.completed && result?.passed), result };
-    }));
+    const results = list.map((target, index) => ({ target, passed: !!(outcomes[index]?.completed && outcomes[index]?.passed), result: outcomes[index] }));
 
     for (const entry of results)
     {
@@ -504,33 +496,37 @@ export async function executeSaveVsEffect(targets, options = /** @type {any} */ 
             await onFail(entry.target, entry.result);
     }
 
-    if (halfDamageOnSave && list.length)
-    {
-        const { value, type = "Kinetic", title: damageTitle = title } = halfDamageOnSave;
+    const rolled = results.filter(entry => entry.result?.completed);
 
-        const flowBonuses = results.filter(entry => entry.passed).map(entry => ({
-            id: `save-half-${entry.target.id}-${foundry.utils.randomID()}`,
-            name: title,
-            type: "target_modifier",
-            subtype: "half_damage",
-            applyTo: [entry.target.id]
-        }));
-
-        const originToken = (typeof origin === 'object' && origin) ? origin : null;
-
-        if (!originToken)
-        {
-            ui.notifications.warn(localize('LA.notify.halfDamageNeedsToken'));
-        }
-        else
-        {
-            /** @type {any} */ (canvas.tokens).setTargets(list.map(target => target.id));
-            await executeDamageRoll(originToken, list, value, type, damageTitle, {},
-                flowBonuses.length ? { flow_bonus: flowBonuses } : {});
-        }
-    }
+    if (halfDamage && rolled.length)
+        await rollHalfDamageOnSave(origin, rolled.map(entry => ({ token: entry.target, passed: entry.passed })), halfDamage, title);
 
     return results;
+}
+
+export async function rollHalfDamageOnSave(origin, entries, halfDamageOnSave, name)
+{
+    const { value, type = "Kinetic", title: damageTitle = name, area = null } = halfDamageOnSave;
+
+    const flowBonuses = entries.filter(entry => entry.passed).map(entry => ({
+        id: `save-half-${entry.token.id}-${foundry.utils.randomID()}`,
+        name,
+        type: "target_modifier",
+        subtype: "half_damage",
+        applyTo: [entry.token.id]
+    }));
+
+    const originToken = (typeof origin === 'object' && origin) ? origin : null;
+
+    if (!originToken)
+    {
+        ui.notifications.warn(localize('LA.notify.halfDamageNeedsToken'));
+        return;
+    }
+
+    /** @type {any} */ (canvas.tokens).setTargets(entries.map(entry => entry.token.id));
+    await executeDamageRoll(originToken, entries.map(entry => entry.token), value, type, damageTitle, area ? { area } : {},
+        flowBonuses.length ? { flow_bonus: flowBonuses } : {});
 }
 
 /**
@@ -551,6 +547,11 @@ export async function executeSaveVsEffect(targets, options = /** @type {any} */ 
  * @returns {Promise<any>}
  */
 export async function executeContestedCheck(input1, stat1, input2, stat2, options = {})
+{
+    return runContestedCheck(input1, stat1, input2, stat2, options);
+}
+
+export async function runContestedCheck(input1, stat1, input2, stat2, options = {}, { hostCard = null, registerStop = null } = {})
 {
     const toActorToken = (input) =>
     {
@@ -577,19 +578,43 @@ export async function executeContestedCheck(input1, stat1, input2, stat2, option
         ...(sourceAction ? { sourceAction } : {})
     };
 
-    const suppressedRollOpts = { suppressStatFX: true, sendToOwner, ...attribution };
-    const statLabel1 = stat1.toUpperCase();
-    const statLabel2 = stat2.toUpperCase();
     const actorName1 = actor1?.name ?? "?";
     const actorName2 = actor2?.name ?? "?";
+    const side = (actor, token, stat, opponent, opponentStat, presets, winsTies) => ({
+        token: token ?? actor?.getActiveTokens?.()[0] ?? null,
+        actor,
+        stat,
+        title: localizeFormat('LA.contest.rollTitle', { stat: String(stat).toUpperCase(), name: opponent?.name ?? '?' }),
+        targetVal: 0,
+        cardTitle: title,
+        extraData: {
+            suppressStatFX: true,
+            ...attribution,
+            ...presets,
+            contest: { actorUuid: opponent?.uuid ?? null, stat: opponentStat, title, challenger: actorName1, ...(winsTies ? { winsTies: true } : {}) }
+        }
+    });
 
-    const [rollResult1, rollResult2] = await Promise.all([
-        executeStatRoll(actor1, stat1, `${statLabel1} vs ${actorName2} ${statLabel2}`, 0, { ...suppressedRollOpts, cardTitle: title, cardDescription: `${actorName1} :: ${statLabel1}`, accuracy: accuracy1, difficulty: difficulty1, flatModifier: flatModifier1, contest: { actorUuid: actor2?.uuid ?? null, stat: stat2, winsTies: true } }),
-        executeStatRoll(actor2, stat2, `${statLabel2} vs ${actorName1} ${statLabel1}`, 0, { ...suppressedRollOpts, cardTitle: title, cardDescription: `${actorName2} :: ${statLabel2}`, accuracy: accuracy2, difficulty: difficulty2, flatModifier: flatModifier2, contest: { actorUuid: actor1?.uuid ?? null, stat: stat1 } })
-    ]);
+    const [rollResult1, rollResult2] = await runLiveCheck({
+        title,
+        sendToOwner,
+        hostCard,
+        registerStop,
+        versus: true,
+        rows: [
+            side(actor1, token1, stat1, actor2, stat2, { accuracy: accuracy1, difficulty: difficulty1, flatModifier: flatModifier1 }, true),
+            side(actor2, token2, stat2, actor1, stat1, { accuracy: accuracy2, difficulty: difficulty2, flatModifier: flatModifier2 }, false)
+        ]
+    });
+
+    const contestEntries = (winSide) => [
+        { ...rollResult1, actor: actor1, token: token1, stat: stat1, won: winSide === 1 },
+        { ...rollResult2, actor: actor2, token: token2, stat: stat2, won: winSide === 2 }
+    ];
 
     if (!rollResult1?.completed || !rollResult2?.completed)
     {
+        await postCheckResult({ title: `CONTEST :: ${title}`, entries: contestEntries(0), contest: { foot: '' } });
         return {
             completed: false,
             winner: null,
@@ -614,25 +639,12 @@ export async function executeContestedCheck(input1, stat1, input2, stat2, option
     if (winner && loser)
         playContestedOutcomeFX(winnerToken, loserToken).catch(e => console.error('lancer-automations | contested FX failed:', e));
 
-    const row = (label, name, stat, total, isWin) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;${isWin ? 'background:rgba(58,158,110,0.18);border-left:3px solid #3a9e6e;' : isWin === false ? 'background:rgba(204,51,51,0.14);border-left:3px solid #c33;' : ''}">
-            <span><b>${label}</b> ${name} <span style="opacity:0.6;">(${stat.toUpperCase()})</span></span>
-            <span style="font-variant-numeric:tabular-nums;font-weight:700;">${total}</span>
-        </div>`;
+    const winnerName = oneWins ? actorName1 : actorName2;
+    const contestFoot = tie
+        ? `${localizeFormat('LA.contest.tieToChallenger', { total: total1 })} · ${localizeFormat('LA.checkResult.contestWinsTie', { name: winnerName })}`
+        : localizeFormat('LA.checkResult.contestWins', { name: winnerName, winner: oneWins ? total1 : total2, loser: oneWins ? total2 : total1 });
 
-    const tieNote = tie
-        ? `<div style="text-align:center;padding:4px 0;font-style:italic;font-weight:700;">${localizeFormat('LA.contest.tieToChallenger', { total: total1 })}</div>`
-        : '';
-    const body = tieNote +
-        row('WIN', oneWins ? actorName1 : actorName2, oneWins ? stat1 : stat2, oneWins ? rollResult1.total : rollResult2.total, true) +
-        row('LOSS', oneWins ? actorName2 : actorName1, oneWins ? stat2 : stat1, oneWins ? rollResult2.total : rollResult1.total, false);
-
-    ChatMessage.create({
-        content: `<div class="card clipped-bot" style="margin:0;">
-            <div class="lancer-header lancer-primary">// CONTEST :: ${title} //</div>
-            <div style="display:flex;flex-direction:column;gap:2px;padding:4px;">${body}</div>
-        </div>`
-    });
+    await postCheckResult({ title: `CONTEST :: ${title}`, entries: contestEntries(oneWins ? 1 : 2), contest: { foot: escapeHtml(contestFoot) } });
 
     return {
         completed: true,
@@ -659,11 +671,22 @@ export async function executeContestedCheck(input1, stat1, input2, stat2, option
  * @param {any} [options.saveVs=null]          Token/Actor whose save is the DC (omit for a plain check)
  * @param {boolean} [options.sendToOwner=true] Route each roll to the token's owner
  * @param {string} [options.title]             Roll title (auto-named per stat when omitted)
+ * @param {number|Function} [options.accuracy=0]     Accuracy per roller
+ * @param {number|Function} [options.difficulty=0]   Difficulty per roller
+ * @param {number|Function} [options.flatModifier=0] Flat modifier per roller
+ * @param {string[]} [options.against=[]]      What the save protects against, added as roll tags ("prone")
+ * @param {string} [options.cardTitle]         Title of the live card and each roller's HUD strip (defaults to "FORCE CHECK :: STAT [SAVE]")
+ * @param {string} [options.description]       Stakes line shown to each roller (HTML)
  * @returns {Promise<{completed: boolean, results: any[]}>}
  */
 export async function executeForceCheck(skill, targets = null, options = {})
 {
-    const { saveVs = null, sendToOwner = true, title = '', accuracy = 0, difficulty = 0, flatModifier = 0 } = options ?? {};
+    return runForceCheck(skill, targets, options);
+}
+
+export async function runForceCheck(skill, targets = null, options = {}, { hostCard = null, registerStop = null } = {})
+{
+    const { saveVs = null, sendToOwner = true, title = '', accuracy = 0, difficulty = 0, flatModifier = 0, against = [], cardTitle: callerTitle = null, description = '' } = options ?? {};
     const perRoller = (value, token) => Number(typeof value === 'function' ? value(token) : value) || 0;
     const rollers = (Array.isArray(targets) && targets.length) ? targets : [...(game.user.targets ?? [])];
 
@@ -680,63 +703,64 @@ export async function executeForceCheck(skill, targets = null, options = {})
     const saveDc = saveVsToken ? deriveSaveDc(saveVsToken.actor) : 10;
     const upperSkill = String(skill).toUpperCase();
     const saveVsName = saveVsToken?.actor?.name ?? saveVsToken?.name ?? null;
-    const cardTitle = saveVsName ? `FORCE CHECK :: ${upperSkill} SAVE` : `FORCE CHECK :: ${upperSkill}`;
+    const cardTitle = callerTitle || (saveVsName ? `FORCE CHECK :: ${upperSkill} SAVE` : `FORCE CHECK :: ${upperSkill}`);
     const rollTitle = title || (saveVsName ? `${upperSkill} Save (>= ${saveDc})` : `${upperSkill} Check`);
+    const againstTags = [against ?? []].flat().filter(Boolean).map(tag => String(tag).toLowerCase());
 
-    const results = await Promise.all(rollers.map(async (rollerToken) =>
+    const entries = rollers.map(rollerToken =>
     {
-        const rollerActor = rollerToken?.actor ?? rollerToken;
-        if (!rollerActor)
-            return { token: rollerToken, actor: null, completed: false, total: null, passed: false };
-
-        const rollExtra = {
-            sendToOwner,
-            cardTitle,
-            accuracy: perRoller(accuracy, rollerToken),
-            difficulty: perRoller(difficulty, rollerToken),
-            flatModifier: perRoller(flatModifier, rollerToken),
-            cardDescription: saveVsName
-                ? `<b>${rollerActor.name}</b> must roll a ${upperSkill} save vs <b>${saveVsName}</b> (>= ${saveDc}).`
-                : `<b>${rollerActor.name}</b> must roll a ${upperSkill} check.`
-        };
-
-        if (saveVsToken)
-        {
-            rollExtra.targetTokenId = saveVsToken.id;
-            rollExtra.forceTargeting = true;
-            rollExtra.rollTypes = ['save'];
-        }
-
-        const rollResult = await executeStatRoll(rollerActor, skill, rollTitle, saveDc, rollExtra);
-        return {
-            token: rollerToken,
-            actor: rollerActor,
-            completed: !!rollResult?.completed,
-            total: rollResult?.total ?? null,
-            passed: !!rollResult?.passed
-        };
-    }));
-
-    const rowHtml = (result) =>
-    {
-        const name = result.actor?.name ?? '?';
-        if (!result.completed)
-            return `<div style="display:flex;justify-content:space-between;padding:4px 6px;opacity:0.6;font-style:italic;"><span>${name} <span style="opacity:0.7;">(${upperSkill})</span></span><span>declined</span></div>`;
-
-        const ok = result.passed;
-        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;${ok ? 'background:rgba(58,158,110,0.18);border-left:3px solid #3a9e6e;' : 'background:rgba(204,51,51,0.14);border-left:3px solid #c33;'}">
-            <span>${name} <span style="opacity:0.6;">(${upperSkill})</span></span>
-            <span style="font-variant-numeric:tabular-nums;font-weight:700;">${result.total} ${ok ? 'PASS' : 'FAIL'}</span>
-        </div>`;
-    };
-
-    const header = `// FORCE CHECK :: ${upperSkill}${saveVsName ? ` SAVE vs ${saveVsName}` : ''} //`;
-    ChatMessage.create({
-        content: `<div class="card clipped-bot" style="margin:0;">
-            <div class="lancer-header lancer-primary">${header}</div>
-            <div style="display:flex;flex-direction:column;gap:2px;padding:4px;">${results.map(rowHtml).join('')}</div>
-        </div>`
+        const actor = rollerToken?.actor ?? rollerToken;
+        const token = rollerToken?.actor ? rollerToken : (actor?.getActiveTokens?.()[0] ?? null);
+        return { rollerToken, actor, token };
     });
+    const rollable = entries.filter(entry => entry.actor);
+
+    const outcomes = rollable.length ? await runLiveCheck({
+        title: cardTitle,
+        description: description || '',
+        sendToOwner,
+        hostCard,
+        registerStop,
+        rows: rollable.map(entry => ({
+            token: entry.token,
+            actor: entry.actor,
+            stat: skill,
+            title: rollTitle,
+            targetVal: saveDc,
+            cardTitle,
+            cardDescription: description || null,
+            extraData: {
+                accuracy: perRoller(accuracy, entry.rollerToken),
+                difficulty: perRoller(difficulty, entry.rollerToken),
+                flatModifier: perRoller(flatModifier, entry.rollerToken),
+                ...(saveVsToken ? { targetTokenId: saveVsToken.id, forceTargeting: true, rollTypes: ['save', ...againstTags] } : {})
+            }
+        }))
+    }) : [];
+
+    const results = entries.map(entry =>
+    {
+        const outcome = outcomes[rollable.indexOf(entry)];
+        return {
+            token: entry.rollerToken,
+            actor: entry.actor ?? null,
+            completed: !!outcome?.completed,
+            total: outcome?.total ?? null,
+            passed: !!outcome?.passed,
+            reason: outcome?.reason ?? null
+        };
+    });
+
+    if (outcomes.length)
+    {
+        await postCheckResult({
+            title: cardTitle,
+            line: checkLineHtml(upperSkill, saveDc, saveVsToken),
+            vsToken: saveVsToken,
+            stakes: description || '',
+            entries: outcomes,
+        });
+    }
 
     return { completed: results.some(result => result.completed), results };
 }
@@ -750,11 +774,13 @@ export async function executeDamageRoll(attacker, targets, damageValue = null, d
 
     // options.targeting {range, pattern, size}: the damage HUD opens with targeting engaged on that shape.
     const targeting = options.targeting ?? null;
+    const area = resolveDamageArea(options.area);
 
-    if (targeting)
+    if (targeting || 'area' in options)
     {
         options = { ...options };
         delete options.targeting;
+        delete options.area;
     }
 
     const actor = attacker?.actor || attacker;
@@ -787,11 +813,41 @@ export async function executeDamageRoll(attacker, targets, damageValue = null, d
     const flow = new DamageRollFlow(actor.uuid, flowData);
     if (extraData && typeof extraData === 'object')
         flow.state.la_extraData = foundry.utils.mergeObject(flow.state.la_extraData || {}, extraData);
+    const seedTargetIds = (Array.isArray(targets) ? targets : [targets]).filter(Boolean).map(target => target.id ?? target.object?.id).filter(Boolean);
+    if (seedTargetIds.length)
+        flow.state.la_extraData = foundry.utils.mergeObject(flow.state.la_extraData || {}, { seedTargetIds });
     if (targeting)
         flow.state.la_extraData = foundry.utils.mergeObject(flow.state.la_extraData || {}, { laTargeting: targeting });
+    if (area)
+        flow.state.la_extraData = foundry.utils.mergeObject(flow.state.la_extraData || {}, { attackShape: area });
 
     const completed = await flow.begin();
     return { completed, flow };
+}
+
+function resolveDamageArea(area)
+{
+    if (!area || !Array.isArray(area.range))
+        return area ?? null;
+
+    const shape = shapeSpecFromRanges(area.range);
+    const host = area.at?.object ?? area.at;
+    const isToken = !!host?.document;
+
+    if (!host || !shape || (shape.pattern !== 'blast' && shape.pattern !== 'burst') || (shape.pattern === 'burst' && !isToken))
+        return null;
+
+    const center = isToken ? { x: host.center.x, y: host.center.y } : canvas.grid.getCenterPoint({ x: host.x, y: host.y });
+    const elevation = Number(isToken ? host.document.elevation : host.elevation) || 0;
+    const areaCtx = { propagation: true, includeHidden: true, includeSelf: true };
+    const result = computeArea({ pattern: shape.pattern, hostToken: isToken ? host : null, centerPt: center, areaRange: shape.size, areaElev: elevation }, areaCtx);
+    const tokenIds = result.caught.map(token => token.id);
+
+    return {
+        ...shape,
+        placedAreas: [{ pattern: shape.pattern, areaRange: shape.size, center, cells: [...result.affected], tokenIds }],
+        blastCenters: shape.pattern === 'blast' ? [{ center, tokenIds }] : [],
+    };
 }
 
 /** @returns {Promise<{completed: boolean, flow?: object}>} */
@@ -1365,7 +1421,7 @@ export async function executeReactorExplosion(token)
         "modules/lancer-weapon-fx/sprites/scorch_mark_hires.png",
     ]);
 
-    new Sequence()
+    laSequence()
         // @ts-ignore
         .effect("modules/lancer-weapon-fx/sprites/jetlancer_explosion_white_bg.png")
         .fadeIn(100)
@@ -1497,11 +1553,6 @@ export async function activateGeneralAction(actorOrToken, name)
 }
 
 /** `ranks[0].actions.1` / `system.ranks.0.actions.1` -> `ranks.0.actions.1`, so reactionPath and dotpath forms both work. */
-function _subPath(path)
-{
-    return String(path ?? '').replace(/^system\./, '').replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '');
-}
-
 /**
  * Run an item activation flow, matching the dispatch rules of triggerData.startRelatedFlow.
  * @param {any} item      - LancerItem to activate.
@@ -1852,6 +1903,7 @@ export function debugActivation(triggerType, triggerData, token, item, activatio
 
 export const MiscAPI = {
     playMineDetonationFX,
+    playGrenadeFX,
     afterFx,
     inDangerZone,
     executeStatRoll,
@@ -1905,6 +1957,7 @@ export const MiscAPI = {
     hasTag,
     debugActivation,
     getWeaponType,
+    getWeaponSize,
     getItemType,
     executeSkirmish,
     executeBarrage,
@@ -1913,6 +1966,7 @@ export const MiscAPI = {
     beginWeaponAttackFlow,
     getActivationIcon,
     executeFall,
+    promptFall,
     executeStandingUp,
     executeTeleport,
     boostMove,

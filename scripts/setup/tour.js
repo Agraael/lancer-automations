@@ -1,4 +1,4 @@
-/* global Tour, game, ui, Dialog, Hooks, FormApplication, $, fetch */
+/* global Tour, game, ui, Hooks, $, fetch */
 
 import { maybeRunSettingsOnboarding } from './settings-onboarding.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
@@ -6,6 +6,8 @@ import { getModuleSetting } from '../tools/settings-utils.js';
 import { getBoostOfferMode } from './settings-register.js';
 import { getWeapons } from '../interactive/deployables.js';
 import { queueFirstRun } from './first-run-queue.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const SETTING_TOUR_DONE = 'tourCompleted';
 const SETTING_RESUME_TOUR = 'tourResumeAfterReload';
@@ -421,6 +423,14 @@ const ACTIVATION_MANAGER_STEPS = () => [
         selector: `${RM_ROOT} .tab[data-tab="custom"] .add-reaction`,
     },
     {
+        id: 'add-gallery',
+        title: localize('LA.tour.step.newAutomation'),
+        content: localize('LA.tour.content.newOpensThisGalleryBlankIs'),
+        selector: '.la-blocks-gallery',
+        action: _openFrameGallery,
+        cleanup: _closeFrameGallery,
+    },
+    {
         id: 'editor',
         title: localize('LA.tour.step.editor'),
         content: localize('LA.tour.content.addOpensThisEditorTriggersFilters'),
@@ -428,10 +438,24 @@ const ACTIVATION_MANAGER_STEPS = () => [
         action: _ensureAutomationEditorOpen,
     },
     {
+        id: 'editor-sections',
+        title: localize('LA.tour.step.editorSections'),
+        content: localize('LA.tour.content.theRailOnTheLeftSwitches'),
+        selector: '#reaction-editor .la-ed-rail',
+        action: () => _openEditorSection('triggers'),
+    },
+    {
         id: 'editor-binding',
         title: localize('LA.tour.step.itemBoundOrGeneral'),
         content: localize('LA.tour.content.bindItToAnItemBy'),
-        selector: '#reaction-editor input[name="isGeneral"]',
+        selector: '#reaction-editor .la-scope-switch',
+        action: () => _openEditorSection('triggers'),
+    },
+    {
+        id: 'editor-macro',
+        title: localize('LA.tour.step.copyMacro'),
+        content: localize('LA.tour.content.macroCopiesAReadyMacroThat'),
+        selector: '#reaction-editor .la-copy-toggle-macro',
         action: _ensureAutomationEditorOpen,
     },
     {
@@ -439,36 +463,50 @@ const ACTIVATION_MANAGER_STEPS = () => [
         title: localize('LA.tour.step.itemLid'),
         content: localize('LA.tour.content.forItemBoundActivationsTheItem'),
         selector: '#reaction-editor input[name="lid"]',
-        action: _ensureAutomationEditorOpen,
+        action: () => _openEditorSection('triggers'),
     },
     {
         id: 'editor-triggers',
         title: localize('LA.tour.step.triggers'),
         content: localize('LA.tour.content.tickTheTriggersThatFireIt'),
         selector: '#reaction-editor .trigger-groups-container',
-        action: _ensureAutomationEditorOpen,
+        action: () => _openEditorSection('triggers'),
     },
     {
         id: 'editor-options',
         title: localize('LA.tour.step.filters'),
         content: localize('LA.tour.content.narrowWhenItFiresReactTo'),
         selector: '#reaction-editor .la-eligibility',
-        action: _ensureAutomationEditorOpen,
+        action: () => _openEditorSection('triggers'),
     },
     {
         id: 'editor-code',
         title: localize('LA.tour.step.codeBlocks'),
         content: localize('LA.tour.content.yourLogicEvaluateShouldItFire'),
-        selector: '#reaction-editor .CodeMirror',
-        action: _ensureAutomationEditorOpen,
+        selector: '#reaction-editor .la-ed-section[data-ed-section="check"] .CodeMirror',
+        action: () => _openEditorSection('check'),
     },
     {
         id: 'editor-autocomplete',
         title: localize('LA.tour.step.autocomplete'),
         content: localize('LA.tour.content.theEditorSuggestsApiNamesAs'),
-        selector: '#reaction-editor .CodeMirror',
+        selector: '#reaction-editor .la-ed-section[data-ed-section="check"] .CodeMirror',
+        action: () => _openEditorSection('check'),
+    },
+    {
+        id: 'editor-blocks',
+        title: localize('LA.tour.step.blocks'),
+        content: localize('LA.tour.content.blocksOpensADrawerOfReady'),
+        selector: '#reaction-editor .la-blocks-toggle',
         action: _ensureAutomationEditorOpen,
-        cleanup: _closeAutomationEditor,
+    },
+    {
+        id: 'editor-blocks-drawer',
+        title: localize('LA.tour.step.blocksDrawer'),
+        content: localize('LA.tour.content.blocksThatFitYourTickedTriggers'),
+        selector: '.la-blocks-drawer',
+        action: _openBlocksDrawer,
+        cleanup: _endBlocksDrawerSteps,
     },
     {
         id: 'folder',
@@ -1208,6 +1246,8 @@ const ATTACK_STEPS = () => _withNeeds([
     _stageStep('attack-map', 'LA.tour.step.attackMap', 'LA.tour.content.attackMapIs', 'attack-board', '.la-ts-board'),
     _stageStep('attack-chance', 'LA.tour.step.attackChance', 'LA.tour.content.attackChanceIs', 'attack-board', '.la-ts-target-a'),
     _stageStep('attack-los', 'LA.tour.step.attackLos', 'LA.tour.content.attackLosIs', 'los-board', '.la-ts-board'),
+    _stageStep('attack-hidden', 'LA.tour.step.attackHidden', 'LA.tour.content.attackHiddenIs', 'hidden-board', '.la-ts-target-b'),
+    _stageStep('attack-hidden-card', 'LA.tour.step.attackHiddenCard', 'LA.tour.content.attackHiddenCardIs', 'attack-hidden', '.la-hidden-warn'),
     _stageStep('area-intro', 'LA.tour.step.areas', 'LA.tour.content.areasIntro', 'attack-area', '.la-targeting-section'),
     _stageStep('area-aim', 'LA.tour.step.areaAim', 'LA.tour.content.areaAimIs', 'area-board', '.la-ts-board'),
     _stageStep('area-options', 'LA.tour.step.areaOptions', 'LA.tour.content.areaOptionsAre', 'attack-area', '.la-accdiff-area-toggles'),
@@ -1225,6 +1265,7 @@ const ATTACK_STEPS = () => _withNeeds([
     'attack-map': PICKER_NEEDS,
     'attack-chance': [...PICKER_NEEDS, 'hitLabels'],
     'attack-los': ['tht', 'lancerLos', 'losHover'],
+    'attack-hidden': PICKER_NEEDS,
     'area-intro': PICKER_NEEDS,
     'area-aim': PICKER_NEEDS,
     'area-options': PICKER_NEEDS,
@@ -1240,6 +1281,8 @@ const CARDS_STEPS = () => _withNeeds([
     _stageStep('reactions-lane', 'LA.tour.step.reactionsLane', 'LA.tour.content.reactionsLaneIs', 'lane', '#la-reaction-lane'),
     _stageStep('reactions-row', 'LA.tour.step.reactionsRow', 'LA.tour.content.reactionsRowIs', 'lane', '.la-rx-strip[data-rx-index="0"]'),
     _stageStep('reactions-head', 'LA.tour.step.reactionsHead', 'LA.tour.content.reactionsHeadIs', 'lane', '.la-rx-head'),
+    _cardStep('hide-card', 'LA.tour.step.hideCard', 'LA.tour.content.hideCardIs', TOUR_CARD, 'hide', false),
+    _stageStep('hide-reminder', 'LA.tour.step.hideReminder', 'LA.tour.content.hideReminderIs', 'lane-hidden', '.la-rx-strip[data-rx-index="0"]'),
     _cardStep('prepare-intro', 'LA.tour.step.prepare', 'LA.tour.content.prepareIntro', TOUR_CARD, 'prepare', false),
     _cardStep('prepare-trigger', 'LA.tour.step.prepareTrigger', 'LA.tour.content.prepareTriggerIs', TOUR_CARD, 'prepare-trigger', false),
     _cardStep('prepare-fire', 'LA.tour.step.prepareFire', 'LA.tour.content.prepareFireIs', TOUR_CARD, 'ask', false),
@@ -1249,6 +1292,7 @@ const CARDS_STEPS = () => _withNeeds([
     'reactions-lane': ['reminders', 'reactionSkirmish'],
     'reactions-row': ['reminders'],
     'reactions-head': ['reminders'],
+    'hide-reminder': ['reminders'],
 });
 
 const CAROUSEL_STEPS = () => _withNeeds([
@@ -1306,19 +1350,23 @@ const UPLINK_STEPS = () => _withNeeds([
 
 const GM_CARD = '.battelog-dialog';
 const RECAP = '.battelog-recap-dialog';
+const ARCHIVE = '#la-battle-archive-preview';
 
 const BATTLELOG_STEPS = () => _withNeeds([
     _windowStep('battlelog-intro', 'LA.tour.step.battleLog', 'LA.tour.content.battleLogIntro', GM_CARD, 'gm'),
     _windowStep('battlelog-outcome', 'LA.tour.step.battleLogOutcome', 'LA.tour.content.battleLogOutcomeIs', `${GM_CARD} .battelog-outcome`, 'gm'),
     _windowStep('battlelog-mvp', 'LA.tour.step.battleLogMvp', 'LA.tour.content.battleLogMvpIs', `${GM_CARD} .battelog-mvp`, 'gm'),
     _windowStep('battlelog-analysis', 'LA.tour.step.battleLogAnalysis', 'LA.tour.content.battleLogAnalysisIs', `${GM_CARD} .battelog-extra-add`, 'gm'),
+    _windowStep('battlelog-save', 'LA.tour.step.battleLogSave', 'LA.tour.content.battleLogSaveIs', `${GM_CARD} .la-bl-save`, 'gm'),
     _windowStep('battlelog-broadcast', 'LA.tour.step.battleLogBroadcast', 'LA.tour.content.battleLogBroadcastIs', `${GM_CARD} .battelog-actions`, 'gm'),
     _windowStep('battlelog-recap', 'LA.tour.step.battleLogRecap', 'LA.tour.content.battleLogRecapIs', `${RECAP} .battelog-recap-head`, 'recap', 'squad'),
     _windowStep('battlelog-squad', 'LA.tour.step.battleLogSquad', 'LA.tour.content.battleLogSquadIs', `${RECAP} .battelog-recap-squad-grid`, 'recap', 'squad'),
     _windowStep('battlelog-awards', 'LA.tour.step.battleLogAwards', 'LA.tour.content.battleLogAwardsAre', `${RECAP} .battelog-pcol-medals`, 'recap', 'squad'),
     _windowStep('battlelog-encounter', 'LA.tour.step.battleLogEncounter', 'LA.tour.content.battleLogEncounterIs', `${RECAP} [data-tab-panel="encounter"]`, 'recap', 'encounter'),
     _windowStep('battlelog-telemetry', 'LA.tour.step.battleLogTelemetry', 'LA.tour.content.battleLogTelemetryIs', `${RECAP} [data-tab-panel="telemetry"]`, 'recap', 'telemetry'),
+    _windowStep('battlelog-logs', 'LA.tour.step.battleLogLogs', 'LA.tour.content.battleLogLogsIs', `${RECAP} [data-tab-panel="timeline"]`, 'recap', 'timeline'),
     _windowStep('battlelog-share', 'LA.tour.step.battleLogShare', 'LA.tour.content.battleLogShareIs', `${RECAP} .battelog-recap-share`, 'recap', 'squad'),
+    _windowStep('battlelog-archive', 'LA.tour.step.battleLogArchive', 'LA.tour.content.battleLogArchiveIs', ARCHIVE, 'archive'),
 ], {
     'battlelog-intro': ['battleLog'],
     'battlelog-mvp': ['awards'],
@@ -1438,15 +1486,13 @@ function _waitForTokenDialog()
 {
     return new Promise((resolve) =>
     {
-        new Dialog({
+        new LADialog({
             title: localize('LA.tour.step.lancerAutomations'),
-            content: `
-                <div class="lancer-dialog-header">
-                    <div class="lancer-dialog-title">${localize('LA.tour.placeTokenTitle')}</div>
-                    <div class="lancer-dialog-subtitle">${localize('LA.tour.placeTokenSubtitle')}</div>
-                </div>
-                <p style="padding: 4px 6px;">${localize('LA.tour.placeTokenBody')}</p>
-            `,
+            content: renderLATemplateSync('tour/place-token.html', {
+                title: localize('LA.tour.placeTokenTitle'),
+                subtitle: localize('LA.tour.placeTokenSubtitle'),
+                body: localize('LA.tour.placeTokenBody'),
+            }),
             buttons: {
                 continue: {
                     icon: '<i class="fas fa-check"></i>',
@@ -1553,7 +1599,7 @@ async function _ensureTAHOpen({ withCombat = true } = {})
     {
         const enable = await new Promise((resolve) =>
         {
-            new Dialog({
+            new LADialog({
                 title: localize('LA.tour.step.tokenActionHud'),
                 content: localize('LA.tour.content.tokenActionHudIsOffEnable'),
                 buttons: {
@@ -1935,7 +1981,7 @@ let _addExtraTour;
 
 function _ensureWindowOpen(windowId, importPath, className)
 {
-    const open = Object.values(/** @type {any} */ (ui.windows)).find((win) => /** @type {any} */ (win).id === windowId);
+    const open = foundry.applications.instances.get(windowId);
     if (open)
         return Promise.resolve();
     return import(importPath).then((module) =>
@@ -1973,13 +2019,18 @@ async function _ensureEffectManagerOpen()
     return !!document.querySelector(EM_ROOT);
 }
 
+function _appContaining(el)
+{
+    return [...foundry.applications.instances.values()].find((win) => win.element?.contains(el));
+}
+
 function _closeEffectManager()
 {
     const el = document.querySelector(EM_ROOT);
     if (!el)
         return;
 
-    const dlg = Object.values(/** @type {any} */ (ui.windows)).find((win) => /** @type {any} */ (win).element?.[0] === el || /** @type {any} */ (win).element?.[0]?.contains(el));
+    const dlg = _appContaining(el);
 
     try
     {
@@ -1999,7 +2050,7 @@ function _closeExtrasDialog()
         if (!el)
             return;
 
-        const dlg = Object.values(/** @type {any} */ (ui.windows)).find((win) => /** @type {any} */ (win).element?.[0]?.contains(el));
+        const dlg = _appContaining(el);
 
         try
         {
@@ -2065,20 +2116,42 @@ async function _closeAdvMeasure()
     closeAdvancedMeasure();
 }
 
-async function _ensureAutomationEditorOpen()
+let _tourOpenedEditor = false;
+let _blocksDrawerWasOpen = null;
+
+async function _openFrameGallery()
 {
-    if (document.querySelector('#reaction-editor'))
-    {
-        document.querySelector('#reaction-editor .la-band-fold')?.setAttribute('open', '');
-        return true;
-    }
+    if (document.querySelector('.la-blocks-gallery'))
+        return;
 
     const btn = document.querySelector(`${RM_ROOT} .tab[data-tab="custom"] .add-reaction`);
     if (btn instanceof HTMLElement)
         btn.click();
 
+    for (let attempt = 0; attempt < 40 && !document.querySelector('.la-blocks-gallery'); attempt++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+async function _closeFrameGallery()
+{
+    const gallery = [...foundry.applications.instances.values()].find((win) => /** @type {any} */ (win).options?.classes?.includes('la-blocks-gallery-dialog'));
+    if (gallery)
+        await /** @type {any} */ (gallery).close();
+}
+
+async function _ensureAutomationEditorOpen()
+{
+    if (document.querySelector('#reaction-editor'))
+        return true;
+
+    _tourOpenedEditor = true;
+    await _openFrameGallery();
+
     for (let attempt = 0; attempt < 40; attempt++)
     {
+        const blank = document.querySelector('.la-blocks-gallery [data-frame="blank"]');
+        if (blank instanceof HTMLElement)
+            blank.click();
         if (document.querySelector('#reaction-editor'))
             return true;
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -2087,11 +2160,44 @@ async function _ensureAutomationEditorOpen()
     return !!document.querySelector('#reaction-editor');
 }
 
+function _automationEditorApp()
+{
+    return /** @type {any} */ (foundry.applications.instances.get('reaction-editor'));
+}
+
+async function _openEditorSection(sectionId)
+{
+    await _ensureAutomationEditorOpen();
+    _automationEditorApp()?._showSection?.(sectionId);
+}
+
 async function _closeAutomationEditor()
 {
-    const app = Object.values(/** @type {any} */ (ui.windows)).find((win) => /** @type {any} */ (win).id === 'reaction-editor');
+    if (!_tourOpenedEditor)
+        return;
+    _tourOpenedEditor = false;
+    const app = _automationEditorApp();
     if (app)
-        await /** @type {any} */ (app).close({ submit: false });
+        await app.close({ submit: false });
+}
+
+async function _openBlocksDrawer()
+{
+    await _ensureAutomationEditorOpen();
+    const drawer = _automationEditorApp()?._blocksDrawer;
+    if (!drawer)
+        return;
+    _blocksDrawerWasOpen ??= drawer.isOpen;
+    await drawer.toggle(true);
+}
+
+async function _endBlocksDrawerSteps()
+{
+    if (_blocksDrawerWasOpen === false)
+        await _automationEditorApp()?._blocksDrawer?.toggle(false);
+
+    _blocksDrawerWasOpen = null;
+    await _closeAutomationEditor();
 }
 
 // gated: ensure returning falsy aborts the start and skips the tour-done flag
@@ -2324,12 +2430,9 @@ function _welcomeDialog()
 {
     const isGM = !!game.user?.isGM;
 
-    const setupNote = isGM
-        ? `<p style="margin: 8px 0 0;">${localize('LA.tour.welcome.firstTime')}</p>`
-        : '';
-
     return new Promise((resolve) =>
     {
+        /** @type {Record<string, any>} */
         const buttons = {};
 
         if (isGM)
@@ -2347,25 +2450,21 @@ function _welcomeDialog()
             callback: () => resolve('skip'),
         };
 
-        const dialog = new Dialog({
+        const dialog = new LADialog({
             title: localize('LA.tour.step.lancerAutomations'),
-            content: `
-                <div class="lancer-dialog-header">
-                    <div class="lancer-dialog-title">${localize('LA.tour.welcome.title')}</div>
-                    <div class="lancer-dialog-subtitle">${localize('LA.tour.welcome.subtitle')}</div>
-                </div>
-                <div style="padding: 8px 10px; line-height: 1.5;">
-                    <p style="margin: 0 0 8px;">${localize('LA.tour.welcome.thanks')}</p>
-                    <p style="margin: 0 0 8px;">${localize('LA.tour.welcome.dense')}</p>
-                    <p style="margin: 0 0 8px;">${localize('LA.tour.welcome.tours')}</p>
-                    ${_tourListHtml()}
-                    <p style="margin: 0 0 8px;">${localize('LA.tour.welcome.help')}</p>
-                    <p style="margin: 0;">${localize('LA.tour.welcome.support')}</p>
-                    ${setupNote}
-                    <p style="margin: 10px 0 0; padding: 6px 8px; border-left: 3px solid #ff6400; background: rgba(255,100,0,0.08);">${localize('LA.tour.welcome.lastWarning')}</p>
-                </div>
-                <p style="padding: 6px 10px 0; font-size: 0.85em; opacity: 0.7; border-top: 1px solid rgba(120,46,34,0.2); margin-top: 6px;">${localize('LA.tour.resumeBody')}</p>
-            `,
+            content: renderLATemplateSync('tour/welcome.html', {
+                title: localize('LA.tour.welcome.title'),
+                subtitle: localize('LA.tour.welcome.subtitle'),
+                thanks: localize('LA.tour.welcome.thanks'),
+                dense: localize('LA.tour.welcome.dense'),
+                tours: localize('LA.tour.welcome.tours'),
+                tourList: _tourListHtml(),
+                help: localize('LA.tour.welcome.help'),
+                support: localize('LA.tour.welcome.support'),
+                setupNote: isGM ? localize('LA.tour.welcome.firstTime') : '',
+                lastWarning: localize('LA.tour.welcome.lastWarning'),
+                resumeBody: localize('LA.tour.resumeBody'),
+            }),
             buttons,
             default: isGM ? 'setup' : 'skip',
             render: (html) => _bindTourList(html, (id) =>
@@ -2380,28 +2479,30 @@ function _welcomeDialog()
     });
 }
 
-function _tourRowHtml(id)
+function _tourRow(id)
 {
     const tour = TOURS.find(entry => entry.id === id)?.get();
     if (!tour)
-        return '';
+        return null;
 
-    const title = String(tour.title ?? '').replace(/^Lancer Automations:\s*/i, '');
     const steps = tour.steps?.length ?? 0;
-    return `<div class="la-tour-row"><div class="la-kb-text"><div class="la-kb-name">${title}${steps ? `<span class="la-tour-steps">${localizeFormat('LA.tour.stepCount', { count: steps })}</span>` : ''}</div></div><button type="button" class="la-tour-play lancer-action-btn la-primary" data-tour-id="${id}"><i class="fas fa-play"></i> ${localize('LA.configUi.play')}</button></div>`;
+    return {
+        id,
+        title: String(tour.title ?? '').replace(/^Lancer Automations:\s*/i, ''),
+        steps,
+        stepLabel: localizeFormat('LA.tour.stepCount', { count: steps }),
+    };
 }
 
 function _tourListHtml()
 {
     const allowed = new Set(game.user?.isGM ? GM_TOUR_IDS : PLAYER_TOUR_IDS);
 
-    const groups = TOUR_GROUPS.map((group) =>
-    {
-        const rows = group.ids.filter(id => allowed.has(id)).map(_tourRowHtml).join('');
-        return rows ? `<div class="la-tour-group">${localize(group.label)}</div>${rows}` : '';
-    });
+    const groups = TOUR_GROUPS
+        .map(group => ({ label: localize(group.label), rows: group.ids.filter(id => allowed.has(id)).map(_tourRow).filter(Boolean) }))
+        .filter(group => group.rows.length);
 
-    return `<div class="la-welcome-tours">${groups.join('')}</div>`;
+    return renderLATemplateSync('tour/list.html', { groups, playLabel: localize('LA.configUi.play') });
 }
 
 function _bindTourList(html, onPick)
@@ -2415,16 +2516,14 @@ function _resumeDialog()
 {
     return new Promise((resolve) =>
     {
-        const dialog = new Dialog({
+        const dialog = new LADialog({
             title: localize('LA.tour.step.lancerAutomations'),
-            content: `
-                <div class="lancer-dialog-header">
-                    <div class="lancer-dialog-title">${localize('LA.tour.resumeTitle')}</div>
-                    <div class="lancer-dialog-subtitle">${localize('LA.tour.resumeSubtitle')}</div>
-                </div>
-                ${_tourListHtml()}
-                <p style="padding: 8px 10px 0; font-size: 0.85em; opacity: 0.7;">${localize('LA.tour.resumeBody')}</p>
-            `,
+            content: renderLATemplateSync('tour/resume.html', {
+                title: localize('LA.tour.resumeTitle'),
+                subtitle: localize('LA.tour.resumeSubtitle'),
+                tourList: _tourListHtml(),
+                resumeBody: localize('LA.tour.resumeBody'),
+            }),
             buttons: {
                 later: {
                     icon: '<i class="fas fa-clock"></i>',
@@ -2483,15 +2582,13 @@ async function _runChooser()
 }
 
 // Settings-menu button: shows the welcome chooser, no actual form.
-class TourMenu extends FormApplication
+class TourMenu extends foundry.applications.api.ApplicationV2
 {
-    render()
+    async render()
     {
         _runChooser();
         return this;
     }
-    async _updateObject()
-    { /* no-op */ }
 }
 
 export function registerTourBootstrap()

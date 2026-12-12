@@ -169,6 +169,12 @@ export function getActorActionItems(actor, activationType)
                         results.push({ action, sourceItem: frame });
                 }
             }
+
+            for (const action of getItemActions(frame, { extraOnly: true }))
+            {
+                if (action.activation === activationType)
+                    results.push({ action, sourceItem: frame });
+            }
         }
 
         if (actor?.type === 'pilot')
@@ -204,6 +210,12 @@ export function getActorActionItems(actor, activationType)
                                 if (action.activation === activationType)
                                     results.push({ action, sourceItem: item, rankIdx: rankIndex });
                             }
+                        }
+
+                        for (const action of getItemActions(item, { extraOnly: true }))
+                        {
+                            if (action.activation === activationType)
+                                results.push({ action, sourceItem: item });
                         }
                     }
                     else if (item.type === 'core_bonus')

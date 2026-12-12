@@ -76,13 +76,13 @@ export function resolveDeployRangeCount(item, lid, actor)
     const itemFlags = item ? (getItemFlags(item) || {}) : {};
     const rangeOpt = extraOpts.range ?? null;
     const deployRangeFlag = itemFlags.deployRange ?? null;
-    const count = extraOpts.count ?? itemFlags.deployCount ?? 1;
+    const info = getDeployableInfoSync(lid, actor);
+    const count = extraOpts.count ?? itemFlags.deployCount ?? info?.instances ?? 1;
 
     let range = rangeOpt ?? deployRangeFlag ?? 1;
 
     if (rangeOpt == null && deployRangeFlag == null)
     {
-        const info = getDeployableInfoSync(lid, actor);
         const itemDrone = (item?.system?.tags ?? []).some(tag => /drone/i.test(tag?.lid ?? '') || /drone/i.test(tag?.id ?? ''));
 
         if (/drone/i.test(info?.type ?? '') || itemDrone)

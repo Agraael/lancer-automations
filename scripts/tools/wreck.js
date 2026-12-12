@@ -10,6 +10,9 @@ import { escapeHtml as _escapeText, localize, localizeFormat } from './string-ut
 import { FLAG_PORTRAIT_MODE, FLAG_PORTRAIT_IMG, FLAG_PORTRAIT_MECH_PILOT, PORTRAIT_MODES, PORTRAIT_PILOT } from '../tah/portrait.js';
 import { isLancerActor, isExecutorGM } from '../utils/lancer-token.js';
 import { cancelButton } from './dialog-utils.js';
+import { LADialog } from './la-dialog.js';
+import { renderLATemplateSync } from './template-utils.js';
+import { laSequence } from '../fx/sequence.js';
 
 function log(...args)
 {
@@ -264,6 +267,7 @@ async function ensureWreckCoverFilter()
 
     const filters = game.settings.get('grid-aware-auras', 'customAuraTargetFilters') ?? [];
     const existing = filters.find(entry => entry.id === WRECK_COVER_FILTER_ID);
+
     if (existing?.name === filter.name && existing?.body === filter.body)
         return;
 
@@ -535,6 +539,7 @@ const _deferredStructureUpdates = new Set();
 export async function updateStructure(token)
 {
     const uuid = token.actor?.uuid;
+
     if (uuid && _activeStructureFlows.has(uuid))
     {
         if (_deferredStructureUpdates.has(uuid))
@@ -613,6 +618,23 @@ function resolveWreckFaction(token)
     return { disposition: CONST.TOKEN_DISPOSITIONS.NEUTRAL, factionsFlag: null };
 }
 
+export async function playDeployableDestruction(token)
+{
+    if (!getModuleSetting('enableWrecks'))
+        return;
+
+    const effectPath = await _resolveMaybeFolder(getLAFlag(token.document, 'wreckEffectPath')) || await getWreckEffect();
+    const soundPath = await _resolveMaybeFolder(getLAFlag(token.document, 'wreckSoundPath')) || await getWreckSound();
+    const volume = getModuleSetting('wreckMasterVolume') ?? 1;
+    const size = token.document.width * (getLAFlag(token.document, 'wreckScale') ?? 1) * 2.25;
+
+    laSequence()
+        .sound().file(soundPath).volume(volume).playIf(!!soundPath && (getLAFlag(token.document, 'playWreckSound') ?? true) && volume > 0)
+        .effect().file(effectPath).atLocation(token.center).size(size, { gridUnits: true }).mirrorX(Math.random() > 0.5)
+        .playIf(!!effectPath && (getLAFlag(token.document, 'playWreckEffect') ?? true) && getModuleSetting('enableWreckAnimation'))
+        .play();
+}
+
 async function wreckIt(token)
 {
     const isDead = getLAFlag(token.document,'isDead')
@@ -670,7 +692,7 @@ async function wreckIt(token)
 
     if (tileWreck)
     {
-        new Sequence()
+        laSequence()
             .sound().file(soundPath).volume(getModuleSetting('wreckMasterVolume') ?? 1).playIf(!!soundPath && playWreckSound && (getModuleSetting('wreckMasterVolume') ?? 1) > 0)
             .effect().file(effectPath).scaleToObject(wreckScale * 2.25).atLocation(token).mirrorX(Math.random() > 0.5).waitUntilFinished(-500)
             .playIf(!!effectPath && playWreckEffect && getModuleSetting('enableWreckAnimation'))
@@ -703,7 +725,7 @@ async function wreckIt(token)
     }
     else
     {
-        new Sequence()
+        laSequence()
             .sound().file(soundPath).volume(getModuleSetting('wreckMasterVolume') ?? 1).playIf(!!soundPath && playWreckSound && (getModuleSetting('wreckMasterVolume') ?? 1) > 0)
             .effect().file(effectPath).scaleToObject(2.25).atLocation(token).mirrorX(Math.random() > 0.5).waitUntilFinished(-500)
             .playIf(!!effectPath && playWreckEffect && getModuleSetting('enableWreckAnimation'))
@@ -789,9 +811,10 @@ async function wreckIt(token)
 
 // Resurrect
 
-export async function resurrect(token)
+export async function resurrect(token, { restoreStats = true } = {})
 {
-    const isWreck = getLAFlag(token.document,'isWreck');
+    const doc = token.document ?? token;
+    const isWreck = getLAFlag(doc,'isWreck');
 
     if (!isWreck)
     {
@@ -800,7 +823,7 @@ export async function resurrect(token)
     }
 
     log(`Resurrecting ${token.name}!`);
-    const tokenData = getLAFlag(token.document,'tokenDocument');
+    const tokenData = getLAFlag(doc,'tokenDocument');
     if (!tokenData)
         return token;
 
@@ -813,8 +836,8 @@ export async function resurrect(token)
     }
 
     delete tokenData._id;
-    tokenData.x = token.document.x;
-    tokenData.y = token.document.y;
+    tokenData.x = doc.x;
+    tokenData.y = doc.y;
 
     const fullRestore = {
         'system.structure.value': actor.system.structure?.max ?? 1,
@@ -827,19 +850,38 @@ export async function resurrect(token)
 
     if (tokenData.actorLink)
     {
-        await actor.update(fullRestore);
+        if (restoreStats)
+            await actor.update(fullRestore);
+
         const newTokenDoc = await actor.getTokenDocument({ x: tokenData.x, y: tokenData.y });
-        await canvas.scene.createEmbeddedDocuments('Token', [newTokenDoc]);
+        await doc.parent.createEmbeddedDocuments('Token', [newTokenDoc]);
     }
     else
     {
-        const [newToken] = await canvas.scene.createEmbeddedDocuments('Token', [tokenData]);
-        if (newToken?.actor)
+        const [newToken] = await doc.parent.createEmbeddedDocuments('Token', [tokenData]);
+        if (newToken?.actor && restoreStats)
             await newToken.actor.update(fullRestore);
     }
 
-    await token.document.delete();
+    await doc.delete();
     return token;
+}
+
+export async function restoreWreckOf(actorId, sceneId)
+{
+    const scene = game.scenes.get(sceneId);
+    const isTheirs = document => getLAFlag(document, 'isWreck') && getLAFlag(document, 'tokenDocument')?.actorId === actorId;
+    const wreckToken = scene?.tokens.find(isTheirs);
+
+    if (wreckToken)
+    {
+        await resurrect(wreckToken, { restoreStats: false });
+        return;
+    }
+
+    const wreckTile = scene?.tiles.find(isTheirs);
+    if (wreckTile)
+        await unWreckTile(wreckTile);
 }
 
 // Tile HUD button
@@ -887,11 +929,11 @@ async function unWreckTile(tile)
             await actor.update({ 'system.structure.value': 1 });
 
         const restoredToken = await actor.getTokenDocument({ x: tile.x, y: tile.y });
-        await canvas.scene.createEmbeddedDocuments('Token', [restoredToken]);
+        await tile.parent.createEmbeddedDocuments('Token', [restoredToken]);
     }
     else
     {
-        const [newToken] = await canvas.scene.createEmbeddedDocuments('Token', [tokenData]);
+        const [newToken] = await tile.parent.createEmbeddedDocuments('Token', [tokenData]);
         if (newToken?.actor?.system?.structure?.value === 0)
             await newToken.actor.update({ 'system.structure.value': 1 });
     }
@@ -1023,12 +1065,7 @@ function _renderWreckTab(app, html, data)
     sections.push({ id: 'portrait', icon: 'fa-solid fa-image-portrait', title: localize('LA.wreck.sectionPortrait'), html: _buildPortraitSectionHtml(flags, actorType) });
 
     const active = sections.some(section => section.id === _lastLaSection) ? _lastLaSection : sections[0].id;
-    const railHtml = sections.map(section =>
-        `<a data-tab="${section.id}" data-group="la" data-la-section="${section.id}"${section.id === active ? ' class="active"' : ''}><i class="${section.icon}" inert></i><span>${section.title}</span></a>`).join('');
-    const bodyHtml = sections.map(section =>
-        `<div class="la-token-section${section.cls ? ` ${section.cls}` : ''}" data-la-section="${section.id}"${section.id === active ? '' : ' hidden'}>${section.html}</div>`).join('');
-
-    const tabHtml = `<div class="tab scrollable" data-group="sheet" data-tab="la"><div class="la-token-config"><nav class="tabs vertical la-token-rail">${railHtml}</nav><div class="la-token-body">${bodyHtml}</div></div></div>`;
+    const tabHtml = renderLATemplateSync('tools/la-token-tab.html', { sections: sections.map(section => ({ ...section, active: section.id === active })) });
     const resourcesTab = rootEl.querySelector('div.tab[data-tab="resources"]');
 
     if (resourcesTab)
@@ -1056,6 +1093,7 @@ function _renderWreckTab(app, html, data)
             const skip = wreckModeSelect.value === 'none';
             for (const row of laTab.querySelectorAll('[data-la-wreck-extra]'))
                 row.hidden = skip;
+
             const skipHint = laTab.querySelector('[data-la-wreck-skip-hint]');
             if (skipHint)
                 skipHint.hidden = !skip;
@@ -1118,14 +1156,16 @@ function _buildWreckSectionHtml(flags)
     const terrainOverride = flags.terrainOverride ?? 'default';
     const terrainOpt = (value, label) => `<option value="${value}"${terrainOverride === value ? 'selected' : ''}>${label}</option>`;
     const skipped = wreckMode === 'none' ? ' hidden' : '';
+
     const assetRow = (toggleKey, enabled, pathKey, path, label) => `
         <div class="form-group la-asset${enabled ? '' : ' la-off'}" data-la-wreck-extra${skipped}>
             <label class="checkbox"><input type="checkbox" name="flags.${MODULE_ID}.${toggleKey}" data-dtype="Boolean"${enabled ? ' checked' : ''}>${label}</label>
             <div class="form-fields">
                 <file-picker name="flags.${MODULE_ID}.${pathKey}" value="${path}"></file-picker>
-                <button type="button" class="la-pick-folder" data-for="flags.${MODULE_ID}.${pathKey}" data-tooltip="${localize('LA.wreck.pickFolderTip')}" style="flex:0 0 auto;"><i class="fas fa-folder-tree" inert></i></button>
+                <button type="button" class="la-pick-folder" data-for="flags.${MODULE_ID}.${pathKey}" data-tooltip="${localize('LA.wreck.pickFolderTip')}"><i class="fas fa-folder-tree" inert></i></button>
             </div>
         </div>`;
+
     return `
         <div class="form-group">
             <label>Wreck Mode</label>
@@ -1484,20 +1524,11 @@ function _promptLinkScanDoc(rootEl, tokenDoc, app)
         .join('');
 
     const content = `
-        <style>
-            .la-scan-search { width: 100%; margin-bottom: 6px; }
-            .la-scan-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--la-edge, #444); background: var(--la-plate, rgba(0,0,0,0.2)); border-radius: 4px; }
-            .la-scan-row { padding: 4px 10px; cursor: pointer; border-bottom: 1px solid var(--la-edge, #333); }
-            .la-scan-row:last-child { border-bottom: none; }
-            .la-scan-row:hover { background: var(--la-edge, rgba(255,255,255,0.08)); }
-            .la-scan-row.selected { background: var(--la-accent, #4b7bec); color: #fff; }
-            .la-scan-empty { padding: 8px 10px; opacity: 0.7; font-style: italic; }
-        </style>
         <div class="lancer-dialog-header">
             <h2 class="lancer-dialog-title">Link Scan Document</h2>
             <p class="lancer-dialog-subtitle">${_escapeText(actor.name)}</p>
         </div>
-        <div class="form-group" style="flex-direction: column; align-items: stretch;">
+        <div class="form-group la-scan-group">
             <label>Journal Entry</label>
             <input type="text" class="la-scan-search" placeholder="${localize('LA.common.searchByName')}" autocomplete="off">
             <div class="la-scan-list">${rows}<div class="la-scan-empty" style="display:none;">No matches.</div></div>
@@ -1506,7 +1537,7 @@ function _promptLinkScanDoc(rootEl, tokenDoc, app)
         </div>
     `;
 
-    new globalThis.Dialog({
+    new LADialog({
         title: localizeFormat('LA.dialogTitle.linkScanDocument', { name: actor.name }),
         content,
         render: (html) =>
@@ -1594,7 +1625,7 @@ async function _unlinkScanDocs(rootEl, tokenDoc, app)
     if (!docs.length)
         return;
 
-    const confirmed = await globalThis.Dialog.confirm({
+    const confirmed = await LADialog.confirm({
         title: localizeFormat('LA.dialogTitle.unlinkScanDocument', { name: actor.name }),
         content: `
             <div class="lancer-dialog-header">

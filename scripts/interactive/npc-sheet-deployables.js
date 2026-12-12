@@ -1,6 +1,7 @@
 import { MODULE_ID } from "../tools/constants.js";
 import { escapeHtml } from "../tools/string-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { getItemDeployables } from "./extra-deployables.js";
 import { resolveDeployable } from "./deployable-lookup.js";
 import { laDetailPopup, laRenderDeployables } from "./detail-renderers.js";
@@ -67,83 +68,73 @@ function deployableChips(system, live, deployed)
     ].filter(chip => !!chip.activation);
 }
 
-function nativeChip(activation, label, active, attrs = '')
+function nativeChip(activation, label, active, dep = null, index = null)
 {
-    const slug = `activation-${String(activation).trim().replace(/[:\\/\-\s]+/g, '-').toLowerCase()}`;
-    const style = ACT_STYLE[activation] ?? 'lancer-secondary';
-    const text = `${label ? `${label} - ` : 'USE '}${String(activation).toUpperCase()}`;
-
-    if (active)
-        return `<a class="lancer-button activation-chip ${slug} ${style}" ${attrs}><i class="${ACT_ICON[activation] ?? 'cci cci-free-action'} i--3"></i> ${text}</a>`;
-    return `<div class="activation-chip ${slug} lancer-chip ${style}">${text}</div>`;
+    return {
+        slug: `activation-${String(activation).trim().replace(/[:\\/\-\s]+/g, '-').toLowerCase()}`,
+        style: ACT_STYLE[activation] ?? 'lancer-secondary',
+        text: `${label ? `${label} - ` : 'USE '}${String(activation).toUpperCase()}`,
+        icon: ACT_ICON[activation] ?? 'cci cci-free-action',
+        active,
+        dep,
+        hasIndex: index !== null,
+        index,
+    };
 }
 
-function nativeBlock(entry, index, live)
+function nativeEntry(entry, live)
 {
     const system = entry.deployable.system;
 
-    const chips = deployableChips(system, live, entry.deployed)
-        .map(chip => nativeChip(chip.activation, chip.label, chip.active, `data-la-dep="${chip.key}"`));
-
-    const actions = (system.actions ?? []).map((action, actionIndex) =>
-    {
-        const icon = ACT_ICON[action.activation] ? `<i class="${ACT_ICON[action.activation]} i--4"></i>` : '';
-        const chip = nativeChip(action.activation, null, live && entry.deployed, `data-la-dep="action" data-index="${actionIndex}"`);
-        return `<div class="action-wrapper"><div class="title-wrapper flexrow">${icon}<span class="action-title">${escapeHtml(String(action.name ?? '').toUpperCase())}</span></div>`
-            + `<div class="action-detail"><hr class="hsep"><div class="action-flow-container">${chip}<span class="vsep"></span></div>${action.detail ?? ''}</div></div>`;
-    }).join('');
-
-    return `<div class="deployable-wrapper ref set vertical" data-la-entry="${index}">`
-        + `<img class="deployable-thumbnail" src="${escapeHtml(entry.deployable.img)}" data-la-dep="open" style="cursor: pointer;">`
-        + `<div style="grid-area: title" class="title-wrapper"><span class="deployable-title" data-la-dep="open" style="cursor: pointer;">${escapeHtml(String(entry.deployable.name ?? '').toUpperCase())}</span><hr class="hsep"></div>`
-        + `<div class="deployable-activations"><div class="flexcol"><div class="flexrow">${chips.join('</div><div class="flexrow">')}</div></div></div>`
-        + `<div style="grid-area: desc"><div class="deployable-detail">${system.detail ?? ''}</div></div>`
-        + (actions ? `<div style="grid-area: action"><hr class="hsep">${actions}</div>` : '')
-        + '</div>';
+    return {
+        img: entry.deployable.img,
+        name: String(entry.deployable.name ?? '').toUpperCase(),
+        chips: deployableChips(system, live, entry.deployed).map(chip => nativeChip(chip.activation, chip.label, chip.active, chip.key)),
+        detail: system.detail ?? '',
+        actions: (system.actions ?? []).map((action, actionIndex) => ({
+            icon: ACT_ICON[action.activation] ?? '',
+            name: String(action.name ?? '').toUpperCase(),
+            chip: nativeChip(action.activation, null, live && entry.deployed, 'action', actionIndex),
+            detail: action.detail ?? '',
+        })),
+    };
 }
 
-function terminalText(text, extension, classes)
+const terminal = (text, extension, classes) => ({ text, extension, classes });
+
+function altButton(chip)
 {
-    return `<div class="la-terminaltext -whitespacenowrap -textoverflowellipsis -textalignleft ${classes}">`
-        + '<span class="la-cmdline -bold -fadein">&gt;//:</span>'
-        + `<span>${escapeHtml(text)}</span>`
-        + (extension ? `<span class="la-extension -fontface-stylized -lower -fadein">${extension}</span>` : '')
-        + '<span class="la-cursor -fontface-stylized -fadein"></span></div>';
+    return {
+        color: ALT_COLOR[chip.activation] ?? '',
+        label: chip.label,
+        active: chip.active,
+        key: chip.key,
+        terminal: terminal(chip.label, '.exe', '-padding1-r -padding0-tb -height5 -letterspacing0 la-text-header la-prmy-header'),
+    };
 }
 
-function altFlowButton(chip)
+function altAction(action, active)
 {
-    const attrs = chip.active ? `data-la-dep="${chip.key}"` : '';
-    return `<button type="button" class="-upper la-flow clipped-bot -widthfull -overflowhidden -lineheight3 ${ALT_COLOR[chip.activation] ?? ''}" aria-label="${chip.label}" ${attrs}>`
-        + terminalText(chip.label, '.exe', '-padding1-r -padding0-tb -height5 -letterspacing0 la-text-header la-prmy-header')
-        + '</button>';
+    return {
+        color: ALT_COLOR[action.activation] ?? '',
+        active,
+        icon: (ACT_ICON[action.activation] ?? 'cci cci-free-action').replace('cci ', ''),
+        terminal: terminal(action.name ?? '', null, '-fontface-stylized'),
+        label: ALT_LABEL[action.activation] ?? escapeHtml(String(action.activation ?? '').toUpperCase()),
+        detail: action.detail ?? '',
+    };
 }
 
-function altAction(action, actionIndex, active)
-{
-    const attrs = active ? `data-la-dep="action" data-index="${actionIndex}"` : '';
-    return `<div class="la-effectbox -largeheader la-collapsegroup la-flexcol -widthfull la-bckg-card la-brdr-repcap -bordersround-ltb -bordersround">`
-        + `<div class="la-actionheader la-summary la-flexrow la-text-header clipped -aligncenter ${ALT_COLOR[action.activation] ?? ''} la-text-header la-prmy-header -padding0-l">`
-        + `<div class="-flexthird -justifystart"><button type="button" class="-positionrelative -positionabsolute -left0 -top0 -padding0-l la-scdy-header -glow-scdy-hover" style="z-index: 1;" ${attrs}>`
-        + `<i class="-fontsize7 ${(ACT_ICON[action.activation] ?? 'cci cci-free-action').replace('cci ', '')}"></i> <i class="fal fa-dice-d20 -positionabsolute -left0 -fontsize7 -padding0-l la-prmy-secondary -pulse-prmy" style="z-index: -1;"></i></button></div>`
-        + `<div class="-flexthird -justifycenter">${terminalText(action.name ?? '', null, '-fontface-stylized')}</div>`
-        + '<div class="la-flexrow -flexthird -justifyend -height5"></div></div>'
-        + '<div class="la-collapsegroup__wrapper -widthfull"><div class="-fontsizemedium"><div class="la-divider-h la-bckg-primary -margin0-tb -margin2-b"></div>'
-        + `<div class="la-effectbox -widthfull -fontsizemediumer -bordersround"><span class="la-effectbox__span clipped-bot la-bckg-primary la-text-header -fontface-stylized -fontsizesmall">${ALT_LABEL[action.activation] ?? escapeHtml(String(action.activation ?? '').toUpperCase())}</span> <span>${action.detail ?? ''}</span></div>`
-        + '</div></div></div>';
-}
-
-function altBlock(entry, index, live)
+function altEntry(entry, live)
 {
     const system = entry.deployable.system;
-    const buttons = deployableChips(system, live, entry.deployed).map(altFlowButton).join('');
-    const actions = (system.actions ?? []).map((action, actionIndex) => altAction(action, actionIndex, live && entry.deployed)).join('');
-    return `<div class="la-effectbox la-bckg-card la-brdr-repcap -widthfull -bordersround-ltb ref set" data-la-entry="${index}">`
-        + `<span class="la-effectbox__span clipped-bot la-bckg-primary la-text-header -fontsizesmall -upper" data-la-dep="open" style="cursor: pointer;">${escapeHtml(entry.deployable.name ?? '')}</span> `
-        + '<div class="la-generated -widthfull -gap1 la-flexcol"><div class="-fontsizemedium -widthfull">'
-        + `<div class="la-effectbox-buttons la-flexrow -justifybetween"><div class="la-flexcol -alignstart">${buttons}</div> `
-        + `<img class="-height15 la-prmy-secondary la-scdy-primary -glow-prmy -glow-scdy-hover" src="${escapeHtml(entry.deployable.img)}" data-la-dep="open" style="cursor: pointer;"></div>`
-        + `<hr> ${system.detail ?? ''}</div> ${actions}</div></div>`;
+    return {
+        name: entry.deployable.name ?? '',
+        img: entry.deployable.img,
+        buttons: deployableChips(system, live, entry.deployed).map(altButton),
+        detail: system.detail ?? '',
+        actions: (system.actions ?? []).map(action => altAction(action, live && entry.deployed)),
+    };
 }
 
 function showPreview(entry, anchor)
@@ -211,7 +202,7 @@ function injectNative(root, item, entries, live)
     if (!body)
         return null;
     card.querySelector(':scope .la-npc-deployables')?.remove();
-    const container = htmlToElement(`<div class="la-npc-deployables">${entries.map((entry, index) => nativeBlock(entry, index, live)).join('')}</div>`);
+    const container = htmlToElement(renderLATemplateSync('actor-sheet/npc-deployables-native.html', { entries: entries.map(entry => nativeEntry(entry, live)) }));
     const tags = body.querySelector(':scope > .compact-tag-row');
     body.insertBefore(container, tags ?? null);
     return container;
@@ -225,7 +216,7 @@ function injectAlt(root, item, entries, live)
     if (!generated)
         return null;
     generated.querySelector(':scope > .la-npc-deployables')?.remove();
-    const container = htmlToElement(`<div class="la-npc-deployables la-flexcol -widthfull -gap1">${entries.map((entry, index) => altBlock(entry, index, live)).join('')}</div>`);
+    const container = htmlToElement(renderLATemplateSync('actor-sheet/npc-deployables-alt.html', { entries: entries.map(entry => altEntry(entry, live)) }));
     const tags = generated.querySelector(':scope > details.weapon_mod, :scope > .la-flexrow.-wrapwrap');
     generated.insertBefore(container, tags ?? null);
     return container;

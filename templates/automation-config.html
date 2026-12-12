@@ -1,12 +1,12 @@
-<form class="{{cssClass}} lancer-dialog-base" autocomplete="off">
-    <header class="lancer-dialog-header" style="margin: -8px -8px 10px -8px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <h1 class="lancer-dialog-title" style="flex: 1; margin: 0; border: none;">{{localize "LA.reactionConfig.activationManager"}}</h1>
-            <a class="conflict-btn" title="{{localize "LA.reactionConfig.conflicts"}}" style="color: #fff; font-size: 16px; display: inline-flex; align-items: center; gap: 4px;"><i
-                    class="fas fa-triangle-exclamation"></i>{{#if conflictCount}}<span style="font-size: 13px; font-weight: bold;">{{conflictCount}}</span>{{/if}}</a>
-            <a class="item-find-btn" title="Find item / look up LID" style="color: #fff; font-size: 16px;"><i
+<div class="la-manager-form lancer-dialog-base">
+    <header class="lancer-dialog-header la-mgr-head">
+        <div class="la-mgr-head-row">
+            <h1 class="lancer-dialog-title la-mgr-head-title">{{localize "LA.reactionConfig.activationManager"}}</h1>
+            <a class="conflict-btn la-mgr-head-btn is-conflict" title="{{localize "LA.reactionConfig.conflicts"}}"><i
+                    class="fas fa-triangle-exclamation"></i>{{#if conflictCount}}<span class="la-mgr-conflict-count">{{conflictCount}}</span>{{/if}}</a>
+            <a class="item-find-btn la-mgr-head-btn" title="Find item / look up LID"><i
                     class="fas fa-magnifying-glass"></i></a>
-            <a class="help-btn" title="Help" style="color: #fff; font-size: 16px;"><i
+            <a class="help-btn la-mgr-head-btn" title="Help"><i
                     class="fas fa-question-circle"></i></a>
         </div>
         <p class="lancer-dialog-subtitle">{{localize "LA.reactionConfig.manageDefaultAndCustomActivationsFor"}}</p>
@@ -22,7 +22,7 @@
     <div class="content">
         <!-- CUSTOM TAB -->
         <div class="tab" data-tab="custom">
-            <div class="lancer-action-buttons" style="margin: 0 0 8px 0;">
+            <div class="lancer-action-buttons la-mgr-actions">
                 <button type="button" class="lancer-action-btn add-reaction"><i class="fas fa-plus"></i> {{localize "LA.reactionConfig.addActivation"}}</button>
                 <button type="button" class="lancer-action-btn create-folder-btn"><i class="fas fa-folder-plus"></i>
                     {{localize "LA.reactionConfig.createFolder"}}</button>
@@ -31,19 +31,18 @@
                 <button type="button" class="lancer-action-btn import-pack-btn"><i class="fas fa-file-import"></i>
                     {{localize "LA.reactionConfig.importPack"}}</button>
             </div>
-            <p class="notes" style="margin-bottom: 8px; font-size: 11px; color: var(--la-ink-dim);">{{localize "LA.reactionConfig.dragItemsOntoFolderHeadersTo"}}</p>
-            <div class="reaction-list flexcol" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
-                <div class="filter-bar" style="display: flex; gap: 8px; margin-bottom: 6px; align-items: center;">
-                    <input type="text" class="search-input" placeholder="Search by name or LID..."
-                        style="flex: 2; height: 28px; padding: 4px 8px;">
-                    <select class="trigger-filter" style="flex: 1; height: 28px;">
+            <p class="notes la-mgr-note">{{localize "LA.reactionConfig.dragItemsOntoFolderHeadersTo"}}</p>
+            <div class="reaction-list flexcol la-mgr-fill">
+                <div class="filter-bar">
+                    <input type="text" class="search-input" placeholder="Search by name or LID...">
+                    <select class="trigger-filter">
                         <option value="">{{localize "LA.reactionConfig.allTriggers"}}</option>
                         {{#each allTriggers}}
                         <option value="{{this}}">{{this}}</option>
                         {{/each}}
                     </select>
                     <button type="button" class="group-by-trigger-toggle lancer-action-btn"
-                            title="Group by trigger" style="height: 28px; padding: 0 8px;">
+                            title="Group by trigger">
                         <i class="fas fa-layer-group"></i>
                     </button>
                 </div>
@@ -57,49 +56,45 @@
                 <div class="scrollable">
                     {{!-- Custom Folders --}}
                     {{#each customFolders}}
-                    <div class="category-folder" data-folder="{{this.folderName}}">
-                        <div class="reaction-item flexrow folder-header">
-                            <span class="col-enabled" style="flex: 0.15;">
+                    <div class="category-folder{{#if this.off}} la-mgr-folder-off{{/if}}" data-folder="{{this.path}}" data-depth="{{this.depth}}" style="--la-depth: {{this.depth}};">
+                        <div class="reaction-item flexrow folder-header la-mgr-fhead-wide">
+                            <span class="col-enabled"><input type="checkbox" class="folder-enabled" title="Folder on/off" {{checked this.on}}{{#if this.parentOff}} disabled{{/if}}></span>
+                            <span class="col-type"></span>
+                            <span class="col-name la-mgr-fname">
                                 <i class="fas fa-folder folder-expand-icon"></i>
-                            </span>
-                            <span class="col-type" style="flex: 0.3;"></span>
-                            <span class="col-name" style="flex: 4;">
                                 <strong>{{this.folderName}}</strong>
-                                <span
-                                    style="font-size: 0.8em; color: var(--la-ink-dim); margin-left: 5px;">({{this.items.length}})</span>
+                                <span class="la-mgr-count">({{this.count}})</span>{{#if this.offTag}}<span class="la-mgr-off-tag">{{this.offTag}}</span>{{else}}<span class="la-mgr-off-tag la-mgr-off-count" hidden></span>{{/if}}
                             </span>
-                            <span class="col-triggers" style="flex: 1;"></span>
-                            <span class="col-controls" style="flex: 0.5; text-align: right;">
-                                <a class="rename-folder-btn" title="Rename"><i class="fas fa-pen"
-                                        style="font-size: 0.75em;"></i></a>
-                                <a class="delete-folder-btn" title="Delete Folder"><i class="fas fa-times"
-                                        style="font-size: 0.75em;"></i></a>
+                            <span class="col-triggers"></span>
+                            <span class="col-controls">
+                                <a class="subfolder-btn" title="New subfolder"><i class="fas fa-folder-plus la-mgr-fbtn-icon"></i></a>
+                                <a class="rename-folder-btn" title="Rename"><i class="fas fa-pen la-mgr-fbtn-icon"></i></a>
+                                <a class="delete-folder-btn" title="Delete Folder"><i class="fas fa-times la-mgr-fbtn-icon"></i></a>
                             </span>
                         </div>
-                        <div class="folder-content"
-                            style="display: none; padding-left: 8px; border-left: 2px solid var(--primary-color);">
+                        <div class="folder-content" style="display: none;">
                             {{#each this.items}}
                             {{#if this.isGroup}}
                             <div class="reaction-group-container" data-lid="{{this.lid}}" data-name="{{this.name}}"
                                 data-is-general="{{this.isGeneral}}">
                                 <div class="reaction-item flexrow group-header" data-lid="{{this.lid}}"
-                                    data-name="{{this.name}}" style="cursor: pointer;">
-                                    <span class="col-enabled"><i class="fas fa-caret-right expand-icon"></i></span>
-                                    <span class="col-type"><i class="fas fa-layer-group" title="Group"></i></span>
+                                    data-name="{{this.name}}">
+                                    <span class="col-enabled"><input type="checkbox" class="group-enabled" title="Group on/off"></span>
+                                    <span class="col-type"><i class="fas fa-caret-right expand-icon"></i> <i class="fas fa-layer-group" title="Group"></i></span>
                                     <span class="col-name">
-                                        <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                        <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                         {{#if this.comments}}<span
-                                            style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                            class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                         <span
-                                            style="font-size: 0.8em; color: var(--la-ink-dim); margin-left: 5px;">({{this.reactions.length}})</span>
+                                            class="la-mgr-count">({{this.reactions.length}})</span>
                                         <br><span
-                                            style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                            class="la-mgr-subname">{{this.subname}}</span>
                                     </span>
                                     <span class="col-triggers">{{this.triggers}}</span>
                                     <span class="col-controls"></span>
                                 </div>
                                 <div class="reaction-sublist"
-                                    style="display: none; padding-left: 15px; border-left: 2px solid color-mix(in srgb, var(--primary-color), transparent 70%);">
+                                    style="display: none;">
                                     {{#each this.reactions}}
                                     <div class="reaction-item flexrow" data-lid="{{this.lid}}" data-name="{{this.name}}"
                                         data-is-general="{{this.isGeneral}}" data-index="{{this.automationIndex}}">
@@ -112,11 +107,11 @@
                                                 class="fas fa-cube" title="Item-Based"></i>{{/if}}
                                         </span>
                                         <span class="col-name">
-                                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                             {{#if this.comments}}<span
-                                                style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                                class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                             {{#if this.reactionPath}}<br><span
-                                                style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                                class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                                         </span>
                                         <span class="col-triggers">{{this.triggers}}</span>
                                         <span class="col-controls">
@@ -140,18 +135,18 @@
                                 </span>
                                 <span class="col-name">
                                     {{#if this.isGeneral}}
-                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                     {{#if this.comments}}<span
-                                        style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                        class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                     {{else}}
-                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                     {{#if this.comments}}<span
-                                        style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                        class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                     <br><span
-                                        style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                        class="la-mgr-subname">{{this.subname}}</span>
                                     {{/if}}
                                     {{#if this.reactionPath}}<br><span
-                                        style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                        class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                                 </span>
                                 <span class="col-triggers">{{this.triggers}}</span>
                                 <span class="col-controls">
@@ -167,14 +162,12 @@
 
                     {{!-- Unfiled separator --}}
                     {{#if customFolders.length}}
-                    <div class="unfiled-header reaction-item flexrow folder-header" style="cursor: default;">
-                        <span class="col-enabled" style="flex: 0.15;"><i class="fas fa-inbox"
-                                style="opacity: 0.5; color: var(--primary-color);"></i></span>
-                        <span class="col-type" style="flex: 0.3;"></span>
-                        <span class="col-name" style="flex: 3;"><span
-                                style="opacity: 0.6; font-weight: 600;">{{localize "LA.reactionConfig.unfiled"}}</span></span>
-                        <span class="col-triggers" style="flex: 2;"></span>
-                        <span class="col-controls" style="flex: 0.5;"></span>
+                    <div class="unfiled-header reaction-item flexrow folder-header">
+                        <span class="col-enabled"><i class="fas fa-inbox la-mgr-unfiled-icon"></i></span>
+                        <span class="col-type"></span>
+                        <span class="col-name"><span class="la-mgr-unfiled-label">{{localize "LA.reactionConfig.unfiled"}}</span></span>
+                        <span class="col-triggers"></span>
+                        <span class="col-controls"></span>
                     </div>
                     {{/if}}
 
@@ -184,20 +177,20 @@
                     <div class="reaction-group-container" data-lid="{{this.lid}}" data-name="{{this.name}}"
                         data-is-general="{{this.isGeneral}}">
                         <div class="reaction-item flexrow group-header" data-lid="{{this.lid}}"
-                            data-name="{{this.name}}" style="cursor: pointer;">
-                            <span class="col-enabled"><i class="fas fa-caret-right expand-icon"></i></span>
-                            <span class="col-type"><i class="fas fa-layer-group" title="Group"></i></span>
+                            data-name="{{this.name}}">
+                            <span class="col-enabled"><input type="checkbox" class="group-enabled" title="Group on/off"></span>
+                            <span class="col-type"><i class="fas fa-caret-right expand-icon"></i> <i class="fas fa-layer-group" title="Group"></i></span>
                             <span class="col-name">
-                                <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}} <span
-                                    style="font-size: 0.8em; color: var(--la-ink-dim); margin-left: 5px;">({{this.reactions.length}})</span>
+                                <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}} <span
+                                    class="la-mgr-count">({{this.reactions.length}})</span>
                                 <br><span
-                                    style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                    class="la-mgr-subname">{{this.subname}}</span>
                             </span>
                             <span class="col-triggers">{{this.triggers}}</span>
                             <span class="col-controls"></span>
                         </div>
                         <div class="reaction-sublist"
-                            style="display: none; padding-left: 15px; border-left: 2px solid color-mix(in srgb, var(--primary-color), transparent 70%);">
+                            style="display: none;">
                             {{#each this.reactions}}
                             <div class="reaction-item flexrow" data-lid="{{this.lid}}" data-name="{{this.name}}"
                                 data-is-general="{{this.isGeneral}}" data-index="{{this.automationIndex}}">
@@ -210,11 +203,11 @@
                                         title="Item-Based"></i>{{/if}}
                                 </span>
                                 <span class="col-name">
-                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                     {{#if this.comments}}<span
-                                        style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                        class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                     {{#if this.reactionPath}}<br><span
-                                        style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                        class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                                 </span>
                                 <span class="col-triggers">{{this.triggers}}</span>
                                 <span class="col-controls">
@@ -237,18 +230,18 @@
                         </span>
                         <span class="col-name">
                             {{#if this.isGeneral}}
-                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                             {{#if this.comments}}<span
-                                style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                             {{else}}
-                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                             {{#if this.comments}}<span
-                                style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                             <br><span
-                                style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                class="la-mgr-subname">{{this.subname}}</span>
                             {{/if}}
                             {{#if this.reactionPath}}<br><span
-                                style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                         </span>
                         <span class="col-triggers">{{this.triggers}}</span>
                         <span class="col-controls">
@@ -259,7 +252,7 @@
                     {{/if}}
                     {{else}}
                     {{#unless customFolders.length}}
-                    <p class="notes" style="text-align: center; color: var(--la-ink-dim);">{{localize "LA.reactionConfig.noCustomActivationsDefined"}}</p>
+                    <p class="notes la-mgr-empty">{{localize "LA.reactionConfig.noCustomActivationsDefined"}}</p>
                     {{/unless}}
                     {{/each}}
                 </div>
@@ -268,19 +261,18 @@
 
         <!-- DEFAULTS TAB -->
         <div class="tab" data-tab="defaults">
-            <p class="notes" style="margin-bottom: 8px; font-size: 11px; color: var(--la-ink-dim);">{{localize "LA.reactionConfig.defaultActivationsFromTheRegistryClick"}}</p>
-            <div class="reaction-list flexcol" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
-                <div class="filter-bar" style="display: flex; gap: 8px; margin-bottom: 6px; align-items: center;">
-                    <input type="text" class="search-input" placeholder="Search by name or LID..."
-                        style="flex: 2; height: 28px; padding: 4px 8px;">
-                    <select class="trigger-filter" style="flex: 1; height: 28px;">
+            <p class="notes la-mgr-note">{{localize "LA.reactionConfig.defaultActivationsFromTheRegistryClick"}}</p>
+            <div class="reaction-list flexcol la-mgr-fill">
+                <div class="filter-bar">
+                    <input type="text" class="search-input" placeholder="Search by name or LID...">
+                    <select class="trigger-filter">
                         <option value="">{{localize "LA.reactionConfig.allTriggers"}}</option>
                         {{#each allTriggers}}
                         <option value="{{this}}">{{this}}</option>
                         {{/each}}
                     </select>
                     <button type="button" class="group-by-trigger-toggle lancer-action-btn"
-                            title="Group by trigger" style="height: 28px; padding: 0 8px;">
+                            title="Group by trigger">
                         <i class="fas fa-layer-group"></i>
                     </button>
                 </div>
@@ -293,43 +285,41 @@
                 </div>
                 <div class="scrollable">
                     {{#each defaultFolders}}
-                    <div class="category-folder" data-folder="{{this.folderName}}">
+                    <div class="category-folder{{#if this.off}} la-mgr-folder-off{{/if}}" data-folder="{{this.path}}" data-depth="{{this.depth}}" style="--la-depth: {{this.depth}};">
                         <div class="reaction-item flexrow folder-header">
-                            <span class="col-enabled" style="flex: 0.15;">
+                            <span class="col-enabled"><input type="checkbox" class="default-folder-enabled" title="Folder on/off" {{checked this.on}}{{#if this.parentOff}} disabled{{/if}}></span>
+                            <span class="col-type"></span>
+                            <span class="col-name la-mgr-fname">
                                 <i class="fas fa-folder folder-expand-icon"></i>
-                            </span>
-                            <span class="col-type" style="flex: 0.3;"></span>
-                            <span class="col-name" style="flex: 3;">
                                 <strong>{{this.folderName}}</strong>
-                                <span
-                                    style="font-size: 0.8em; color: var(--la-ink-dim); margin-left: 5px;">({{this.items.length}})</span>
+                                <span class="la-mgr-count">({{this.count}})</span>{{#if this.offTag}}<span class="la-mgr-off-tag">{{this.offTag}}</span>{{else}}<span class="la-mgr-off-tag la-mgr-off-count" hidden></span>{{/if}}
                             </span>
-                            <span class="col-triggers" style="flex: 2;"></span>
-                            <span class="col-controls" style="flex: 0.5;"></span>
+                            <span class="col-triggers"></span>
+                            <span class="col-controls"></span>
                         </div>
                         <div class="folder-content"
-                            style="display: none; padding-left: 8px; border-left: 2px solid var(--primary-color);">
+                            style="display: none;">
                             {{#each this.items}}
                             {{#if this.isGroup}}
                             <div class="reaction-group-container">
                                 <div class="reaction-item flexrow group-header" data-lid="{{this.lid}}"
-                                    data-name="{{this.name}}" style="cursor: pointer;">
-                                    <span class="col-enabled"><i class="fas fa-caret-right expand-icon"></i></span>
-                                    <span class="col-type"><i class="fas fa-layer-group" title="Group"></i></span>
+                                    data-name="{{this.name}}">
+                                    <span class="col-enabled"><input type="checkbox" class="group-enabled" title="Group on/off"></span>
+                                    <span class="col-type"><i class="fas fa-caret-right expand-icon"></i> <i class="fas fa-layer-group" title="Group"></i></span>
                                     <span class="col-name">
-                                        <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                                        <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                                         {{#if this.comments}}<span
-                                            style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                            class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                         <span
-                                            style="font-size: 0.8em; color: var(--la-ink-dim); margin-left: 5px;">({{this.reactions.length}})</span>
+                                            class="la-mgr-count">({{this.reactions.length}})</span>
                                         <br><span
-                                            style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                            class="la-mgr-subname">{{this.subname}}</span>
                                     </span>
                                     <span class="col-triggers">{{this.triggers}}</span>
                                     <span class="col-controls"></span>
                                 </div>
                                 <div class="reaction-sublist"
-                                    style="display: none; padding-left: 15px; border-left: 2px solid color-mix(in srgb, var(--primary-color), transparent 70%);">
+                                    style="display: none;">
                                     {{#each this.reactions}}
                                     <div class="reaction-item flexrow" data-lid="{{this.lid}}" data-name="{{this.name}}"
                                         data-is-general="{{this.isGeneral}}" data-index="{{this.automationIndex}}">
@@ -342,11 +332,11 @@
                                                 class="fas fa-cube" title="Item-Based"></i>{{/if}}
                                         </span>
                                         <span class="col-name">
-                                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}{{#if this.isOverridden}}<span title="This default has been overridden by your edited version" style="background: var(--la-accent); color: #fff; font-size: 0.68em; font-weight: bold; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; vertical-align: middle;">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
+                                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}{{#if this.isOverridden}}<span class="la-mgr-edited" title="This default has been overridden by your edited version">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
                                             {{#if this.comments}}<span
-                                                style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                                class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                             {{#if this.reactionPath}}<br><span
-                                                style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                                class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                                         </span>
                                         <span class="col-triggers">{{this.triggers}}</span>
                                         <span class="col-controls"><a class="copy-default" title="Copy to Custom"><i
@@ -368,18 +358,18 @@
                                 </span>
                                 <span class="col-name">
                                     {{#if this.isGeneral}}
-                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}{{#if this.isOverridden}}<span title="This default has been overridden by your edited version" style="background: var(--la-accent); color: #fff; font-size: 0.68em; font-weight: bold; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; vertical-align: middle;">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
+                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}{{#if this.isOverridden}}<span class="la-mgr-edited" title="This default has been overridden by your edited version">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
                                     {{#if this.comments}}<span
-                                        style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                        class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                     {{else}}
-                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}{{#if this.isOverridden}}<span title="This default has been overridden by your edited version" style="background: var(--la-accent); color: #fff; font-size: 0.68em; font-weight: bold; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; margin-left: 6px; vertical-align: middle;">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
+                                    <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}{{#if this.isOverridden}}<span class="la-mgr-edited" title="This default has been overridden by your edited version">{{localize "LA.reactionConfig.edited"}}</span>{{/if}}
                                     {{#if this.comments}}<span
-                                        style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.comments}})</span>{{/if}}
+                                        class="la-mgr-comment">({{this.comments}})</span>{{/if}}
                                     <br><span
-                                        style="font-size:0.8em; color: var(--la-ink-dim); font-family: monospace;">{{this.subname}}</span>
+                                        class="la-mgr-subname">{{this.subname}}</span>
                                     {{/if}}
                                     {{#if this.reactionPath}}<br><span
-                                        style="font-size:0.8em; color: var(--la-ink-dim);">{{this.reactionPath}}</span>{{/if}}
+                                        class="la-mgr-path">{{this.reactionPath}}</span>{{/if}}
                                 </span>
                                 <span class="col-triggers">{{this.triggers}}</span>
                                 <span class="col-controls"><a class="copy-default" title="Copy to Custom"><i
@@ -396,13 +386,13 @@
 
         <!-- STARTUP TAB -->
         <div class="tab" data-tab="startup">
-            <div class="lancer-action-buttons" style="margin: 0 0 8px 0;">
+            <div class="lancer-action-buttons la-mgr-actions">
                 <button type="button" class="lancer-action-btn add-script"><i class="fas fa-plus"></i> {{localize "LA.reactionConfig.addScript"}}</button>
             </div>
-            <p class="notes" style="margin-bottom: 8px; font-size: 11px; color: var(--la-ink-dim);">
+            <p class="notes la-mgr-note">
                 {{{localize "LA.reactionConfig.scriptsNote"}}}
             </p>
-            <div class="reaction-list flexcol" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
+            <div class="reaction-list flexcol la-mgr-fill">
                 <div class="reaction-header flexrow">
                     <span class="col-enabled" title="Enabled"></span>
                     <span class="col-type">{{localize "LA.reactionConfig.type"}}</span>
@@ -418,16 +408,16 @@
                         </span>
                         <span class="col-type">
                             {{#if this.builtin}}
-                            <i class="fas fa-cube" title="Built-in Script" style="color: var(--primary-color);"></i>
+                            <i class="fas fa-cube" title="Built-in Script"></i>
                             {{else}}
                             <i class="fas fa-code" title="Startup Script"></i>
                             {{/if}}
                         </span>
                         <span class="col-name">
-                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down" title="Workshop import: {{this.workshopId}}" style="color: var(--la-accent); font-size: 0.85em; margin-left: 4px;"></i>{{/if}}
+                            <strong>{{this.name}}</strong>{{#if this.workshopId}}<i class="fas fa-cloud-arrow-down la-mgr-ws-icon" title="Workshop import: {{this.workshopId}}"></i>{{/if}}
                             {{#if this.builtin}}<span class="script-builtin-badge">built-in</span>{{/if}}
                             {{#if this.description}}<span
-                                style="font-size: 0.8em; color: var(--la-ink-dim); font-style: italic; margin-left: 5px;">({{this.description}})</span>{{/if}}
+                                class="la-mgr-comment">({{this.description}})</span>{{/if}}
                         </span>
                         <span class="col-triggers">{{localize "LA.reactionConfig.onReady"}}</span>
                         <span class="col-controls">
@@ -438,7 +428,7 @@
                         </span>
                     </div>
                     {{else}}
-                    <p class="notes" style="text-align: center; color: var(--la-ink-dim); padding: 16px;">{{localize "LA.reactionConfig.noStartupScriptsDefined"}}
+                    <p class="notes la-mgr-empty is-padded">{{localize "LA.reactionConfig.noStartupScriptsDefined"}}
                     </p>
                     {{/each}}
                 </div>
@@ -447,19 +437,18 @@
 
         <!-- WORKSHOP TAB -->
         <div class="tab" data-tab="workshop">
-            <div class="la-workshop-root" style="display: flex; flex-direction: column; min-height: 0; flex: 1;">
-                <p class="notes" style="text-align: center; color: var(--la-ink-dim); padding: 16px;">{{localize "LA.reactionConfig.loadingTheWorkshop"}}</p>
+            <div class="la-workshop-root la-mgr-fill">
+                <p class="notes la-mgr-empty is-padded">{{localize "LA.reactionConfig.loadingTheWorkshop"}}</p>
             </div>
         </div>
     </div>
-</form>
 
 <style>
     /* Window background, window-content and tab styles are shared with
        #lancer-automations-config — see styles/interactive-tools.css. */
 
     /* ===== Column Header ===== */
-    .reaction-list .reaction-header {
+    :where(#reaction-manager-config) .reaction-list .reaction-header {
         font-weight: 600;
         padding: 6px 5px;
         background: var(--primary-color);
@@ -471,7 +460,7 @@
     }
 
     /* ===== Column Sizing ===== */
-    .reaction-list .col-enabled {
+    :where(#reaction-manager-config) .reaction-list .col-enabled {
         flex: 0.15;
         text-align: center;
         display: flex;
@@ -479,77 +468,95 @@
         align-items: center;
     }
 
-    .reaction-list .col-type {
+    :where(#reaction-manager-config) .reaction-list .col-type {
         flex: 0.3;
         text-align: center;
     }
 
-    .reaction-list .col-name,
-    .reaction-list .col-lid {
+    :where(#reaction-manager-config) .reaction-list .col-name,
+    :where(#reaction-manager-config) .reaction-list .col-lid {
         flex: 3;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    .reaction-list .col-triggers {
+    :where(#reaction-manager-config) .reaction-list .col-triggers {
         flex: 2;
         font-size: 0.8em;
     }
 
-    .reaction-list .col-controls {
+    :where(#reaction-manager-config) .reaction-list .col-controls {
         flex: 0.5;
         text-align: right;
     }
 
     /* ===== Reaction Items ===== */
-    .reaction-item {
+    :where(#reaction-manager-config) .reaction-item {
         padding: 5px;
         border-bottom: 1px solid var(--la-edge);
         color: var(--la-ink);
         transition: background 0.15s ease;
     }
 
-    .reaction-item:nth-child(even),
-    .reaction-group-container:nth-child(even) .group-header {
+    :where(#reaction-manager-config) .reaction-item:nth-child(even),
+    :where(#reaction-manager-config) .reaction-group-container:nth-child(even) .group-header {
         background: color-mix(in srgb, var(--la-ink), transparent 90%);
     }
 
-    .reaction-group-container:nth-child(odd) .group-header {
+    :where(#reaction-manager-config) .reaction-group-container:nth-child(odd) .group-header {
         background: transparent;
     }
 
-    .group-header:hover {
+    :where(#reaction-manager-config) .group-header:hover {
         background: color-mix(in srgb, var(--primary-color), transparent 92%) !important;
     }
 
     /* ===== Folder Headers ===== */
-    .folder-header {
+    :where(#reaction-manager-config) .folder-header {
         cursor: pointer;
         background: color-mix(in srgb, var(--la-plate), #000 8%);
         border-bottom: 1px solid #ccc;
         font-weight: 600;
     }
 
-    .folder-header:hover {
+    :where(#reaction-manager-config) .folder-header:hover {
         background: color-mix(in srgb, var(--la-plate), #000 14%) !important;
     }
 
-    .folder-header .folder-expand-icon {
-        color: var(--primary-color);
+    :where(#reaction-manager-config) .folder-header .folder-expand-icon {
+        color: var(--la-accent-text);
     }
 
-    .folder-header .rename-folder-btn,
-    .folder-header .delete-folder-btn {
+    :where(#reaction-manager-config) .folder-header .rename-folder-btn,
+    :where(#reaction-manager-config) .folder-header .delete-folder-btn {
         color: var(--la-ink-dim);
     }
 
-    .folder-header .rename-folder-btn:hover,
-    .folder-header .delete-folder-btn:hover {
-        color: var(--primary-color);
+    :where(#reaction-manager-config) .folder-header .rename-folder-btn:hover,
+    :where(#reaction-manager-config) .folder-header .delete-folder-btn:hover {
+        color: var(--la-accent-text);
+    }
+
+    :where(#reaction-manager-config) .reaction-list .la-mgr-trigger-header {
+        background: rgba(120, 46, 34, 0.15);
+    }
+
+    :where(#reaction-manager-config) .reaction-list .la-mgr-trigger-header > .col-name {
+        flex: 4;
+    }
+
+    :where(#reaction-manager-config) .reaction-list .la-mgr-trigger-header > .col-triggers {
+        flex: 1;
+    }
+
+    :where(#reaction-manager-config) .la-mgr-trigger-count {
+        font-size: 0.8em;
+        color: #888;
+        margin-left: 5px;
     }
 
     /* ===== Scrollable ===== */
-    .scrollable {
+    :where(#reaction-manager-config) .scrollable {
         max-height: 550px;
         overflow-y: auto;
         border: 1px solid #ccc;
@@ -560,8 +567,8 @@
     }
 
     /* ===== Filter Bar ===== */
-    .filter-bar input,
-    .filter-bar select {
+    :where(#reaction-manager-config) .filter-bar input,
+    :where(#reaction-manager-config) .filter-bar select {
         border: 2px solid var(--la-edge);
         background: color-mix(in srgb, var(--la-plate), var(--la-ink) 8%);
         color: var(--la-ink);
@@ -569,61 +576,62 @@
         font-size: 12px;
     }
 
-    .filter-bar input:focus,
-    .filter-bar select:focus {
+    :where(#reaction-manager-config) .filter-bar input:focus,
+    :where(#reaction-manager-config) .filter-bar select:focus {
         border-color: var(--primary-color);
         outline: none;
         box-shadow: 0 0 6px color-mix(in srgb, var(--primary-color), transparent 75%);
     }
 
     /* ===== Controls ===== */
-    .col-controls a {
+    :where(#reaction-manager-config) .col-controls a {
         color: var(--la-ink-dim);
         margin-left: 4px;
         transition: color 0.15s ease;
     }
 
-    .col-controls a:hover {
-        color: var(--primary-color);
+    :where(#reaction-manager-config) .col-controls a:hover {
+        color: var(--la-accent-text);
     }
 
     /* ===== Drag and Drop ===== */
-    .dragging {
+    :where(#reaction-manager-config) .dragging {
         opacity: 0.4;
     }
 
-    .drag-over {
+    :where(#reaction-manager-config) .drag-over {
         background: color-mix(in srgb, var(--primary-color), transparent 88%) !important;
         border-bottom: 2px solid var(--primary-color) !important;
     }
 
-    .reaction-item[draggable="true"] {
+    :where(#reaction-manager-config) .reaction-item[draggable="true"] {
         cursor: grab;
     }
 
-    .reaction-item[draggable="true"]:active {
+    :where(#reaction-manager-config) .reaction-item[draggable="true"]:active {
         cursor: grabbing;
     }
 
     /* ===== Checkbox ===== */
-    .reaction-enabled,
-    .script-enabled {
+    :where(#reaction-manager-config) .reaction-enabled,
+    :where(#reaction-manager-config) .group-enabled,
+    :where(#reaction-manager-config) .script-enabled {
         accent-color: var(--primary-color);
     }
 
     /* ===== Type Icons ===== */
-    .col-type i {
-        color: var(--primary-color);
+    :where(#reaction-manager-config) .col-type i {
+        color: var(--la-accent-text);
     }
 
     /* ===== Built-in badge ===== */
-    .script-builtin-badge {
+    :where(#reaction-manager-config) .script-builtin-badge {
         display: inline-block;
         font-size: 0.7em;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        color: var(--la-accent);
+        color: var(--la-accent-text);
         border: 1px solid var(--la-accent);
         border-radius: 3px;
         padding: 0 4px;
@@ -633,7 +641,7 @@
     }
 
     /* ===== Notes ===== */
-    .notes {
+    :where(#reaction-manager-config) .notes {
         color: var(--la-ink-dim);
     }
 
@@ -647,7 +655,7 @@
     }
 
     /* ===== Workshop tab ===== */
-    .la-ws-listmd {
+    :where(#reaction-manager-config) .la-ws-listmd {
         padding: 8px 10px;
         border: 1px solid var(--la-edge);
         border-radius: 4px;
@@ -655,27 +663,27 @@
         color: var(--la-ink);
     }
 
-    .la-ws-listmd h1,
-    .la-ws-listmd h2,
-    .la-ws-listmd h3 {
-        color: var(--primary-color);
+    :where(#reaction-manager-config) .la-ws-listmd h1,
+    :where(#reaction-manager-config) .la-ws-listmd h2,
+    :where(#reaction-manager-config) .la-ws-listmd h3 {
+        color: var(--la-accent-text);
         border-bottom: 1px solid var(--la-edge);
         text-transform: uppercase;
         letter-spacing: 0.5px;
         margin: 8px 0 4px;
     }
 
-    .la-ws-listmd h1 { font-size: 1.15em; }
-    .la-ws-listmd h2 { font-size: 1em; }
-    .la-ws-listmd h3 { font-size: 0.9em; }
+    :where(#reaction-manager-config) .la-ws-listmd h1 { font-size: 1.15em; }
+    :where(#reaction-manager-config) .la-ws-listmd h2 { font-size: 1em; }
+    :where(#reaction-manager-config) .la-ws-listmd h3 { font-size: 0.9em; }
 
-    .la-ws-listmd table {
+    :where(#reaction-manager-config) .la-ws-listmd table {
         width: 100%;
         border-collapse: collapse;
         margin: 6px 0;
     }
 
-    .la-ws-listmd th {
+    :where(#reaction-manager-config) .la-ws-listmd th {
         background: var(--primary-color);
         color: #fff;
         text-transform: uppercase;
@@ -686,7 +694,7 @@
         border: none;
     }
 
-    .la-ws-listmd td {
+    :where(#reaction-manager-config) .la-ws-listmd td {
         padding: 4px 8px;
         border: none;
         border-bottom: 1px solid color-mix(in srgb, var(--la-edge), transparent 50%);
@@ -694,48 +702,48 @@
         font-size: 0.9em;
     }
 
-    .la-ws-listmd tbody tr:nth-child(even) td {
+    :where(#reaction-manager-config) .la-ws-listmd tbody tr:nth-child(even) td {
         background: color-mix(in srgb, var(--la-ink), transparent 96%);
     }
 
-    .la-ws-listmd code {
+    :where(#reaction-manager-config) .la-ws-listmd code {
         background: color-mix(in srgb, var(--primary-color), transparent 92%);
-        color: var(--primary-color);
+        color: var(--la-accent-text);
         padding: 1px 4px;
         border-radius: 3px;
         font-size: 0.9em;
     }
 
-    .la-ws-file {
+    :where(#reaction-manager-config) .la-ws-file {
         display: inline-flex;
         align-items: center;
         gap: 5px;
         white-space: nowrap;
     }
 
-    .la-ws-file .la-ws-check {
+    :where(#reaction-manager-config) .la-ws-file .la-ws-check {
         accent-color: var(--primary-color);
         margin: 0;
     }
 
-    .la-ws-file .la-ws-open {
+    :where(#reaction-manager-config) .la-ws-file .la-ws-open {
         cursor: pointer;
-        color: var(--primary-color);
+        color: var(--la-accent-text);
         font-weight: 600;
     }
 
-    .la-ws-file .la-ws-open:hover {
+    :where(#reaction-manager-config) .la-ws-file .la-ws-open:hover {
         text-decoration: underline;
     }
 
-    .la-ws-search {
+    :where(#reaction-manager-config) .la-ws-search {
         flex: 1;
         min-width: 0;
         margin-left: 8px;
         align-self: center;
     }
 
-    .la-ws-stats {
+    :where(#reaction-manager-config) .la-ws-stats {
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -745,13 +753,696 @@
         white-space: nowrap;
     }
 
-    .la-ws-stats .la-ws-like {
+    :where(#reaction-manager-config) .la-ws-stats .la-ws-like {
         cursor: pointer;
         color: var(--la-ink-dim);
     }
 
-    .la-ws-stats .la-ws-like:hover,
-    .la-ws-stats .la-ws-like.liked {
+    :where(#reaction-manager-config) .la-ws-stats .la-ws-like:hover,
+    :where(#reaction-manager-config) .la-ws-stats .la-ws-like.liked {
         color: #c0392b;
     }
+
+    #reaction-manager-config .la-ws-toolbar {
+        margin: 0 0 8px 0;
+    }
+
+    #reaction-manager-config .la-ws-footer {
+        margin: 8px 0 0 0;
+    }
+
+    #reaction-manager-config .la-ws-intro {
+        margin-bottom: 8px;
+        font-size: 11px;
+        color: var(--la-ink-dim);
+    }
+
+    #reaction-manager-config .la-ws-contribute {
+        cursor: pointer;
+        color: var(--la-accent-text);
+        font-weight: bold;
+    }
+
+    #reaction-manager-config .la-ws-sync {
+        float: right;
+    }
+
+    #reaction-manager-config .la-ws-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    #reaction-manager-config .la-ws-notice {
+        text-align: center;
+        padding: 16px;
+    }
+
+    #reaction-manager-config .la-ws-error {
+        color: #a33;
+    }
+
+    #reaction-manager-config .la-ws-retry-row {
+        text-align: center;
+    }
+
+    #reaction-manager-config .la-ws-contrib {
+        cursor: pointer;
+    }
+
+    #reaction-manager-config .la-ws-folder {
+        color: var(--la-accent-text);
+    }
+
+    #reaction-manager-config .la-ws-summary {
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+        margin-left: 6px;
+    }
+
+    #reaction-manager-config .la-ws-all-imported {
+        color: #3c8c4a;
+        font-size: 0.85em;
+    }
+
+    #reaction-manager-config .la-ws-pending {
+        font-size: 0.85em;
+        color: var(--la-ink-dim);
+    }
+
+    #reaction-manager-config .la-ws-updates {
+        color: #b3822d;
+    }
+
+    #reaction-manager-config .la-ws-author {
+        color: var(--la-ink-dim);
+    }
+
+    #reaction-manager-config .la-ws-author-title {
+        flex: 1;
+        align-self: center;
+        text-align: center;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+
+    #reaction-manager-config .ws-scroll {
+        flex: 1;
+    }
+
+    #reaction-manager-config .la-ws-unlisted {
+        margin-top: 8px;
+    }
+
+    #reaction-manager-config .la-ws-nolist {
+        padding: 8px;
+    }
+
+    #reaction-manager-config .la-ws-raw {
+        white-space: pre-wrap;
+    }
+
+    @layer variables.base {
+        body.game #reaction-manager-config {
+            --color-text-light-highlight: #f0f0e0;
+            --color-text-light-heading: #c9c7b8;
+            --color-text-light-primary: #b5b3a4;
+            --color-text-dark-primary: #191813;
+            --color-text-dark-secondary: #4b4a44;
+            --color-text-dark-header: #23221d;
+            --color-text-dark-inactive: #7a7971;
+            --color-text-selection: #f7f3e8;
+            --color-text-selection-bg: #777;
+            --color-text-primary: var(--color-text-dark-primary);
+            --color-text-emphatic: var(--color-text-dark-primary);
+            --color-text-light-0: #fff;
+            --color-text-light-1: #eee;
+            --color-text-light-2: #ddd;
+            --color-text-light-3: #ccc;
+            --color-text-light-4: #bbb;
+            --color-text-light-5: #aaa;
+            --color-text-light-6: #999;
+            --color-text-light-7: #888;
+            --color-text-dark-1: #111;
+            --color-text-dark-2: #222;
+            --color-text-dark-3: #444;
+            --color-text-dark-4: #555;
+            --color-text-dark-5: #666;
+            --color-text-dark-6: #777;
+            --color-border-light-1: #ddd;
+            --color-border-light-2: #999;
+            --color-border-dark-1: #111;
+            --color-border-dark-2: #222;
+            --color-border-dark-3: #333;
+            --color-border-dark-4: #444;
+            --color-border-dark-5: #666;
+            --color-shadow-dark: #000;
+            --color-underline-inactive: #7a7971;
+            --color-border-light-secondary: #c9c7b8;
+            --color-border-light-tertiary: #7a7971;
+            --color-border-dark: #000;
+            --color-border-dark-primary: #191813;
+            --color-border-dark-secondary: #23221d;
+            --color-border-dark-tertiary: #4b4a44;
+            --color-bg-btn-minor-inactive: #c9c7b8;
+            --color-bg-btn-minor-active: #b5b3a4;
+            --color-checkbox-checked: #666;
+            --sidebar-width: 300px;
+            --sidebar-header-height: 32px;
+            --sidebar-item-height: 48px;
+            --hotbar-width: 578px;
+            --macro-size: 50px;
+            --color-blind-bg: #f5eaf5;
+            --color-blind-border: #6b476b;
+            --color-emote-bg: #f3edde;
+            --color-emote-border: #887c5d;
+            --color-whisper-bg: #e8e8ef;
+            --color-whisper-border: #545469;
+            --form-field-height: 26px;
+            --font-primary: "Signika", sans-serif;
+            --line-height-12: 0.75rem;
+            --line-height-16: 1rem;
+            --line-height-20: 1.25rem;
+            --line-height-30: 1.875rem;
+            --background-parchment: url("/ui/parchment.jpg") repeat;
+        }
+    }
+
+    @layer applications {
+        #reaction-manager-config {
+            --headerHeight: 30px;
+            --paddingX: 1.5rem;
+            --paddingY: 1rem;
+            position: fixed;
+            max-height: 100%;
+            justify-content: flex-start;
+            box-shadow: black 0px 0px 20px;
+            backdrop-filter: none;
+            overflow: visible;
+        }
+
+        #reaction-manager-config .window-header {
+            cursor: var(--cursor-pointer);
+        }
+
+        #reaction-manager-config .window-content {
+            justify-content: flex-start;
+            overflow: hidden auto;
+            backdrop-filter: none;
+        }
+
+        #reaction-manager-config .window-resize-handle {
+            cursor: auto;
+            filter: none;
+        }
+    }
+
+    @layer compatibility.base {
+        body.game #reaction-manager-config .window-content h1,
+        body.game #reaction-manager-config .window-content h4,
+        body.game #reaction-manager-config .window-content h2,
+        body.game #reaction-manager-config .window-content h3 {
+            margin: 0px 0px 0.5rem;
+            padding: 0px;
+            font-weight: normal;
+        }
+
+        body.game #reaction-manager-config .window-content h1 {
+            font-size: 2em;
+            border-bottom: 2px solid var(--color-underline-header);
+        }
+
+        body.game #reaction-manager-config .window-content h2 {
+            font-size: 1.5em;
+            border-bottom: 1px solid var(--color-underline-header);
+        }
+
+        body.game #reaction-manager-config .window-content h3 {
+            font-size: 1.25em;
+            border-bottom: 1px solid var(--color-underline-header);
+        }
+
+        body.game #reaction-manager-config .window-content a {
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game #reaction-manager-config .window-content a[href] {
+            color: var(--color-text-hyperlink);
+        }
+
+        body.game #reaction-manager-config .window-content p {
+            margin: 0.5em 0px;
+        }
+
+        body.game #reaction-manager-config .window-content blockquote {
+            margin: 0.5em 0px 0.5em 10px;
+            padding: 0px 0px 0px 20px;
+            border-left: 3px solid var(--color-border-light-tertiary);
+            font-style: italic;
+        }
+
+        body.game #reaction-manager-config .window-content table {
+            width: 100%;
+            border-collapse: collapse;
+            background: rgba(0, 0, 0, 0.05);
+            border-top: 1px solid var(--color-border-light-tertiary);
+            border-bottom: 1px solid var(--color-border-light-tertiary);
+            margin: 0.5em 0px;
+        }
+
+        body.game #reaction-manager-config .window-content table thead {
+            background: rgba(0, 0, 0, 0.5);
+            color: var(--color-text-light-highlight);
+            text-shadow: 1px 1px var(--color-shadow-dark);
+            border-bottom: 1px solid var(--color-border-dark);
+        }
+
+        body.game #reaction-manager-config .window-content table tr:nth-child(2n) {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        body.game #reaction-manager-config .window-content table td:first-child {
+            padding-left: 2px;
+        }
+
+        body.game #reaction-manager-config .window-content table td,
+        body.game #reaction-manager-config .window-content table th {
+            padding: 0.25em 0px;
+        }
+
+        body.game form#reaction-manager-config .window-content .notes {
+            flex: 0 0 100%;
+            font-size: var(--font-size-12);
+            line-height: var(--line-height-16);
+            color: var(--color-text-dark-secondary);
+            margin: 3px 0px;
+        }
+
+        body.game #reaction-manager-config .window-content input[type="text"],
+        body.game #reaction-manager-config .window-content input[type="search"] {
+            width: calc(100% - 2px);
+            min-width: 20px;
+            height: var(--form-field-height);
+            background: rgba(0, 0, 0, 0.05);
+            padding: 1px 3px;
+            margin: 0px;
+            color: var(--color-text-dark-primary);
+            font-family: inherit;
+            font-size: inherit;
+            text-align: inherit;
+            line-height: inherit;
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            user-select: text;
+        }
+
+        body.game #reaction-manager-config .window-content input[type="search"]::-webkit-search-cancel-button {
+            appearance: none;
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            margin-left: 0.5rem;
+            background: linear-gradient(45deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 43%, rgb(51, 51, 51) 45%, rgb(51, 51, 51) 55%, rgba(0, 0, 0, 0) 57%, rgba(0, 0, 0, 0) 100%), linear-gradient(135deg, transparent 0%, transparent 43%, rgb(51, 51, 51) 45%, rgb(51, 51, 51) 55%, transparent 57%, transparent 100%);
+            cursor: var(--cursor-pointer);
+        }
+
+        body.game #reaction-manager-config .window-content input[type="checkbox"] {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 3px 5px;
+        }
+
+        body.game #reaction-manager-config .window-content input[type="checkbox"]:checked {
+            accent-color: var(--color-checkbox-checked);
+        }
+
+        body.game #reaction-manager-config .window-content select {
+            height: calc(var(--form-field-height) + 1px);
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--color-border-light-tertiary);
+            border-radius: 3px;
+            padding: 0px 3px;
+            text-overflow: ellipsis;
+            font-family: inherit;
+            font-size: inherit;
+            color: inherit;
+        }
+
+        body.game #reaction-manager-config .window-content option {
+            font-family: inherit;
+            background: var(--color-select-option-bg);
+        }
+
+        body.game #reaction-manager-config .window-content button {
+            width: 100%;
+            margin: 0px 1px;
+            background: rgba(255, 255, 240, 0.8);
+            border: 1px solid var(--color-border-light-primary);
+            border-radius: 3px;
+            font-size: var(--font-size-14);
+            line-height: 28px;
+            font-family: var(--font-primary);
+            cursor: var(--cursor-pointer);
+            color: revert;
+        }
+
+        body.game #reaction-manager-config .window-content button > i {
+            margin-right: 3px;
+        }
+
+        body.game #reaction-manager-config .window-content button > * {
+            cursor: inherit;
+        }
+
+        body.game form#reaction-manager-config .window-content button {
+            background: rgba(0, 0, 0, 0.1);
+            border: 2px groove var(--color-border-light-highlight);
+        }
+
+        body.game #reaction-manager-config .window-content input::placeholder {
+            color: var(--color-text-dark-secondary);
+            opacity: 1;
+        }
+
+        body.game #reaction-manager-config {
+            line-height: normal;
+            border-radius: 5px;
+        }
+
+        body.game #reaction-manager-config.application {
+            border: unset;
+        }
+
+        body.game #reaction-manager-config.application .window-header {
+            flex: 0 0 30px;
+            padding: 0px 8px;
+            gap: 0px;
+        }
+
+        body.game #reaction-manager-config.application .window-content > * {
+            flex: 1 1 0%;
+        }
+
+        body.game #reaction-manager-config.application .window-content .flexrow {
+            align-items: initial;
+        }
+
+        body.game #reaction-manager-config .window-resize-handle {
+            width: 20px;
+            height: 20px;
+            position: absolute;
+            bottom: -1px;
+            right: 0px;
+            background: rgb(68, 68, 68);
+            padding: 2px;
+            border: 1px solid var(--color-border-dark-1);
+            border-radius: 4px 0px 0px;
+        }
+
+        body.game #reaction-manager-config .window-resize-handle i.fa-rotate-by {
+            --fa-rotate-angle: 45deg;
+        }
+
+        body.game #reaction-manager-config .window-content .scrollable {
+            margin-right: unset;
+            padding-right: unset;
+        }
+
+        body.game #reaction-manager-config .window-content h1,
+        body.game #reaction-manager-config .window-content h4,
+        body.game #reaction-manager-config .window-content h2,
+        body.game #reaction-manager-config .window-content h3 {
+            font-family: var(--font-primary);
+            font-weight: normal;
+            line-height: unset;
+            color: inherit;
+        }
+
+        body.game #reaction-manager-config .window-content h4 {
+            font-size: revert;
+        }
+
+        body.game #reaction-manager-config .window-content ul li {
+            margin: unset;
+        }
+
+        body.game #reaction-manager-config .window-content .flexcol > * {
+            flex: 1 1 0%;
+        }
+
+        body.game #reaction-manager-config .window-content button {
+            display: unset;
+            height: unset;
+            min-height: unset;
+            padding: revert;
+        }
+
+        body.game #reaction-manager-config .window-content input[type="checkbox"] {
+            appearance: revert;
+        }
+
+        body.game #reaction-manager-config .window-content input[type="checkbox"]::before,
+        body.game #reaction-manager-config .window-content input[type="checkbox"]::after {
+            content: unset;
+        }
+
+        body.game #reaction-manager-config .window-content select {
+            width: auto;
+        }
+
+        body.game #reaction-manager-config .window-content .tabs {
+            align-items: center;
+            display: flex;
+            flex-flow: row;
+            gap: 0px;
+            line-height: unset;
+            justify-content: space-around;
+        }
+
+        body.game #reaction-manager-config .window-content .tabs.sheet-tabs {
+            margin: 4px 0px;
+        }
+
+        body.game #reaction-manager-config .window-content .tabs.sheet-tabs [data-tab] {
+            padding: 8px 12px;
+        }
+
+        body.game #reaction-manager-config .window-content .tabs > [data-tab].active {
+            text-shadow: 0 0 10px var(--color-shadow-primary);
+        }
+    }
+
+    @layer system.lancer.overrides {
+        #reaction-manager-config header.window-header {
+            color: rgb(255, 255, 255);
+        }
+    }
+
+    @layer modules {
+        body.crlngn-ui.game #reaction-manager-config {
+            --color-scrollbar-track: transparent;
+            --color-fieldset-border: var(--color-cool-4);
+            --color-ownership-none: var(--color-secondary);
+            --color-ownership-observer: #7a7971;
+            --color-ownership-owner: #b5b3a4;
+        }
+
+        body.crlngn-ui form#reaction-manager-config:not(.default.sheet):not(.pokerole) .window-content button {
+            background-color: var(--crlngn-button-bg);
+            border: 1px solid transparent;
+            color: var(--color-text-primary);
+            margin: 2px 0px;
+        }
+
+        #reaction-manager-config .window-content {
+            font-family: inherit;
+        }
+
+        #reaction-manager-config.lancer-dialog-base {
+            background: var(--primary-color) !important;
+            color: var(--color-text-light-highlight);
+        }
+    }
+
+    #reaction-manager-config {
+        --color-border-highlight: rgba(68,147,173,1);
+        --color-border-highlight-alt: rgba(68,147,173,.9);
+        --color-border-light-highlight: rgba(68,147,173,1);
+        --color-border-light-primary: rgba(90,120,150,.5);
+        --color-form-hint: #8e8e9e;
+        --color-form-hint-hover: #bbbbca;
+        --color-form-label: #bbbbca;
+        --color-form-label-hover: #e6e6ef;
+        --color-highlights: rgb(68,147,173);
+        --color-highlights-15: rgba(68,147,173,.15);
+        --color-highlights-25: rgba(68,147,173,.25);
+        --color-highlights-50: rgba(68,147,173,.5);
+        --color-highlights-75: rgba(68,147,173,.75);
+        --color-highlights-90: rgba(68,147,173,.9);
+        --color-scrollbar: rgba(68,147,173,.75);
+        --color-scrollbar-border: rgba(68,147,173,.75);
+        --color-select-option-bg: #dad8cc;
+        --color-shadow-highlight: rgba(90,120,150,.5);
+        --color-shadow-primary: rgba(68,147,173,.5);
+        --color-tabs-border: #8e8e9e;
+        --color-text-accent: rgb(68,147,173);
+        --color-text-hyperlink: rgb(87,172,201);
+        --color-underline-active: rgba(68,147,173,1);
+        --color-underline-header: rgba(68,147,173,1);
+        --color-warm-1: rgb(122,182,196);
+        --color-warm-2: rgb(78,139,158);
+        --color-warm-3: rgb(60,120,146);
+        --control-active-border-color: rgb(68,147,173);
+        --toggle-active-bg-color: rgba(68,147,173,.5);
+        --toggle-active-border-color: rgba(68,147,173,.75);
+    }
+    #reaction-manager-config .la-mgr-head {
+        margin: -8px -8px 10px -8px;
+    }
+    #reaction-manager-config .la-mgr-head-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    #reaction-manager-config h1.la-mgr-head-title {
+        flex: 1;
+        margin: 0;
+        border: none;
+    }
+    #reaction-manager-config a.la-mgr-head-btn {
+        color: #fff;
+        font-size: 16px;
+    }
+    #reaction-manager-config a.la-mgr-head-btn.is-conflict {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    #reaction-manager-config .la-mgr-conflict-count {
+        font-size: 13px;
+        font-weight: bold;
+    }
+    #reaction-manager-config .lancer-action-buttons.la-mgr-actions {
+        margin: 0 0 8px 0;
+    }
+    #reaction-manager-config p.notes.la-mgr-note {
+        margin-bottom: 8px;
+        font-size: 11px;
+        color: var(--la-ink-dim);
+    }
+    #reaction-manager-config .la-mgr-fill {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    #reaction-manager-config .filter-bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 6px;
+        align-items: center;
+    }
+    #reaction-manager-config .filter-bar > input.search-input {
+        flex: 2;
+        height: 28px;
+        padding: 4px 8px;
+    }
+    #reaction-manager-config .filter-bar > select.trigger-filter {
+        flex: 1;
+        height: 28px;
+    }
+    #reaction-manager-config .filter-bar > button.group-by-trigger-toggle {
+        height: 28px;
+        padding: 0 8px;
+    }
+    #reaction-manager-config .reaction-list .la-mgr-fhead-wide > .col-name {
+        flex: 4;
+    }
+    #reaction-manager-config .reaction-list .la-mgr-fhead-wide > .col-triggers {
+        flex: 1;
+    }
+    #reaction-manager-config .la-mgr-fbtn-icon {
+        font-size: 0.75em;
+    }
+    #reaction-manager-config .folder-content {
+        padding-left: 8px;
+        border-left: 2px solid var(--primary-color);
+    }
+    #reaction-manager-config .reaction-sublist {
+        padding-left: 15px;
+        border-left: 2px solid color-mix(in srgb, var(--primary-color), transparent 70%);
+    }
+    #reaction-manager-config .reaction-item.group-header {
+        cursor: pointer;
+    }
+    #reaction-manager-config .reaction-item.folder-header.unfiled-header {
+        cursor: default;
+    }
+    #reaction-manager-config .la-mgr-unfiled-icon {
+        opacity: 0.5;
+        color: var(--la-accent-text);
+    }
+    #reaction-manager-config .la-mgr-unfiled-label {
+        opacity: 0.6;
+        font-weight: 600;
+    }
+    #reaction-manager-config .la-mgr-count {
+        font-size: 0.8em;
+        color: var(--la-ink-dim);
+        margin-left: 5px;
+    }
+    #reaction-manager-config .la-mgr-comment {
+        font-size: 0.8em;
+        color: var(--la-ink-dim);
+        font-style: italic;
+        margin-left: 5px;
+    }
+    #reaction-manager-config .la-mgr-subname {
+        font-size: 0.8em;
+        color: var(--la-ink-dim);
+        font-family: monospace;
+    }
+    #reaction-manager-config .la-mgr-path {
+        font-size: 0.8em;
+        color: var(--la-ink-dim);
+    }
+    #reaction-manager-config .la-mgr-ws-icon {
+        color: var(--la-accent-text);
+        font-size: 0.85em;
+        margin-left: 4px;
+    }
+    #reaction-manager-config .la-mgr-edited {
+        background: var(--la-accent);
+        color: #fff;
+        font-size: 0.68em;
+        font-weight: bold;
+        letter-spacing: 0.5px;
+        padding: 1px 5px;
+        border-radius: 3px;
+        margin-left: 6px;
+        vertical-align: middle;
+    }
+    #reaction-manager-config p.notes.la-mgr-empty {
+        text-align: center;
+        color: var(--la-ink-dim);
+    }
+    #reaction-manager-config p.notes.la-mgr-empty.is-padded {
+        padding: 16px;
+    }
+
+    #reaction-manager-config .la-mgr-fname { padding-left: calc(var(--la-depth, 0) * 18px); }
+    #reaction-manager-config .la-mgr-fname .folder-expand-icon { margin-right: 4px; }
+    #reaction-manager-config .category-folder > .folder-content > .reaction-item > .col-name,
+    #reaction-manager-config .category-folder > .folder-content > .reaction-group-container > .reaction-item > .col-name { padding-left: calc(var(--la-depth, 0) * 18px); }
+    #reaction-manager-config .la-mgr-folder-off > .folder-content { opacity: 0.45; }
+    #reaction-manager-config .la-mgr-folder-off > .folder-header strong { opacity: 0.55; }
+    #reaction-manager-config .la-mgr-off-tag { margin-left: 6px; padding: 0 5px; font-size: 0.72em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--la-accent-text); border: 1px solid var(--la-accent); border-radius: 3px; }
+    #reaction-manager-config .folder-header.dragging { opacity: 0.5; }
+    #reaction-manager-config .folder-header .col-controls { white-space: nowrap; }
+    #reaction-manager-config .category-folder.la-mgr-under-closed { display: none; }
+    #reaction-manager-config .group-header .col-type .expand-icon { margin-right: 3px; }
 </style>
+</div>

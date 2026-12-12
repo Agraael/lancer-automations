@@ -2,9 +2,12 @@ import { removeEffectsByNameFromTokens, applyEffectsToTokens, findEffectOnToken 
 import { MODULE_ID } from "./constants.js";
 import { getLAFlag, setLAFlag, unsetLAFlag } from "./flag-utils.js";
 import { getRestingElevationUnderToken } from "../combat/terrain-utils.js";
-import { playStandingUpFX, playTeleportFX } from "../fx/actionFX.js";
+import { playStandingUpFX, playTeleportFX, playFallFX, queueActionFx } from "../fx/actionFX.js";
 import { executeDamageRoll, executeSimpleActivation } from "./misc-tools.js";
 import { localize, localizeFormat } from "./string-utils.js";
+import { getFreeBoostOptions, boostAsksSettled, getMovementBands, tokenSpeed } from "../movement/move-tracking.js";
+import { armCostOption } from "../tah/tape-changes.js";
+import { startChoiceCard, getTokenOwnerUserId, getActiveGMId } from "../interactive/network.js";
 
 /** Add a virtual LA movement entry for actions that cost movement without physically moving the token. */
 async function addVirtualMovement(token, cost)
@@ -75,11 +78,35 @@ export async function boostMove(token, options = {})
     if (!api)
         return null;
 
+    const free = getFreeBoostOptions(token.actor);
+    if (free.length)
+    {
+        const pick = await startChoiceCard({
+            title: options.title ?? localize('LA.dialogTitle.boostCaps'),
+            description: localize('LA.movement.boostPayWith'),
+            icon: 'modules/lancer-automations/icons/speedometer.svg',
+            originToken: token,
+            userIdControl: getTokenOwnerUserId(token),
+            choices: [
+                { text: 'Boost', icon: 'modules/lancer-automations/icons/speedometer.svg' },
+                ...free.map(option => ({ text: `Free Boost (${option.source})`, icon: 'cci cci-free-action' }))
+            ]
+        });
+        const choiceIdx = /** @type {any} */ (pick)?.choiceIdx;
+        if (choiceIdx === undefined || choiceIdx === null)
+            return null;
+        if (free[choiceIdx - 1])
+            armCostOption(token.actor, { ...free[choiceIdx - 1], names: ['Boost'] });
+    }
+
     const activation = await api.activateGeneralAction(token, "Boost");
     if (!activation?.completed)
         return null;
+
+    await boostAsksSettled(token);
+    const leg = getMovementBands(token).filter(band => band.granted).at(-1);
     return api.moveTokenRuler(token, {
-        range: token.actor.system.speed,
+        range: leg && leg.name !== 'standard' ? leg.size : tokenSpeed(token),
         title: localize('LA.dialogTitle.boostCaps'),
         description: localize('LA.movement.moveUpToYourSpeed'),
         ...options
@@ -118,6 +145,33 @@ export async function executeTeleport(token, cost)
  * Reduces elevation by ≤10/tick; on landing deals 3 AP kinetic per 3 spaces fallen (capped at 9).
  * @returns {Promise<void>}
  */
+export async function promptFall(token, item = null)
+{
+    await startChoiceCard({
+        title: "FALLING?",
+        description: localizeFormat('LA.reaction.hangingInAir', { name: token.name }),
+        item,
+        originToken: token,
+        userIdControl: getActiveGMId(),
+        choices: [
+            {
+                text: localize('LA.reaction.yesItFalls'),
+                icon: "fas fa-arrow-down",
+                callback: async () =>
+                {
+                    await executeFall(token);
+
+                    if (!game.modules.get("lancer-weapon-fx")?.active || typeof Sequencer === 'undefined')
+                        return;
+
+                    await queueActionFx(() => playFallFX(token), token, 'fall');
+                }
+            },
+            { text: "No", icon: "fas fa-times" }
+        ]
+    });
+}
+
 export async function executeFall(targetToken)
 {
     if (!targetToken)

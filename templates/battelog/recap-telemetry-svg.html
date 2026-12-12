@@ -1,0 +1,32 @@
+
+<svg viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="none" data-chart-w="{{w}}" data-chart-h="{{h}}" data-chart-pl="{{pl}}" data-chart-pr="{{pr}}" data-chart-pt="{{pt}}">
+    <defs><clipPath id="battelog-telemetry-clip"><rect x="{{clip.x}}" y="{{clip.y}}" width="{{clip.w}}" height="{{clip.h}}"/></clipPath></defs>
+    {{#each gridY}}
+    <line x1="{{../pl}}" x2="{{../gridRight}}" y1="{{y}}" y2="{{y}}" class="battelog-telemetry-grid"{{#if dashed}} stroke-dasharray="2 3"{{/if}} />
+    <text x="{{textX}}" y="{{textY}}" text-anchor="end" class="battelog-telemetry-axis-text">{{tick}}</text>
+    {{/each}}
+    {{#if hpLabel}}<text x="{{pl}}" y="{{hpLabelY}}" class="battelog-telemetry-axis-text">{{hpLabel}}</text>{{/if}}
+    {{#if axisBreak}}
+    <line x1="{{pl}}" x2="{{gridRight}}" y1="{{axisBreak.zeroY}}" y2="{{axisBreak.zeroY}}" class="battelog-telemetry-grid" />
+    <text x="{{axisBreak.textX}}" y="{{axisBreak.textY}}" text-anchor="end" class="battelog-telemetry-axis-text">0</text>
+    <line x1="{{axisBreak.left}}" x2="{{axisBreak.right}}" y1="{{axisBreak.a1}}" y2="{{axisBreak.a2}}" class="battelog-telemetry-grid" stroke-width="1.3" />
+    <line x1="{{axisBreak.left}}" x2="{{axisBreak.right}}" y1="{{axisBreak.b1}}" y2="{{axisBreak.b2}}" class="battelog-telemetry-grid" stroke-width="1.3" />
+    {{/if}}
+    {{#each gridX}}
+    <line x1="{{x}}" x2="{{x}}" y1="{{../pt}}" y2="{{../gridBottom}}" class="battelog-telemetry-grid dim"{{#if label}} stroke-dasharray="2 4"{{else}} stroke-dasharray="1 6" opacity="0.35" stroke-width="0.7"{{/if}}/>
+    {{#if label}}<text x="{{x}}" y="{{../tickY}}" text-anchor="middle" class="battelog-telemetry-tick-text">{{label}}</text>{{/if}}
+    {{/each}}
+    <g clip-path="url(#battelog-telemetry-clip)">{{#each series}}
+        <g style="opacity:{{opacity}};">
+            {{#if area}}<path class="battelog-telemetry-area" d="{{area}}" fill="{{fill}}" pointer-events="none"/>{{/if}}
+            <path class="{{lineClass}}" d="{{d}}"{{#unless dashed}} pathLength="1"{{/unless}} fill="none" stroke="{{stroke}}" stroke-width="{{strokeWidth}}" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"{{#if dashed}} stroke-dasharray="7 4"{{/if}}/>
+            {{#each dots}}<circle cx="{{cx}}" cy="{{cy}}" r="{{r}}" class="battelog-telemetry-dot" stroke="{{../stroke}}" stroke-width="{{strokeWidth}}" pointer-events="none" style="animation-delay:{{delay}}s" />{{/each}}
+        </g>
+    {{/each}}</g>
+    {{#each endLabels}}
+    <polyline points="{{points}}" fill="none" stroke="{{color}}" stroke-width="1.4" stroke-dasharray="2 2" opacity="{{lineOpacity}}" pointer-events="none"/>
+    <text x="{{textX}}" y="{{textY}}" class="battelog-telemetry-endlabel" fill="{{color}}" opacity="{{textOpacity}}" pointer-events="none">{{text}}</text>
+    {{/each}}
+    <g class="battelog-telemetry-hits">{{#each hits}}<circle class="battelog-telemetry-hit" cx="{{cx}}" cy="{{cy}}" r="11" fill="transparent" data-hover="{{payload}}"/>{{/each}}</g>
+    <g class="battelog-telemetry-hover"></g>
+</svg>

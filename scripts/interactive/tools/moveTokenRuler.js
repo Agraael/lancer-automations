@@ -2,11 +2,12 @@ import { snapTokenCenter, getInRangeOffsets, getOccupiedOffsets, pixelToOffset, 
 import { playTargetingMove, playUiSound, WAYPOINT_ADD_SOUND, WAYPOINT_REMOVE_SOUND } from "../../tah/sound.js";
 import { _queueCard, _createInfoCard, _updateInfoCard, _removeInfoCard } from "../cards.js";
 import {
-    RANGE_PULSE_STYLE,
+    RANGE_PULSE_STYLE, RANGE_GLOW,
     pointerToWorld, suppressTokenLayerClick, addGraphicsBelowTokens,
     createPickerSession, createMultiPlusIndicator, isCtrlDown,
     _groupCellsByDistance, _makeRangePulseTick,
     paintCellRegion, paintPerimeterGlow, paintBlockedRangeContour,
+    moveReachLevels, _paintGroundPulse,
     _staticGridAlpha,
     suppressEvent,
     teardownRangePulse,
@@ -44,6 +45,7 @@ const REACHABLE_BUDGET_CAP = 15;
  * @param {string} [options.icon]
  * @param {string} [options.headerClass]
  * @param {number} [options.cost] Fixed movement cost recorded for the move, instead of the measured path cost
+ * @param {boolean} [options.disengage=false] The move ignores engagement and provokes no reactions
  * @param {boolean} [options.urgent=false] Jump the card queue
  * @param {boolean} [options.planOnly=false] Resolve the planned paths without moving: Array<{token, path}>
  * @param {Token|TokenDocument|{x: number, y: number}} [options.awayFrom] Lights only the cells away from this token or point, soft warning only
@@ -279,8 +281,10 @@ export async function moveTokenRuler(tokenOrTokens, options = {})
         {
             broadcastTimer = null;
             const showRuler = !broadcastClosed && game.user.hasPermission('SHOW_RULER');
+
             const plannedMovements = Object.fromEntries(tokenList.map(moveTok =>
                 [moveTok.document.id, showRuler ? (moveTok._plannedMovement[game.user.id] ?? null) : null]));
+
             game.user.broadcastActivity(/** @type {any} */ ({ plannedMovements }));
         };
 
@@ -343,6 +347,7 @@ export async function moveTokenRuler(tokenOrTokens, options = {})
                 const stepMeasure = moveTok.measureMovementPath(
                     [cellWaypoint(moveTok, centerA, elevation), cellWaypoint(moveTok, centerB, elevation)],
                     { preview: true });
+
                 const stepCost = stepMeasure.cost - (stepMeasure.lancerStraightBurn ?? 0);
 
                 return Number.isFinite(stepCost) ? Math.max(1, stepCost) : Infinity;
@@ -495,20 +500,28 @@ export async function moveTokenRuler(tokenOrTokens, options = {})
                 build: () =>
                 {
                     const baseGraphic = new PIXI.Graphics();
-                    paintCellRegion(baseGraphic, litSet, {
-                        color: RANGE_PULSE_STYLE.baseColor,
-                        alpha: RANGE_PULSE_STYLE.staticFillAlpha,
-                        lineColor: RANGE_PULSE_STYLE.lineColor,
-                        lineAlpha: _staticGridAlpha(RANGE_PULSE_STYLE.staticLineAlpha),
-                    });
-                    paintPerimeterGlow(baseGraphic, litSet);
+                    const levelOf = moveReachLevels();
+
+                    if (levelOf)
+                        _paintGroundPulse(baseGraphic, litSet, levelOf, { color: RANGE_PULSE_STYLE.baseColor, alpha: RANGE_PULSE_STYLE.staticFillAlpha, glowColor: RANGE_GLOW.manual });
+                    else
+                    {
+                        paintCellRegion(baseGraphic, litSet, {
+                            color: RANGE_PULSE_STYLE.baseColor,
+                            alpha: RANGE_PULSE_STYLE.staticFillAlpha,
+                            lineColor: RANGE_PULSE_STYLE.lineColor,
+                            lineAlpha: _staticGridAlpha(RANGE_PULSE_STYLE.staticLineAlpha),
+                        });
+                        paintPerimeterGlow(baseGraphic, litSet);
+                    }
+
                     if (litSet !== reachableSet)
                         paintBlockedRangeContour(baseGraphic, reachableSet, litSet);
                     addGraphicsBelowTokens(baseGraphic);
                     const pulseGraphic = new PIXI.Graphics();
                     canvas.stage.addChild(pulseGraphic).eventMode = 'none';
                     const hexesByDist = _groupCellsByDistance(fromOffsets, litSet);
-                    const wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, Math.max(1, remaining), { originToken: moveTok });
+                    const wavePulse = _makeRangePulseTick(pulseGraphic, hexesByDist, Math.max(1, remaining), { originToken: moveTok, groundPulse: levelOf ? () => levelOf : null, tokenInside: null, forcefield: null });
                     canvas.app.ticker.add(wavePulse);
                     return () => teardownRangePulse(wavePulse, baseGraphic, pulseGraphic);
                 },
@@ -665,6 +678,7 @@ export async function moveTokenRuler(tokenOrTokens, options = {})
                 ui.notifications.warn(localize('LA.notify.destinationIsOutOfRange'));
             else if (!isAwayFrom(moveTok, snapped))
                 ui.notifications.warn(awayFrom.document ? localizeFormat('LA.notify.knockbackNotAway', { name: awayFrom.name }) : localize('LA.notify.knockbackNotAwayFromPoint'));
+
             if (stayAdjacentTo && !isCtrlDown(event) && !state.selectedPos && getMinGridDistance(moveTok, stayAdjacentTo, snapped) > 1)
             {
                 ui.notifications.warn(localizeFormat('LA.notify.mustStayAdjacent', { name: stayAdjacentTo.name }));
@@ -819,6 +833,7 @@ export async function moveTokenRuler(tokenOrTokens, options = {})
         await moveTokenTo(plan.token, plan.path.slice(1), {
             showRuler: true,
             ...(free ? {} : { isDrag: true }),
+            ...(options.disengage ? { lancerDisengage: true } : {}),
             ...(cost !== null ? { lancerSegmentCost: cost, lancerSegmentDistance: cost } : {}),
             ...(unconstrained ? { constrainOptions: { ignoreWalls: true, ignoreCost: true } } : {})
         });

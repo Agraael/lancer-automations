@@ -2,6 +2,7 @@ import { getLAFlag } from '../tools/flag-utils.js';
 import { localize } from '../tools/string-utils.js';
 import { tfTeamsColorSides, tfGetTeams, tfGetTeam, tfGetDisposition } from '../tools/token-factions-utils.js';
 import { getTokenNameView } from '../tah/tokenStatHint.js';
+import { canSee, unknownLabelFor } from '../tools/intel.js';
 import { isStatBarActive, statBarAccess, getStatHubModel } from '../tah/tokenStatBar.js';
 import { statusIconEntries, statusBadge } from '../bonuses/flagged-effects.js';
 import { hasReaction } from '../utils/lancer-token.js';
@@ -179,7 +180,7 @@ function deployableChips(tokenDoc, combatTokenIds)
         if (combatTokenIds.has(token.document.id) || !(game.user.isGM || (hidden ? token.isOwner : token.isVisible)))
             continue;
 
-        const name = stripDeployOwner(token.document.name);
+        const name = canSee(game.user, token, 'identity') ? stripDeployOwner(token.document.name) : unknownLabelFor(token.document);
         const state = deployableState(token);
         const key = `${name}|${state}`;
         const hp = token.actor?.system?.hp;
@@ -222,11 +223,11 @@ function cardData(combatant, combat, currentId, combatTokenIds)
         actsValue: Number(activations.value) || 0,
         actsMax: Number(activations.max) || 0,
         actsLeft: defeated ? 0 : Number(activations.value) || 0,
-        statuses: event ? [] : statusList(actor),
+        statuses: event || !canSee(game.user, tokenDoc ?? actor, 'effects') ? [] : statusList(actor),
         bar: access ? model : null,
         values: model ? barValues(model) : null,
         flashOnly: access === 'flash',
-        reaction: access && actor && hasReaction(actor) ? actor.system?.action_tracker?.reaction === true : null,
+        reaction: access && actor && hasReaction(actor) && canSee(game.user, tokenDoc ?? actor, 'resources') ? actor.system?.action_tracker?.reaction === true : null,
         roundsLeft: event ? eventRoundsLeft(event, combat) : null,
         event: !!event,
         leaving: !event && isLeaving(actor),

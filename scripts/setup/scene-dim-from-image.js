@@ -117,26 +117,26 @@ function _applyScale(root, wPct, hPct)
 function _buildScaleRow(root)
 {
     const row = document.createElement("div");
-    row.style.cssText = "display:flex; align-items:center; gap:6px; margin-top:6px; font-size:0.85em;";
+    row.className = "la-scene-dim-row";
 
     const widthInput = document.createElement("input");
     widthInput.type = "number";
     widthInput.value = "100";
     widthInput.min = "1";
     widthInput.step = "1";
-    widthInput.style.cssText = "width:64px;";
+    widthInput.className = "la-scene-dim-pct";
 
     const heightInput = document.createElement("input");
     heightInput.type = "number";
     heightInput.value = "100";
     heightInput.min = "1";
     heightInput.step = "1";
-    heightInput.style.cssText = "width:64px;";
+    heightInput.className = "la-scene-dim-pct";
 
     const link = document.createElement("button");
     link.type = "button";
     link.dataset.linked = "1";
-    link.style.cssText = "padding:2px 6px; cursor:pointer;";
+    link.className = "la-scene-dim-link";
     link.innerHTML = `<i class="fa-solid fa-link"></i>`;
     link.title = "Linked: typing one mirrors the other. Click to unlink.";
 
@@ -171,7 +171,7 @@ function _buildScaleRow(root)
 
     const apply = document.createElement("button");
     apply.type = "button";
-    apply.style.cssText = "padding:2px 10px; cursor:pointer;";
+    apply.className = "la-scene-dim-apply";
     apply.innerHTML = `<i class="fa-solid fa-check"></i> Apply`;
     apply.addEventListener("click", (ev) =>
     {
@@ -182,7 +182,7 @@ function _buildScaleRow(root)
     });
 
     const label = document.createElement("span");
-    label.style.cssText = "opacity:0.7;";
+    label.className = "la-scene-dim-label";
     label.textContent = localize("LA.sceneDim.scaleWH");
 
     row.append(label, widthInput, link, heightInput, apply);
@@ -206,7 +206,6 @@ function _inject(app, htmlOrEl)
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = BTN_CLASS;
-    btn.style.cssText = "margin-top: 4px; padding: 4px 8px; font-size: 0.85em;";
     btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> Match background image`;
     btn.addEventListener("click", (ev) =>
     {

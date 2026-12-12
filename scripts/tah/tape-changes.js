@@ -1,8 +1,9 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { getLAFlag } from '../tools/flag-utils.js';
+import { FLOW_ACTION_NAMES, stripFlowTag } from '../tools/flow-title.js';
 
 export const SNAPSHOT_STEP = 'lancer-automations:undoSnapshot';
-const SNAPSHOT_FLOWS = ['ActivationFlow', 'SystemFlow', 'CoreActiveFlow', 'OverchargeFlow', 'StabilizeFlow', 'SimpleActivationFlow', 'TalentFlow', 'BondPowerFlow', 'TechAttackFlow', 'WeaponAttackFlow', 'BasicAttackFlow'];
+export const SNAPSHOT_FLOWS = ['ActivationFlow', 'SystemFlow', 'CoreActiveFlow', 'OverchargeFlow', 'StabilizeFlow', 'SimpleActivationFlow', 'TalentFlow', 'BondPowerFlow', 'TechAttackFlow', 'WeaponAttackFlow', 'BasicAttackFlow'];
 const ITEM_COUNTERS = ['uses_per_round', 'uses_per_turn', 'uses_per_scene', 'uses_per_mission'];
 
 const ACTOR_VALUES = [
@@ -38,6 +39,54 @@ export function claimFreeUse(actor)
         return false;
     _freeUse = null;
     return true;
+}
+
+const COST_OPTION_WINDOW_MS = 120000;
+let _costOption = null;
+
+export function sameActionName(a, b)
+{
+    const norm = value => stripFlowTag(value).trim().toLowerCase();
+    return !!norm(a) && norm(a) === norm(b);
+}
+
+export function armCostOption(actor, option)
+{
+    _costOption = actor && option ? { actorId: actor.id, option, until: Date.now() + COST_OPTION_WINDOW_MS } : null;
+}
+
+export function peekCostOption(actor, actionNames)
+{
+    if (!_costOption || Date.now() > _costOption.until || _costOption.actorId !== actor?.id)
+        return null;
+    const names = Array.isArray(actionNames) ? actionNames : [actionNames];
+    const armedNames = _costOption.option.names ?? [_costOption.option.action];
+    return names.some(name => armedNames.some(armed => sameActionName(armed, name))) ? _costOption.option : null;
+}
+
+export function claimCostOption(actor, actionNames)
+{
+    const option = peekCostOption(actor, actionNames);
+    if (option)
+        _costOption = null;
+    return option;
+}
+
+export function applyCostOption(extraData, option)
+{
+    extraData.costOption = { id: option.id, action: option.action, cost: option.cost, source: option.source };
+    if (option.cost === 'Free')
+        extraData.freeUse = true;
+    else if (option.cost === 'Reaction')
+        extraData.asReaction = true;
+    else
+        extraData.costActivation = option.cost;
+}
+
+function flowActionNames(state)
+{
+    const named = FLOW_ACTION_NAMES[state?.name];
+    return [named, state?.data?.action?.name, state?.data?.title, flowItem(state)?.name].filter(Boolean);
 }
 
 export function captureAppliedEffects(tapeId = null)
@@ -110,10 +159,23 @@ function loadedWeapons(actor)
     return (actor?.items ?? []).filter(item => typeof item.system?.loaded === 'boolean').map(item => ({ id: item.id, loaded: item.system.loaded }));
 }
 
+function changedItem(ref, actor)
+{
+    return (ref.uuid ? fromUuidSync(ref.uuid) : null) ?? actor.items?.get(ref.id) ?? null;
+}
+
+function snapshotActors(state)
+{
+    const actors = [state.actor, canvas.tokens?.get(state.la_extraData?.sourceTokenId)?.actor, state.actor.system?.active_mech?.value];
+    const all = [...actors, ...actors.map(actor => actor?.getActiveTokens?.()?.[0]?.actor)].filter(Boolean);
+    return [...new Map(all.map(actor => [actor.uuid, actor])).values()];
+}
+
 function snapshotFor(actor, item)
 {
     const system = item?.system ?? {};
     return {
+        actor: actor?.uuid ?? null,
         heat: actor?.system?.heat?.value ?? null,
         overcharge: actor?.system?.overcharge ?? null,
         coreEnergy: actor?.system?.core_energy ?? null,
@@ -125,6 +187,7 @@ function snapshotFor(actor, item)
         item: item
             ? {
                 id: item.id,
+                uuid: item.uuid,
                 uses: system.uses?.value ?? null,
                 charged: system.charged ?? null,
                 loaded: system.loaded ?? null,
@@ -195,7 +258,7 @@ export function changesSince(snapshot, actor)
     if (actorFreq.length)
         changes.actorFreq = actorFreq;
 
-    const item = snapshot.item ? actor.items?.get(snapshot.item.id) : null;
+    const item = snapshot.item ? changedItem(snapshot.item, actor) : null;
 
     if (item)
     {
@@ -220,7 +283,7 @@ export function changesSince(snapshot, actor)
         if (freq.length)
             itemChanges.freq = freq;
         if (Object.keys(itemChanges).length)
-            changes.item = { id: item.id, ...itemChanges };
+            changes.item = { id: item.id, uuid: item.uuid, ...itemChanges };
     }
 
     return Object.keys(changes).length ? changes : null;
@@ -229,7 +292,9 @@ export function changesSince(snapshot, actor)
 export function flowChanges(flow, actor)
 {
     const extra = flow?.state?.la_extraData;
-    const changes = /** @type {any} */ (changesSince(extra?.undoSnapshot, actor ?? flow?.state?.actor) ?? {});
+    const target = actor ?? flow?.state?.actor;
+    const snapshot = [extra?.undoSnapshot ?? []].flat().find(entry => entry?.actor && entry.actor === target?.uuid);
+    const changes = /** @type {any} */ (changesSince(snapshot, target) ?? {});
 
     if (extra?.removedEffects?.length)
         changes.removedEffects = extra.removedEffects;
@@ -289,7 +354,7 @@ export function planChangesUndo(actor, changes, effects, removed)
     if (changes?.reloaded?.length)
         back.push('LA.tape.back.loading');
 
-    const item = changes?.item ? actor.items?.get(changes.item.id) : null;
+    const item = changes?.item ? changedItem(changes.item, actor) : null;
 
     if (item)
     {
@@ -342,10 +407,18 @@ async function snapshotStep(state)
     const actor = state?.actor;
     if (!actor)
         return true;
+
+    const item = flowItem(state);
     state.la_extraData = state.la_extraData ?? {};
-    state.la_extraData.undoSnapshot = snapshotFor(actor, flowItem(state));
+    state.la_extraData.undoSnapshot = snapshotActors(state).map(candidate => snapshotFor(candidate, item));
     if (claimFreeUse(actor))
         state.la_extraData.freeUse = true;
+    else
+    {
+        const option = claimCostOption(actor, flowActionNames(state));
+        if (option)
+            applyCostOption(state.la_extraData, option);
+    }
     return true;
 }
 

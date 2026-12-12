@@ -1,0 +1,924 @@
+    <style>
+        .te-dialog { font-family: var(--font-primary); }
+        .te-tabs { display: flex; border-bottom: 3px solid var(--primary-color); margin-bottom: 8px; cursor: pointer; }
+        .te-tab { padding: 8px 14px; font-weight: 600; opacity: 0.65; font-size: 0.9em; transition: all 0.2s ease; color: var(--la-ink); border-bottom: 3px solid transparent; margin-bottom: -3px; }
+        .te-tab:hover { opacity: 0.8; }
+        .te-tab.active { opacity: 1; border-bottom-color: var(--primary-color); color: var(--la-accent-text); }
+        .te-content { display: none; padding: 8px 0; }
+        .te-content.active { display: block; }
+        .te-dialog .form-group { margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .te-dialog .form-group label { flex: 0 0 70px; font-size: 0.85em; white-space: nowrap; font-weight: 600; color: var(--la-ink); }
+        .te-dialog .form-group select,
+        .te-dialog .form-group input[type="text"],
+        .te-dialog .form-group input[type="number"] { flex: 1; height: 26px; font-size: 0.9em; background: color-mix(in srgb, var(--la-plate), var(--la-ink) 8%); border: 2px solid var(--la-edge); border-radius: 4px; color: var(--la-ink); padding: 0 6px; transition: border-color 0.2s ease; }
+        .te-dialog .form-group select:focus,
+        .te-dialog .form-group input:focus { border-color: var(--primary-color); outline: none; box-shadow: 0 0 4px color-mix(in srgb, var(--primary-color), transparent 70%); }
+        .te-dialog .form-group.two-col { display: grid; grid-template-columns: 70px 1fr 70px 1fr; gap: 5px; align-items: center; }
+        .te-dialog .form-group.two-col label { flex: unset; }
+        .te-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; max-height: 120px; overflow-y: auto; background: rgba(0,0,0,0.05); padding: 5px; border-radius: 4px; border: 1px solid var(--la-edge); }
+        .te-icon-option { cursor: pointer; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--la-edge); border-radius: 4px; background: #1a1a1a; transition: all 0.2s; }
+        .te-icon-option img { object-fit: contain; pointer-events: none; }
+        .te-icon-option.selected { border: 2px solid var(--primary-color); box-shadow: 0 0 5px color-mix(in srgb, var(--primary-color), transparent 50%); }
+        .std-effect-option:hover, .bonus-immunity-effect-option:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)) !important; }
+        #std-effect-grid::-webkit-scrollbar,
+        #bonus-immunity-effects::-webkit-scrollbar,
+        .te-icon-grid::-webkit-scrollbar,
+        .te-effect-list::-webkit-scrollbar { width: 10px; }
+        #std-effect-grid::-webkit-scrollbar-track,
+        #bonus-immunity-effects::-webkit-scrollbar-track,
+        .te-icon-grid::-webkit-scrollbar-track,
+        .te-effect-list::-webkit-scrollbar-track { background: #1a1a1a; border-radius: 3px; }
+        #std-effect-grid::-webkit-scrollbar-thumb,
+        #bonus-immunity-effects::-webkit-scrollbar-thumb,
+        .te-icon-grid::-webkit-scrollbar-thumb,
+        .te-effect-list::-webkit-scrollbar-thumb { background: var(--primary-color); border-radius: 3px; border: 2px solid #1a1a1a; }
+        #std-effect-grid, #bonus-immunity-effects, .te-icon-grid, .te-effect-list { scrollbar-color: var(--primary-color) #1a1a1a; scrollbar-width: thin; }
+        .te-effect-list { max-height: 200px; overflow-y: auto; padding: 4px; margin-bottom: 8px; }
+        .te-effect-item { display: flex; align-items: center; justify-content: space-between; padding: 8px; background: var(--la-plate); border: 2px solid var(--la-edge); border-radius: 4px; margin-bottom: 6px; font-size: 0.9em; transition: all 0.2s ease; }
+        .te-effect-item:hover { border-color: var(--primary-color); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        .te-effect-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .te-delete-btn { color: var(--la-accent-text); cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: all 0.2s ease; }
+        .te-delete-btn:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); }
+        .te-btn-group { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+        .te-btn { background: var(--la-plate); border: 2px solid var(--la-edge); color: var(--la-ink); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9em; font-weight: 600; transition: all 0.2s ease; }
+        .te-btn-group .save-preset-btn, .te-btn-group .extract-code-btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
+        .te-btn-group .apply-btn, .te-btn-group #bonus-add { flex: 1 1 auto; }
+        .te-btn:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); border-color: var(--primary-color); box-shadow: 0 2px 8px rgba(0,0,0,0.3); transform: translateY(-1px); }
+        .te-btn i { margin-right: 5px; color: var(--la-accent-text); }
+        .te-stack-ctrl { display: flex; gap: 4px; }
+        .te-stack-ctrl i { cursor: pointer; padding: 2px 4px; border-radius: 3px; transition: all 0.2s ease; color: var(--la-accent-text); }
+        .te-stack-ctrl i:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); }
+        .te-divider { border: none; border-top: 2px solid var(--primary-color); margin: 10px 0; }
+        .te-section-title { font-weight: 600; color: var(--la-accent-text); font-size: 13px; margin: 8px 0 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .te-section { font-weight: 700; color: var(--la-accent-text); font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.6px; margin: 10px 0 4px; padding: 0 0 3px 2px; border-bottom: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent); }
+        .te-section:first-child { margin-top: 0; }
+        .te-row-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .te-row-2col > .form-group { margin-bottom: 0; }
+        .te-advanced { margin-top: 8px; }
+        .te-advanced > summary { cursor: pointer; font-weight: 700; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.6px; color: var(--la-ink-dim); padding: 5px 2px; border-top: 1px dashed var(--la-edge); user-select: none; list-style: none; }
+        .te-advanced > summary::before { content: "\25B6"; display: inline-block; margin-right: 6px; transition: transform 0.15s ease; font-size: 0.7em; color: var(--la-accent-text); }
+        .te-advanced[open] > summary::before { transform: rotate(90deg); }
+        .te-advanced[open] > summary { color: var(--la-accent-text); border-top-color: var(--primary-color); }
+        .te-advanced > summary::-webkit-details-marker { display: none; }
+        .code-field-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; height: 26px; background: var(--la-plate); border: 1.5px solid var(--la-edge); border-radius: 13px; font-size: 0.82em; cursor: pointer; flex: 0 1 auto; min-width: 0; transition: all 0.15s ease; color: var(--la-ink-dim); }
+        .code-field-badge:hover { border-color: var(--primary-color); background: color-mix(in srgb, var(--la-plate), var(--la-ink) 12%); }
+        .code-field-badge .code-field-dot { width: 8px; height: 8px; border-radius: 50%; background: #bbb; flex: 0 0 8px; }
+        .code-field-badge.has-value { border-color: #4a8a3a; background: #e6f3e0; color: #2d5a1f; font-weight: 600; }
+        .code-field-badge.has-value .code-field-dot { background: #4a8a3a; box-shadow: 0 0 4px rgba(74,138,58,0.5); }
+        .bonus-summary-pill { flex: 0 0 auto; padding: 2px 8px; background: color-mix(in srgb, var(--la-plate), #000 6%); border-radius: 10px; font-size: 0.72em; color: var(--la-ink-dim); font-weight: 600; text-align: center; min-width: 36px; }
+        .bonus-summary-pill.has-bonuses { background: #d6e8d2; color: #2d5a1f; }
+        .preset-bar { display: flex; gap: 6px; align-items: center; padding: 4px 6px; margin-bottom: 6px; background: rgba(0,0,0,0.04); border-radius: 4px; border: 1px dashed var(--la-edge); }
+        .preset-bar label { flex: 0 0 50px; font-size: 0.8em; font-weight: 600; color: var(--la-ink-dim); text-transform: uppercase; letter-spacing: 0.3px; }
+        .preset-bar select { flex: 1; height: 24px; font-size: 0.85em; }
+        .te-btn-icon { background: var(--la-plate); border: 1.5px solid var(--la-edge); border-radius: 4px; cursor: pointer; color: var(--la-accent-text); }
+        .te-btn-icon:hover { background: color-mix(in srgb, var(--primary-color) 18%, var(--la-plate)); border-color: var(--primary-color); }
+        .te-bonus-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--la-plate); border: 2px solid var(--la-edge); border-radius: 4px; margin-bottom: 4px; font-size: 0.9em; transition: all 0.2s ease; }
+        .te-bonus-item:hover { border-color: var(--primary-color); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        .te-dialog p.te-manage-empty { text-align: center; color: var(--la-ink-dim); }
+        .te-dialog p.te-manage-heading { margin: 8px 0 4px; font-weight: bold; border-top: 1px solid var(--la-edge); padding-top: 6px; }
+        .te-dialog img.te-manage-icon { border: none; background: #1a1a1a; border-radius: 3px; padding: 1px; object-fit: contain; }
+        .te-dialog span.te-manage-duration { font-size: 0.8em; opacity: 0.7; display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+        .te-dialog span.te-manage-trigger { font-size: 0.75em; color: var(--la-accent-text); margin-left: 4px; }
+        .te-dialog span.te-manage-stack { font-weight: bold; margin-left: 4px; }
+        .te-dialog div.te-manage-actions { display: flex; gap: 5px; align-items: center; }
+        .te-dialog .te-bonus-item.is-dimmed { opacity: 0.5; }
+        .te-dialog span.te-manage-text { min-width: 0; }
+        .te-dialog span.te-manage-la-mark { font-family: var(--la-mono, ui-monospace, monospace); font-size: 0.78em; letter-spacing: 0.04em; padding-right: 4px; margin-right: 4px; border-right: 1px solid currentColor; }
+        .te-dialog span.te-manage-kind { font-size: 0.75em; color: var(--la-ink-dim); }
+        .te-dialog span.te-manage-kind.is-data { color: #2a9d8f; }
+        .te-dialog span.te-manage-cond { font-size: 0.75em; color: var(--la-accent-text); cursor: help; }
+        .te-dialog span.te-manage-struck { text-decoration: line-through; }
+        .te-dialog span.te-manage-uses { color: var(--la-accent-text); }
+        .te-dialog span.te-manage-meta { font-size: 0.8em; opacity: 0.7; }
+        .te-dialog span.te-manage-line { display: block; font-size: 0.8em; color: var(--la-ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .te-dialog span.te-manage-data-cond { color: #2a9d8f; }
+        .te-dialog span.te-manage-data-cond.is-inactive { color: var(--la-ink-dim); }
+        .te-dialog div.te-manage-toggle { color: var(--la-ink); }
+        .te-dialog div.te-manage-toggle.is-data { color: #2a9d8f; }
+        .te-dialog div.te-manage-swap { color: var(--la-ink); opacity: 0.75; padding: 2px 6px; }
+        .te-dialog span.te-tab-count { font-size: 0.75em; opacity: 0.7; }
+        .te-dialog div.te-field-row { flex: 1; display: flex; gap: 3px; }
+        .te-dialog button.te-grow, .te-dialog .form-group input.te-grow, .te-dialog input.te-grow, .te-dialog .form-group select.te-grow, .te-dialog select.te-grow { flex: 1; }
+        .te-dialog button.te-icon-btn { flex: 0 0 28px; padding: 0; }
+        .te-dialog span.te-tier-slot { align-self: center; margin-left: 4px; }
+        .te-dialog div.te-apply-group { flex-direction: column; align-items: stretch; gap: 8px; }
+        .te-dialog div.te-apply-head { display: flex; justify-content: space-between; align-items: center; }
+        .te-dialog div.te-apply-pick { display: flex; gap: 5px; align-items: center; }
+        .te-dialog span.te-effect-label { font-weight: bold; color: var(--la-accent-text); }
+        .te-dialog img.te-effect-icon { border: 2px solid var(--primary-color); border-radius: 4px; background: #1a1a1a; display: block; object-fit: contain; padding: 2px; }
+        .te-dialog .form-group input.te-stack, .te-dialog input.te-stack { width: 45px; height: 30px; text-align: center; }
+        .te-dialog .form-group input.te-search, .te-dialog input.te-search { height: 24px; font-size: 0.85em; padding: 0 6px; }
+        .te-dialog div.te-status-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; max-height: 180px; overflow-y: auto; padding: 3px; background: color-mix(in srgb, var(--la-plate), var(--la-ink) 7%); border-radius: 4px; border: 1px solid var(--la-edge); }
+        .te-dialog div.te-group-head { font-weight: bold; text-transform: uppercase; }
+        .te-dialog div.te-status-option { cursor: pointer; display: flex; align-items: center; gap: 3px; padding: 0 3px; border-radius: 2px; border-left: 3px solid transparent; background: var(--la-plate); color: var(--la-ink); font-size: 0.75em; min-width: 0; }
+        .te-dialog div.te-status-option.selected { background: #b8d4f0; border-left-color: #1a4a7a; color: #111; }
+        .te-dialog img.te-status-img { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; background: #2a2a2a; border-radius: 2px; padding: 1px; pointer-events: none; }
+        .te-dialog span.te-status-clip { flex: 1; overflow: hidden; min-width: 0; pointer-events: none; }
+        .te-dialog span.te-status-pan { display: inline-block; white-space: nowrap; padding-right: 6px; }
+        .te-dialog div.te-field-row-wide { flex: 1; display: flex; gap: 5px; align-items: center; }
+        .te-dialog .form-group select.te-duration-select, .te-dialog select.te-duration-select { flex: 0 0 120px !important; width: 120px !important; max-width: 120px !important; }
+        .te-dialog span.te-no-shrink { flex-shrink: 0; }
+        .te-dialog div.te-origin-row { flex: 0 0 130px; display: flex; gap: 3px; }
+        .te-dialog .form-group input.te-grow-shrink, .te-dialog input.te-grow-shrink, .te-dialog .form-group select.te-grow-shrink, .te-dialog select.te-grow-shrink { flex: 1; min-width: 0; }
+        .te-dialog span.te-turns-label { margin-left: 5px; flex-shrink: 0; white-space: nowrap; }
+        .te-dialog .form-group input.te-turns, .te-dialog input.te-turns { flex: 0 0 50px; min-width: 50px; max-width: 50px; }
+        .te-dialog .form-group label.te-label-right, .te-dialog label.te-label-right { text-align: right; padding-right: 5px; }
+        .te-dialog img.te-saved-icon { border: 2px solid var(--la-edge); border-radius: 4px; background: #1a1a1a; object-fit: contain; }
+        .te-dialog button.te-step-btn { flex: 0 0 28px; width: 28px; padding: 0; height: 26px; }
+        .te-dialog .form-group.two-col.te-name-row { grid-template-columns: 80px 1fr 60px 60px; }
+        .te-dialog div.te-name-field { display: flex; gap: 4px; align-items: center; min-width: 0; width: 100%; }
+        .te-dialog button.te-save-btn { flex: 0 0 28px; width: 28px; height: 28px; padding: 0; line-height: 1; }
+        .te-dialog img.te-icon-preview { width: 26px; height: 26px; flex: 0 0 26px; object-fit: contain; background: #1a1a1a; border: 2px solid var(--la-edge); border-radius: 4px; padding: 1px; }
+        .te-dialog img.te-icon-preview.te-icon-broken { opacity: 0.3; }
+        .te-dialog button.te-file-btn { flex: 0 0 30px; }
+        .te-dialog .form-group textarea.te-description, .te-dialog textarea.te-description { flex: 1; min-width: 0; resize: vertical; }
+        .te-dialog div.te-preset-list { display: flex; flex-direction: column; gap: 3px; padding: 4px 0; }
+        .te-dialog p.te-loading { text-align: center; }
+        .te-dialog span.te-turns-label-tight { margin-left: 3px; flex-shrink: 0; white-space: nowrap; }
+        .te-dialog div.te-start { justify-content: flex-start; }
+        .te-dialog .form-group label.te-uses-label, .te-dialog label.te-uses-label { flex: 0 0 70px; }
+        .te-dialog div.te-uses-row { display: flex; gap: 4px; align-items: center; }
+        .te-dialog .form-group input.te-uses, .te-dialog input.te-uses { flex: 0 0 70px; min-width: 70px; max-width: 70px; text-align: center; }
+        .te-dialog .form-group label.te-usage-row, .te-dialog label.te-usage-row { align-items: center; gap: 4px; margin-left: 10px; white-space: nowrap; }
+        .te-dialog .form-group label.te-limit-row, .te-dialog label.te-limit-row { display: flex; align-items: center; gap: 4px; margin-left: 10px; white-space: nowrap; }
+        .te-dialog .form-group input.te-limit-count, .te-dialog input.te-limit-count { flex: 0 0 46px; min-width: 46px; max-width: 46px; text-align: center; }
+        .te-dialog .form-group select.te-auto-select, .te-dialog select.te-auto-select { flex: 0 0 auto; width: auto; min-width: 90px; }
+        .te-dialog div.te-pair-top { display: flex; gap: 10px; align-items: flex-start; }
+        .te-dialog div.te-cell { flex: 1; margin: 0; }
+        .te-dialog .form-group input.te-half, .te-dialog input.te-half, .te-dialog .form-group select.te-half, .te-dialog select.te-half { width: 50%; }
+        .te-dialog .form-group input.te-check-value, .te-dialog input.te-check-value { width: 40%; }
+        .te-dialog div.te-pair { display: flex; gap: 10px; align-items: center; }
+        .te-dialog div.te-mode-cell { flex: 0 0 auto; margin: 0; display: flex; gap: 6px; align-items: center; }
+        .te-dialog .form-group label.te-auto, .te-dialog label.te-auto { flex: 0 0 auto; }
+        .te-dialog div.te-stat-cell { flex: 1; min-width: 0; margin: 0; display: flex; gap: 6px; align-items: center; }
+        .te-dialog div.te-value-cell { flex: 1; margin: 0; display: flex; gap: 6px; align-items: center; justify-content: flex-start; }
+        .te-dialog .form-group input.te-num-box, .te-dialog input.te-num-box { flex: 0 0 50px; min-width: 50px; max-width: 50px; text-align: center; height: 30px; font-size: 0.9em; border: 2px solid var(--la-edge); border-radius: 4px; }
+        .te-dialog div.te-cell-shrink { flex: 1; min-width: 0; margin: 0; }
+        .te-dialog .form-group select.te-shrink, .te-dialog select.te-shrink { min-width: 0; }
+        .te-dialog .form-group select.te-mode-select, .te-dialog select.te-mode-select { flex: 0.6; }
+        .te-dialog div.te-warning { color: #c33; font-size: 0.85em; margin: 4px 0 6px; padding: 4px 8px; background: rgba(204,51,51,0.08); border-left: 3px solid #c33; }
+        .te-dialog span.te-arrow { padding: 0 4px; }
+        .te-dialog button.te-remove-btn { flex: 0 0 22px; }
+        .te-dialog div.te-add-row { display: flex; gap: 8px; margin-top: 6px; }
+        .te-dialog .form-group label.te-gap-left, .te-dialog label.te-gap-left { margin-left: 10px; }
+        .te-dialog button.te-step-btn-sm { flex: 0 0 26px; padding: 0; height: 26px; }
+        .te-dialog .form-group label.te-check-label, .te-dialog label.te-check-label { width: auto; margin-right: 5px; }
+        .te-dialog .form-group input.te-check, .te-dialog input.te-check { width: auto; }
+        .te-dialog .form-group label.te-block-label, .te-dialog label.te-block-label { display: block; font-weight: 600; font-size: 0.85em; margin-bottom: 4px; }
+        .te-dialog .form-group input.te-search-full, .te-dialog input.te-search-full { width: 100%; height: 24px; font-size: 0.85em; padding: 0 6px; margin-bottom: 4px; }
+        .te-dialog div.te-cell-auto { flex: 0 0 auto; margin: 0; }
+        .te-dialog .form-group input.te-small-num, .te-dialog input.te-small-num { width: 60px; text-align: center; }
+        .te-dialog .form-group input.te-heat-num { flex: 0 0 60px; min-width: 60px; max-width: 60px; text-align: center; }
+        .te-dialog button.te-clear-all { width: 100%; margin-left: 0; margin-right: 0; border-color: var(--primary-color); }
+        .te-dialog div.te-code-row { flex: 1; display: flex; gap: 6px; align-items: center; min-width: 0; }
+        .te-dialog button.te-code-clear { flex: 0 0 24px; width: 24px; height: 24px; padding: 0; line-height: 1; }
+        .te-dialog div.te-preset-row { display: flex; align-items: center; gap: 6px; }
+        .te-dialog span.te-preset-cat { flex: 0 0 62px; font-size: 0.75em; opacity: 0.7; text-transform: uppercase; }
+        .te-dialog span.te-preset-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .te-dialog button.te-preset-btn { flex: 0 0 28px; width: 28px; height: 24px; padding: 0; }
+        .te-dialog p.te-preset-empty { opacity: 0.6; margin: 2px 0; }
+        .la-status-tooltip.te-hover-tip { position: fixed; z-index: 9999; background: #1a1a1a; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 6px 8px; max-width: 280px; font-size: 0.78em; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+        .te-hover-tip .te-hover-tip-name { font-weight: bold; color: #fff; margin-bottom: 4px; }
+        .te-hover-tip .te-hover-tip-text { color: #bbb; line-height: 1.4; }
+    </style>
+    <div class="te-dialog lancer-dialog-base">
+        <div class="lancer-dialog-header">
+            <div class="lancer-dialog-title">Effect Manager</div>
+        </div>
+        <div class="te-tabs">
+            <div class="te-tab active" data-tab="standard">Standard</div>
+            {{#if hasCustomStatus}}<div class="te-tab" data-tab="custom">Custom</div>{{/if}}
+            <div class="te-tab" data-tab="bonus">Bonus</div>
+            <div class="te-tab" data-tab="manage">Manage <span id="manage-tab-count" class="te-tab-count"></span></div>
+        </div>
+
+        <!-- STANDARD TAB -->
+        <div class="te-content active" id="tab-standard">
+            {{> "modules/lancer-automations/templates/effect-manager/preset-bar.html" prefix="std" presets=allPresets.standard}}
+            <div class="te-section">Effect</div>
+            <div class="form-group">
+                <label>Target:</label>
+                <div class="te-field-row">
+                    <select id="std-target" class="te-grow">{{> "modules/lancer-automations/templates/effect-manager/options.html" targetOptions}}</select>
+                    <button type="button" class="token-picker-btn te-icon-btn" data-target="std-target" title="Pick Token (Shift-click to add)"><i class="fas fa-crosshairs"></i></button>
+                    <span class="em-tier-slot te-tier-slot" data-tab="std" style="display:none;">{{{tierGate.std}}}</span>
+                </div>
+            </div>
+            <div class="form-group te-apply-group">
+                <div class="te-apply-head">
+                    <label>Apply:</label>
+                    <div class="te-apply-pick">
+                        <span id="std-effect-label" class="te-effect-label">Bolster</span>
+                        <img id="std-effect-icon" src="" width="30" height="30" class="te-effect-icon">
+                        x<input type="number" id="std-stack" value="1" min="1" class="te-stack">
+                    </div>
+                </div>
+                <input type="hidden" id="std-effect" value="Bolster">
+                <input type="text" id="std-effect-search" placeholder="{{localize "LA.common.searchEffects"}}" class="te-search">
+                <div id="std-effect-grid" class="te-status-grid">
+                     {{#each statusGroups}}<div class="la-hud-status-section std-effect-group te-group-head" data-group="{{key}}">{{label}}</div>{{#each members}}
+                        <div class="std-effect-option te-status-option" data-id="{{id}}" data-name="{{label}}" data-icon="{{icon}}" data-group="{{../key}}" title="{{label}}">
+                            <img src="{{icon}}" class="te-status-img" title="{{label}}">
+                            <span class="la-hud-clip te-status-clip"><span class="la-hud-pan te-status-pan">{{label}}</span></span>
+                        </div>{{/each}}{{/each}}
+                </div>
+            </div>
+            <div class="te-section">Duration</div>
+            <div class="form-group">
+                <label>Until:</label>
+                <div class="te-field-row-wide">
+                    <select id="std-duration" class="te-duration-select">{{> "modules/lancer-automations/templates/effect-manager/options.html" durationOptions}}</select>
+                    <span class="dur-opts dur-origin te-no-shrink"> of </span>
+                    <div class="dur-opts dur-origin te-origin-row">
+                        <select id="std-origin" class="te-grow-shrink">{{> "modules/lancer-automations/templates/effect-manager/origin-options.html" originGroups}}</select>
+                        <button type="button" class="token-picker-btn te-icon-btn" data-target="std-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                    </div>
+                    <span class="dur-opts dur-count te-turns-label">Turns:</span>
+                    <input type="number" id="std-turns" value="1" min="0" class="dur-opts te-turns" title="0 = next matching trigger (end/start of the current or next turn)">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Note:</label>
+                <input type="text" id="std-note" placeholder="{{localize "LA.common.optionalNote"}}">
+            </div>
+            <div class="te-section">Consumption</div>
+            {{> "modules/lancer-automations/templates/effect-manager/trigger-fields.html" triggerFields.std}}
+            <details class="te-advanced">
+                <summary>Advanced</summary>
+                {{> "modules/lancer-automations/templates/effect-manager/code-field.html" codeFields.stdGrants}}
+            </details>
+            <div class="te-btn-group">
+                <button type="button" class="te-btn save-preset-btn" data-prefix="std"><i class="fas fa-bookmark"></i> Save Preset</button>
+                <button type="button" class="te-btn extract-code-btn" data-tab="standard" title="Show the api call for this form, to use in automation code"><i class="fas fa-code"></i> Extract Code</button>
+                <button type="button" class="te-btn apply-btn" data-tab="standard"><i class="fas fa-check"></i> Apply</button>
+            </div>
+        </div>
+
+        <!-- CUSTOM TAB -->
+        {{#if hasCustomStatus}}
+        <div class="te-content" id="tab-custom">
+            {{> "modules/lancer-automations/templates/effect-manager/preset-bar.html" prefix="cust" presets=allPresets.custom}}
+            <div class="te-section">Effect</div>
+            <div class="form-group two-col">
+                <label>Target:</label>
+                <div class="te-field-row">
+                    <select id="cust-target" class="te-grow">{{> "modules/lancer-automations/templates/effect-manager/options.html" targetOptions}}</select>
+                    <button type="button" class="token-picker-btn te-icon-btn" data-target="cust-target" title="Pick Token (Shift-click to add)"><i class="fas fa-crosshairs"></i></button>
+                    <span class="em-tier-slot te-tier-slot" data-tab="cust" style="display:none;">{{{tierGate.cust}}}</span>
+                </div>
+                <label class="te-label-right">Saved:</label>
+                <div class="te-field-row-wide">
+                    <img id="cust-saved-icon" src="" width="26" height="26" class="te-saved-icon" style="display:none;">
+                    <select id="cust-saved" class="te-grow">
+                        <option value="">-- Select --</option>
+                        {{#each savedStatuses}}<option value="{{name}}" data-icon="{{icon}}">{{name}}</option>{{/each}}
+                    </select>
+                    <button type="button" class="te-btn-icon delete-status-btn te-step-btn" title="{{localize "LA.effectManager.deleteSavedStatus"}}"><i class="fas fa-trash"></i></button>
+                </div>
+            </div>
+            <div class="form-group two-col te-name-row">
+                <label>Name:</label>
+                <div class="te-name-field">
+                    <input type="text" id="cust-name" placeholder="{{localize "LA.effectManager.ph.statusName"}}" class="te-grow-shrink">
+                    <button type="button" class="save-status-btn te-save-btn" title="Save Status (add Name + Icon + Description to the Saved list)"><i class="fas fa-save"></i></button>
+                </div>
+                <label class="te-label-right">Stack:</label>
+                <input type="number" id="cust-stack" value="1" min="1">
+            </div>
+            <div class="form-group">
+                <label>Icon:</label>
+                <div class="te-field-row-wide">
+                    <img id="cust-icon-preview" src="{{customStatusIcon}}" class="te-icon-preview" onerror="this.classList.add('te-icon-broken');">
+                    <input type="text" id="cust-icon" value="{{customStatusIcon}}" class="te-grow-shrink">
+                    <button type="button" class="file-picker te-file-btn" data-type="image" data-target="cust-icon" title="Browse Files" tabindex="-1"><i class="fas fa-file-import fa-fw"></i></button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Description:</label>
+                <textarea id="cust-description" rows="2" placeholder="{{localize "LA.effectManager.ph.statusDescription"}}" class="te-description"></textarea>
+            </div>
+            <div class="te-section">Duration</div>
+            <div class="form-group">
+                <label>Until:</label>
+                <div class="te-field-row-wide">
+                    <select id="cust-duration" class="te-duration-select">{{> "modules/lancer-automations/templates/effect-manager/options.html" durationOptions}}</select>
+                    <span class="dur-opts dur-origin te-no-shrink"> of </span>
+                    <div class="dur-opts dur-origin te-origin-row">
+                        <select id="cust-origin" class="te-grow-shrink">{{> "modules/lancer-automations/templates/effect-manager/origin-options.html" originGroups}}</select>
+                        <button type="button" class="token-picker-btn te-icon-btn" data-target="cust-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                    </div>
+                    <span class="dur-opts dur-count te-turns-label">Turns:</span>
+                    <input type="number" id="cust-turns" value="1" min="0" class="dur-opts te-turns" title="0 = next matching trigger (end/start of the current or next turn)">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Note:</label>
+                <input type="text" id="cust-note" placeholder="{{localize "LA.common.optionalNote"}}">
+            </div>
+            <div class="te-section">Consumption</div>
+            {{> "modules/lancer-automations/templates/effect-manager/trigger-fields.html" triggerFields.cust}}
+            <details class="te-advanced">
+                <summary>Advanced</summary>
+                {{> "modules/lancer-automations/templates/effect-manager/code-field.html" codeFields.custChanges}}
+                {{> "modules/lancer-automations/templates/effect-manager/code-field.html" codeFields.custGrants}}
+            </details>
+            <div class="te-btn-group">
+                <button type="button" class="te-btn save-preset-btn" data-prefix="cust"><i class="fas fa-bookmark"></i> Save Preset</button>
+                <button type="button" class="te-btn extract-code-btn" data-tab="custom" title="Show the api call for this form, to use in automation code"><i class="fas fa-code"></i> Extract Code</button>
+                <button type="button" class="te-btn apply-btn" data-tab="custom"><i class="fas fa-check"></i> Apply</button>
+            </div>
+        </div>
+        {{/if}}
+
+        <!-- MANAGE TAB -->
+        <div class="te-content" id="tab-manage">
+            <div class="form-group">
+                <label>Token:</label>
+                <div class="te-field-row">
+                    <select id="manage-target" class="te-grow">{{> "modules/lancer-automations/templates/effect-manager/options.html" tokenOptions}}</select>
+                    <button type="button" class="token-picker-btn te-icon-btn" data-target="manage-target" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                </div>
+            </div>
+            <details class="te-advanced" id="manage-presets">
+                <summary>Presets</summary>
+                <div id="manage-presets-list" class="te-preset-list"></div>
+            </details>
+            <div class="te-effect-list" id="manage-list">
+                <p class="te-loading">Loading...</p>
+            </div>
+            <div id="manage-bonus-list"></div>
+            <div class="te-btn-group">
+                <button type="button" class="te-btn manage-close"><i class="fas fa-times"></i> Close</button>
+            </div>
+        </div>
+
+        <!-- BONUS TAB -->
+        <div class="te-content" id="tab-bonus">
+            {{> "modules/lancer-automations/templates/effect-manager/preset-bar.html" prefix="bonus" presets=allPresets.bonus}}
+            <div class="form-group">
+                <label>Token:</label>
+                <div class="te-field-row">
+                    <select id="bonus-target" class="te-grow">{{> "modules/lancer-automations/templates/effect-manager/options.html" targetOptions}}</select>
+                    <button type="button" class="token-picker-btn te-icon-btn" data-target="bonus-target" title="Pick Token (Shift-click to add)"><i class="fas fa-crosshairs"></i></button>
+                </div>
+                <span id="bonus-summary" class="bonus-summary-pill">—</span>
+                <span class="em-tier-slot" data-tab="bonus" style="display:none;">{{{tierGate.bonus}}}</span>
+            </div>
+            <div class="te-section">Add New Bonus</div>
+            <div class="form-group">
+                <label>Name:</label>
+                <input type="text" id="bonus-name" value="Test Bonus">
+            </div>
+            <div class="form-group">
+                <label>Icon:</label>
+                <div class="te-field-row-wide">
+                    <img id="bonus-icon-preview" src="" class="te-icon-preview" onerror="this.classList.add('te-icon-broken');">
+                    <input type="text" id="bonus-icon" placeholder="{{localize "LA.effectManager.ph.iconAuto"}}" class="te-grow-shrink">
+                    <button type="button" class="file-picker te-file-btn" data-type="image" data-target="bonus-icon" title="Browse Files" tabindex="-1"><i class="fas fa-file-import fa-fw"></i></button>
+                </div>
+            </div>
+            <div class="te-section">Duration</div>
+            <div class="form-group">
+                <label>Duration:</label>
+                <div class="te-field-row-wide">
+                    <select id="bonus-duration" class="te-duration-select">{{> "modules/lancer-automations/templates/effect-manager/options.html" bonusDurationOptions}}</select>
+                    <span class="bonus-dur-opts dur-origin te-no-shrink"> of </span>
+                    <div class="bonus-dur-opts dur-origin te-origin-row">
+                        <select id="bonus-durOrigin" class="te-grow-shrink">{{> "modules/lancer-automations/templates/effect-manager/origin-options.html" originGroups}}</select>
+                        <button type="button" class="token-picker-btn te-icon-btn" data-target="bonus-durOrigin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                    </div>
+                    <span class="bonus-dur-opts dur-count te-turns-label-tight">Turns:</span>
+                    <input type="number" id="bonus-durTurns" value="1" min="0" class="bonus-dur-opts te-turns" title="0 = next matching trigger (end/start of the current or next turn)">
+                </div>
+            </div>
+            <div class="form-group te-start">
+                <label class="te-uses-label">Uses:</label>
+                <div class="te-uses-row">
+                    <button type="button" class="bonus-uses-step te-step-btn" data-step="-1" title="Decrement"><i class="fas fa-minus"></i></button>
+                    <input type="number" id="bonus-uses" placeholder="{{localize "LA.effectManager.ph.usesInfinite"}}" min="1" class="te-uses">
+                    <button type="button" class="bonus-uses-step te-step-btn" data-step="1" title="Increment"><i class="fas fa-plus"></i></button>
+                    <label id="bonus-consume-usage-row" class="te-usage-row" style="display:none;" data-tooltip="{{localize "LA.effectManager.tip.consumeOnUsage"}}">
+                        <input type="checkbox" id="bonus-consumeOnUsage" checked> Consume on usage
+                    </label>
+                    <label id="bonus-frequency-row" class="te-limit-row">
+                        Limit:
+                        <input type="number" id="bonus-frequency-count" value="1" min="1" class="te-limit-count" style="display:none;">
+                        <select id="bonus-frequency" class="te-auto-select">
+                            <option value="">None</option>
+                            <option value="round">/round</option>
+                            <option value="turn">/turn</option>
+                            <option value="combat">/combat</option>
+                            <option value="mission">/mission</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+            <div class="te-section">Type</div>
+            <div class="te-pair-top">
+                <div class="form-group te-cell">
+                    <label>Bonus Type:</label>
+                    <select id="bonus-type">
+                        <option value="stat">Stat</option>
+                        <option value="roll">Roll (Acc/Diff)</option>
+                        <option value="damage">Damage</option>
+                        <option value="tag">Tag</option>
+                        <option value="range">Range</option>
+                        <option value="immunity">Immunity</option>
+                        <option value="resistance">Resistance</option>
+                        <option value="vulnerability">Vulnerability</option>
+                        <option value="target_modifier">Target Modifier</option>
+                        <option value="reroll">Reroll</option>
+                        <option value="movement">Movement</option>
+                        <option value="movement_extra">Movement Extra</option>
+                        <option value="action_extra">Action Extra</option>
+                        <option value="action_cost">Action Cost</option>
+                    </select>
+                </div>
+                <div class="form-group te-cell">
+                    <label>Auto-consume on:</label>
+                    <div class="la-multi-select" id="bonus-trigger">
+                        <button type="button" class="la-multi-select-trigger">— Select —</button>
+                        <div class="la-multi-select-panel" id="bonus-trigger-panel">
+                            {{#each consumptionTriggers}}<label><input type="checkbox" value="{{value}}"> {{localize label}}</label>{{/each}}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-trigger-fields" style="display:none;">
+                <div class="form-group">
+                    <label>Origin:</label>
+                    <div class="te-field-row">
+                        <select id="bonus-trigger-origin" class="te-grow">
+                            <option value="">Same as Target</option>
+                            {{> "modules/lancer-automations/templates/effect-manager/options.html" tokenOptions}}
+                        </select>
+                        <button type="button" class="token-picker-btn te-icon-btn" data-target="bonus-trigger-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                    </div>
+                </div>
+                <div class="te-row-2col">
+                    <div class="form-group bonus-filter-itemLid" style="display:none;">
+                        <label data-tooltip="{{localize "LA.effectManager.tip.consumeItemLid"}}">Item:</label>
+                        <div class="te-field-row">
+                            <input type="text" id="bonus-filter-itemLid" placeholder="{{localize "LA.effectManager.ph.itemLidEg"}}" class="te-grow">
+                            <button type="button" class="find-lid-btn te-icon-btn" data-target="bonus-filter-itemLid" title="Find Item"><i class="fas fa-search"></i></button>
+                        </div>
+                    </div>
+                    <div class="form-group bonus-filter-itemId" style="display:none;">
+                        <label data-tooltip="{{localize "LA.effectManager.tip.consumeItemId"}}">Item ID:</label>
+                        <div class="te-field-row">
+                            <input type="text" id="bonus-filter-itemId" placeholder="{{localize "LA.common.itemId"}}" class="te-grow">
+                            <button type="button" class="item-picker-btn te-icon-btn" data-target="bonus-filter-itemId" title="Select Item on Token"><i class="fas fa-box"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group bonus-filter-actionName" style="display:none;">
+                    <label data-tooltip="{{localize "LA.effectManager.tip.consumeAction"}}">Consume on action:</label>
+                    <input type="text" id="bonus-filter-actionName" placeholder="{{localize "LA.effectManager.ph.actionEg"}}">
+                </div>
+                <div class="form-group bonus-filter-statusId" style="display:none;">
+                    <label data-tooltip="{{localize "LA.effectManager.tip.consumeStatus"}}">Status:</label>
+                    <div class="te-field-row">
+                        <input type="text" id="bonus-filter-statusId" placeholder="{{localize "LA.effectManager.ph.statusEg"}}" class="te-grow">
+                        <button type="button" class="bonus-status-picker-btn te-icon-btn" data-target="bonus-filter-statusId" title="Pick Status"><i class="fas fa-shield-alt"></i></button>
+                    </div>
+                </div>
+                <div class="form-group bonus-filter-role" style="display:none;">
+                    <label data-tooltip="{{localize "LA.effectManager.tip.consumeRoleBearer"}}">Consume as:</label>
+                    <select id="bonus-filter-role" class="te-half">
+                        <option value="">Source</option>
+                        <option value="target">Target</option>
+                        <option value="any">Source or target</option>
+                    </select>
+                </div>
+                <div class="form-group bonus-filter-distance" style="display:none;">
+                    <label>Min distance:</label>
+                    <input type="number" id="bonus-filter-minDistance" placeholder="0" min="0">
+                </div>
+                <div class="form-group bonus-filter-check" style="display:none;">
+                    <label>Check type:</label>
+                    <input type="text" id="bonus-filter-checkType" placeholder="{{localize "LA.effectManager.ph.checkTypeEg"}}">
+                </div>
+                <div class="form-group bonus-filter-checkValues" style="display:none;">
+                    <label>Above:</label>
+                    <input type="number" id="bonus-filter-checkAbove" placeholder="any" class="te-check-value">
+                    <label>Below:</label>
+                    <input type="number" id="bonus-filter-checkBelow" placeholder="any" class="te-check-value">
+                </div>
+            </div>
+            <div id="bonus-type-stat">
+                <div class="te-pair">
+                    <div class="form-group te-mode-cell">
+                        <label class="te-auto">Mode:</label>
+                        <select id="bonus-statMode" class="te-auto-select">
+                            {{#each statModes}}<option value="{{value}}">{{localize label}}</option>{{/each}}
+                        </select>
+                    </div>
+                    <div class="form-group te-stat-cell">
+                        <label class="te-auto">Stat:</label>
+                        <select id="bonus-stat" class="te-grow-shrink">
+                            {{#each statGroups}}<optgroup label="{{label}}">{{#each stats}}<option value="{{value}}">{{label}}</option>{{/each}}</optgroup>{{/each}}
+                        </select>
+                    </div>
+                    <div class="form-group te-value-cell">
+                        <label class="te-auto">Value:</label>
+                        <button type="button" class="la-num-step te-step-btn" data-target="bonus-statVal" data-step="-1" title="Decrement"><i class="fas fa-minus"></i></button>
+                        <input type="number" id="bonus-statVal" value="1" class="te-num-box">
+                        <button type="button" class="la-num-step te-step-btn" data-target="bonus-statVal" data-step="1" title="Increment"><i class="fas fa-plus"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-type-roll" style="display:none;">
+                <div class="te-pair-top">
+                    <div class="form-group te-cell-shrink">
+                        <label>Bonus Roll Type:</label>
+                        <select id="bonus-rollType" class="te-shrink">
+                            <option value="accuracy">Accuracy</option>
+                            <option value="difficulty">Difficulty</option>
+                            <option value="flat">Flat</option>
+                        </select>
+                    </div>
+                    <div class="form-group te-value-cell">
+                        <label class="te-auto">Value:</label>
+                        <button type="button" class="la-num-step te-step-btn" data-target="bonus-accDiffVal" data-step="-1"><i class="fas fa-minus"></i></button>
+                        <input type="number" id="bonus-accDiffVal" value="1" min="1" class="te-num-box">
+                        <button type="button" class="la-num-step te-step-btn" data-target="bonus-accDiffVal" data-step="1"><i class="fas fa-plus"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-type-damage" style="display:none;">
+                <div class="form-group te-start">
+                    <label>Mode:</label>
+                    <select id="bonus-damageMode" class="te-mode-select">
+                        {{#each damageModes}}<option value="{{value}}">{{localize label}}</option>{{/each}}
+                    </select>
+                </div>
+                <div class="form-group te-start" id="bonus-damageScope-row" style="display:none;">
+                    <label>Scope:</label>
+                    <select id="bonus-damageScope" class="te-mode-select">
+                        {{#each damageScopes}}<option value="{{value}}">{{localize label}}</option>{{/each}}
+                    </select>
+                </div>
+                <div id="bonus-damageMode-warning" class="te-warning" style="display:none;">
+                    Replace and Change Type apply globally to the weapon. Per-target selection will be ignored.
+                </div>
+                <div id="bonus-damage-list">
+                    {{> "modules/lancer-automations/templates/effect-manager/damage-entry.html" index=0 value="1d6"}}
+                </div>
+                <div class="te-add-row">
+                    <button type="button" class="te-btn te-grow" id="bonus-add-dmg-entry"><i class="fas fa-plus"></i> Add Damage Entry</button>
+                </div>
+            </div>
+            <div id="bonus-type-tag" style="display:none;">
+                <div class="form-group">
+                    <label>Tag:</label>
+                    <select id="bonus-tagSelect">
+                        {{#each availableTags}}<option value="{{id}}">{{name}}</option>{{/each}}
+                    </select>
+                </div>
+                <div class="form-group te-start">
+                    <label>Mode:</label>
+                    <select id="bonus-tagMode" class="te-mode-select">
+                        <option value="add">Add Value</option>
+                        <option value="override">Override Value</option>
+                        <option value="at_least">At least</option>
+                    </select>
+                    <label class="te-gap-left">Value:</label>
+                    <button type="button" class="la-num-step te-step-btn-sm" data-target="bonus-tagVal" data-step="-1"><i class="fas fa-minus"></i></button>
+                    <input type="number" id="bonus-tagVal" value="1" class="te-num-box">
+                    <button type="button" class="la-num-step te-step-btn-sm" data-target="bonus-tagVal" data-step="1"><i class="fas fa-plus"></i></button>
+                </div>
+                <div class="form-group te-start">
+                    <label class="te-check-label">Remove Tag instead:</label>
+                    <input type="checkbox" id="bonus-removeTag" class="te-check">
+                </div>
+            </div>
+            <div id="bonus-type-range" style="display:none;">
+                <div class="form-group">
+                    <label>Range Type:</label>
+                    <select id="bonus-rangeType">
+                        <option value="Range">Range</option>
+                        <option value="Threat">Threat</option>
+                        <option value="Blast">Blast</option>
+                        <option value="Burst">Burst</option>
+                        <option value="Cone">Cone</option>
+                        <option value="Line">Line</option>
+                    </select>
+                </div>
+                <div class="form-group te-start">
+                    <label>Mode:</label>
+                    <select id="bonus-rangeMode" class="te-mode-select">
+                        <option value="add">Add Value</option>
+                        <option value="override">Override Value</option>
+                        <option value="change">Change All Ranges</option>
+                        <option value="at_least">At least</option>
+                    </select>
+                    <label class="te-gap-left">Value:</label>
+                    <button type="button" class="la-num-step te-step-btn-sm" data-target="bonus-rangeVal" data-step="-1"><i class="fas fa-minus"></i></button>
+                    <input type="number" id="bonus-rangeVal" value="1" class="te-num-box">
+                    <button type="button" class="la-num-step te-step-btn-sm" data-target="bonus-rangeVal" data-step="1"><i class="fas fa-plus"></i></button>
+                </div>
+            </div>
+            <div id="bonus-type-immunity" style="display:none;">
+                <div class="form-group">
+                    <label>Immunity Subtype:</label>
+                    <select id="bonus-immunity-subtype">
+                        <option value="effect">Effect</option>
+                        <option value="damage">Damage</option>
+                        <option value="crit">Critical Hit</option>
+                        <option value="hit">Hit</option>
+                        <option value="miss">Miss</option>
+                        <option value="provoke">Provoke (Engagement &amp; Reactions)</option>
+                        <option value="hide_rules">Hide rules (sight, engaged)</option>
+                        <option value="hidden_loss">Keeps HIDDEN (every cause)</option>
+                    </select>
+                </div>
+                <div id="bonus-immunity-effects-row">
+                    <label class="te-block-label">Select Status Effects:</label>
+                    <input type="text" id="bonus-immunity-effect-search" placeholder="{{localize "LA.common.searchEffects"}}" class="te-search-full">
+                    <div id="bonus-immunity-effects" class="te-status-grid">
+                        {{#each immunityStatuses}}
+                        <div class="bonus-immunity-effect-option te-status-option" data-effect="{{name}}" data-name="{{label}}" title="{{label}}">
+                            <img src="{{icon}}" class="te-status-img">
+                            <span class="la-hud-clip te-status-clip"><span class="la-hud-pan te-status-pan">{{label}}</span></span>
+                        </div>
+                        {{/each}}
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-immunity-damage-row" style="display:none;">
+                <label class="te-block-label">Select Damage Types:</label>
+                <div class="te-icon-grid" id="bonus-immunity-damageTypes">
+                    {{#each damageTypeIcons}}
+                    <div class="bonus-immunity-damage-option te-icon-option" data-type="{{name}}" title="{{name}}">
+                        <img src="{{icon}}" width="24" height="24">
+                    </div>
+                    {{/each}}
+                </div>
+            </div>
+            <div id="bonus-type-target_modifier" style="display:none;">
+                <div class="form-group">
+                    <label>Target Modifier:</label>
+                    <select id="bonus-target-modifier-subtype">
+                        <option value="invisible">Invisible (50% miss)</option>
+                        <option value="no_invisible">Not Invisible (ignore 50% miss)</option>
+                        <option value="no_cover">No Cover</option>
+                        <option value="soft_cover">Soft Cover</option>
+                        <option value="hard_cover">Hard Cover</option>
+                        <option value="ap">Armor Piercing (AP)</option>
+                        <option value="half_damage">Half Damage</option>
+                        <option value="paracausal">Cannot be Reduced</option>
+                        <option value="crit">Force Crit</option>
+                        <option value="hit">Force Hit</option>
+                        <option value="miss">Force Miss</option>
+                        <option value="no_hidden">Ignores HIDDEN</option>
+                    </select>
+                </div>
+            </div>
+            <div id="bonus-type-reroll" style="display:none;">
+                <div class="form-group">
+                    <label>Subtype:</label>
+                    <select name="reroll-subtype" id="bonus-reroll-subtype">
+                        <option value="retry">Retry</option>
+                        <option value="highest">Highest</option>
+                        <option value="lowest">Lowest</option>
+                        <option value="choose">Choose</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Roll Types (empty = all):</label>
+                    <div class="la-multi-select" id="bonus-reroll-rollTypes">
+                        <button type="button" class="la-multi-select-trigger">— Select —</button>
+                        <div class="la-multi-select-panel" id="bonus-reroll-rollTypes-panel">
+                            <label><input type="checkbox" value="attackRoll"> Attack Roll</label>
+                            <label><input type="checkbox" value="techAttackRoll"> Tech Attack Roll</label>
+                            <label><input type="checkbox" value="damageRoll"> Damage Roll</label>
+                            <label><input type="checkbox" value="skillRoll"> Skill / Check / Save Roll</label>
+                            <label><input type="checkbox" value="structureRoll"> Structure Roll</label>
+                            <label><input type="checkbox" value="stressRoll"> Stress Roll</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-type-movement" style="display:none;">
+                <div class="form-group">
+                    <label>Movement:</label>
+                    <select id="bonus-movement-subtype">
+                        <option value="climber">Climber</option>
+                        <option value="terrain_immunity">Terrain Immunity</option>
+                        <option value="surefoot">Surefoot</option>
+                        <option value="phasing">Phasing</option>
+                        <option value="straight_line">Straight Line</option>
+                    </select>
+                </div>
+            </div>
+            <div id="bonus-type-movement_extra" style="display:none;">
+                <div class="form-group">
+                    <label>Applies to:</label>
+                    <select name="movement-extra-subtype" id="bonus-movement-extra-subtype">
+                        <option value="boost">Boost</option>
+                        <option value="standard">Standard Move</option>
+                    </select>
+                </div>
+                <div class="form-group te-start">
+                    <label>Spaces:</label>
+                    <select id="bonus-movement-extra-amount" class="te-auto-select" title="A fixed number, or the token's Speed when it is used.">
+                        <option value="fixed">Fixed</option>
+                        <option value="speed">Speed</option>
+                    </select>
+                    <input type="number" id="bonus-movement-extra-val" value="1" class="te-limit-count" title="Added to each Standard Move or Boost.">
+                </div>
+                <div class="form-group te-start" id="bonus-movement-extra-optin-row">
+                    <label>Opt-in:</label>
+                    <input type="checkbox" id="bonus-movement-extra-optin" class="te-check" title="Not added by itself. The ruler, the Boost &amp; Move card and the Boost ask offer it.">
+                </div>
+                <div class="form-group" id="bonus-movement-extra-item-row" style="display:none;">
+                    <label>Item:</label>
+                    <div class="te-field-row">
+                        <input type="text" id="bonus-movement-extra-item" placeholder="{{localize "LA.effectManager.ph.itemLidEg"}}" class="te-grow" title="Using it activates this item, so its Recharge, uses and Heat are the price. Empty: the bonus's own uses and limit.">
+                        <button type="button" class="find-lid-btn te-icon-btn" data-target="bonus-movement-extra-item" title="Find Item"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-type-action_extra" style="display:none;">
+                <div class="te-pair">
+                    <div class="form-group te-cell">
+                        <label>Action:</label>
+                        <select name="action-extra-subtype" id="bonus-action-extra-subtype">
+                            <option value="reaction">Reaction</option>
+                            <option value="quick">Quick Action</option>
+                            <option value="full">Full Action</option>
+                        </select>
+                    </div>
+                    <div class="form-group te-cell-auto">
+                        <label>Count:</label>
+                        <input type="number" id="bonus-action-extra-val" value="1" min="1" class="te-small-num" title="Extra uses each turn.">
+                    </div>
+                </div>
+            </div>
+            <div id="bonus-type-action_cost" style="display:none;">
+                <div class="te-pair">
+                    <div class="form-group te-cell">
+                        <label>Action:</label>
+                        <select id="bonus-action-cost-pick">
+                            <optgroup label="Quick">
+                                <option value="Boost" selected>Boost</option>
+                                <option value="Hide">Hide</option>
+                                <option value="Search">Search</option>
+                                <option value="Shut Down">Shut Down</option>
+                                <option value="Handle">Handle</option>
+                                <option value="Interact">Interact</option>
+                                <option value="Prepare">Prepare</option>
+                                <option value="Aid">Aid</option>
+                                <option value="Eject">Eject</option>
+                            </optgroup>
+                            <optgroup label="Full">
+                                <option value="Disengage">Disengage</option>
+                                <option value="Boot Up">Boot Up</option>
+                                <option value="Mount">Mount</option>
+                                <option value="Dismount">Dismount</option>
+                                <option value="Jockey">Jockey</option>
+                                <option value="Stabilize">Stabilize</option>
+                            </optgroup>
+                            <optgroup label="Attacks">
+                                <option value="Skirmish">Skirmish</option>
+                                <option value="Barrage">Barrage</option>
+                                <option value="Fight">Fight</option>
+                                <option value="Improvised Attack">Improvised Attack</option>
+                                <option value="Ram">Ram</option>
+                                <option value="Grapple">Grapple</option>
+                            </optgroup>
+                            <optgroup label="Any action of a kind">
+                                <option value="kind:Quick">Any Quick action</option>
+                                <option value="kind:Full">Any Full action</option>
+                                <option value="kind:Quick Tech">Any Quick Tech</option>
+                                <option value="kind:Full Tech">Any Full Tech</option>
+                                <option value="kind:Protocol">Any Protocol</option>
+                                <option value="kind:Reaction">Any Reaction</option>
+                            </optgroup>
+                            <option value="custom">Other action...</option>
+                        </select>
+                    </div>
+                    <div class="form-group te-cell">
+                        <label>Cost:</label>
+                        <select id="bonus-action-cost-cost">
+                            <option value="Free">Free</option>
+                            <option value="Protocol">Protocol</option>
+                            <option value="Quick">Quick</option>
+                            <option value="Full">Full</option>
+                            <option value="Reaction">Reaction</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group" id="bonus-action-cost-custom-row" style="display:none;">
+                    <label class="te-auto">Action name:</label>
+                    <input type="text" id="bonus-action-cost-action" placeholder="Lock On" title="The action's name, as on its TAH row.">
+                </div>
+                <div class="form-group">
+                    <label>Mode:</label>
+                    <select id="bonus-action-cost-mode">
+                        <option value="add">Adds a choice</option>
+                        <option value="replace">Replaces the cost</option>
+                    </select>
+                </div>
+                <div class="form-group te-start">
+                    <label>Heat:</label>
+                    <input type="text" id="bonus-action-cost-heat" placeholder="0" class="te-heat-num" title="Heat taken each time this cost is used: 2, 1d6...">
+                </div>
+                <div class="form-group" id="bonus-action-cost-weapons-row" style="display:none;">
+                    <label class="te-auto">Weapons allowed:</label>
+                    <select id="bonus-action-cost-weapons" title="At this cost, the attack can only use these weapons.">
+                        <option value="">Any weapon</option>
+                        <option value="melee">Melee weapons only</option>
+                        <option value="ranged">Ranged weapons only</option>
+                    </select>
+                </div>
+            </div>
+            <div id="bonus-items-row" style="display:none;">
+                <div class="form-group" id="row-bonus-rollTypes-roll" style="display:none;">
+                    <label>Roll Type:</label>
+                    <div class="la-multi-select" id="bonus-rollTypes-roll">
+                        <button type="button" class="la-multi-select-trigger">— Select —</button>
+                        <div class="la-multi-select-panel" id="bonus-rollTypes-roll-panel">
+                            <label><input type="checkbox" value="all"> All Flows</label>
+                            <label><input type="checkbox" value="attack"> Weapon Attacks</label>
+                            <label><input type="checkbox" value="tech_attack"> Tech Attacks</label>
+                            <label><input type="checkbox" value="melee"> Melee Attacks</label>
+                            <label><input type="checkbox" value="ranged"> Ranged Attacks</label>
+                            <label><input type="checkbox" value="nexus"> Nexus Attacks</label>
+                            <label><input type="checkbox" value="tech"> Tech (Item Type)</label>
+                            <label><input type="checkbox" value="check"> Checks (All)</label>
+                            <label><input type="checkbox" value="hull"> Hull Check</label>
+                            <label><input type="checkbox" value="agility"> Agility Check</label>
+                            <label><input type="checkbox" value="systems"> Systems Check</label>
+                            <label><input type="checkbox" value="engineering"> Engineering Check</label>
+                            <label><input type="checkbox" value="grit"> Grit Check</label>
+                            <label><input type="checkbox" value="tier"> Tier Check (NPC)</label>
+                            <label><input type="checkbox" value="structure"> Structure Roll</label>
+                            <label><input type="checkbox" value="overheat"> Overheat Roll</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group" id="row-bonus-rollTypes-damage" style="display:none;">
+                    <label>Damage Roll Type:</label>
+                    <div class="la-multi-select" id="bonus-rollTypes-damage">
+                        <button type="button" class="la-multi-select-trigger">— Select —</button>
+                        <div class="la-multi-select-panel" id="bonus-rollTypes-damage-panel">
+                            <label><input type="checkbox" value="all"> All Damage</label>
+                            <label><input type="checkbox" value="melee"> Melee Damage</label>
+                            <label><input type="checkbox" value="ranged"> Ranged Damage</label>
+                            <label><input type="checkbox" value="nexus"> Nexus Damage</label>
+                            <label><input type="checkbox" value="tech"> Tech Damage</label>
+                        </div>
+                    </div>
+                </div>
+                <details class="te-advanced">
+                    <summary>Filters</summary>
+                    <div class="te-row-2col">
+                        <div class="form-group" id="row-bonus-itemLids">
+                            <label data-tooltip="{{localize "LA.effectManager.tip.applyItemLids"}}">Items (LID):</label>
+                            <div class="te-field-row">
+                                <input type="text" id="bonus-itemLids" placeholder="{{localize "LA.effectManager.ph.itemLidsEg"}}" class="te-grow">
+                                <button type="button" class="find-lid-btn te-icon-btn" data-target="bonus-itemLids" title="Find Item"><i class="fas fa-search"></i></button>
+                            </div>
+                        </div>
+                        <div class="form-group" id="row-bonus-itemId">
+                            <label data-tooltip="{{localize "LA.effectManager.tip.applyItemId"}}">Item ID:</label>
+                            <div class="te-field-row">
+                                <input type="text" id="bonus-itemId" placeholder="{{localize "LA.common.itemId"}}" class="te-grow">
+                                <button type="button" class="item-picker-btn te-icon-btn" data-target="bonus-itemId" title="Select Item on Token"><i class="fas fa-box"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="te-row-2col" id="row-bonus-tokens">
+                        <div class="form-group">
+                            <label data-tooltip="{{localize "LA.effectManager.tip.applyTokens"}}">Tokens:</label>
+                            <div class="te-field-row">
+                                <input type="text" id="bonus-applyTo" placeholder="{{localize "LA.effectManager.ph.tokenIds"}}" class="te-grow">
+                                <button type="button" class="token-picker-btn te-icon-btn" data-target="bonus-applyTo" data-count="-1" title="Select Tokens"><i class="fas fa-crosshairs"></i></button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label data-tooltip="{{localize "LA.effectManager.tip.applyToTargetter"}}">{{localize "LA.blocks.block.statusBonus.param.targeter"}}:</label>
+                            <select id="bonus-applyToTargetter">
+                                <option value="false">{{localize "LA.blocks.block.statusBonus.option.targeter.mine"}}</option>
+                                <option value="true">{{localize "LA.blocks.block.statusBonus.option.targeter.theirs"}}</option>
+                                <option value="both">{{localize "LA.blocks.block.statusBonus.option.targeter.both"}}</option>
+                            </select>
+                        </div>
+                    </div>
+                </details>
+                <details class="te-advanced">
+                    <summary>Advanced</summary>
+                    {{> "modules/lancer-automations/templates/effect-manager/code-field.html" codeFields.bonusCondition}}
+                    {{> "modules/lancer-automations/templates/effect-manager/code-field.html" codeFields.bonusApplyToCondition}}
+                </details>
+            </div>
+            <div class="te-btn-group">
+                <button type="button" class="te-btn save-preset-btn" data-prefix="bonus"><i class="fas fa-bookmark"></i> Save Preset</button>
+                <button type="button" class="te-btn extract-code-btn" data-tab="bonus" title="Show the api call for this form, to use in automation code"><i class="fas fa-code"></i> Extract Code</button>
+                <button type="button" class="te-btn" id="bonus-add"><i class="fas fa-plus-circle"></i> Add Bonus</button>
+            </div>
+            <hr class="te-divider">
+            <button type="button" class="te-btn te-clear-all" id="bonus-clear-all"><i class="fas fa-trash"></i> Clear All Bonuses</button>
+        </div>
+    </div>

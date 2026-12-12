@@ -315,6 +315,7 @@ export function computeMovementReach(token, budget, { action = 'walk', origin = 
         {
             const step = evalCellStep(tokenDoc, offset,
                 { prevFootprintKeys: new Set(), tokenElev: startTokenElev, floor: startTokenElev, manualDelta: 0, landing: true }, ctx);
+
             return Math.max(across, Math.abs(step.nextTokenElev - startTokenElev) * sceneDistance) * (1 + step.penalty);
         }
         catch
@@ -651,6 +652,7 @@ function _mergesExactly(merged, previous, vertex, next, keyOf, lineOf = _centerL
 
     const first = lineOf(previous, vertex);
     const second = lineOf(vertex, next);
+
     if (merged.length !== first.length + second.length - 1)
         return false;
 
@@ -983,7 +985,9 @@ function _straightRoot(context, state)
 {
     const { token, ring, edges, startOffset, startElevation } = context;
     const startSpan = actionSpan(edges, state.spent);
-    const continuingStart = state.line?.steps > 0 && state.spent - startSpan.start > STRAIGHT_EPS;
+    const midStart = state.spent - startSpan.start > STRAIGHT_EPS;
+    const continuingStart = state.line?.steps > 0 && midStart;
+    const landedStart = !!(state.airborne && state.landed);
 
     return {
         kind: continuingStart ? 'line' : 'fresh',
@@ -997,8 +1001,9 @@ function _straightRoot(context, state)
         floor: startElevation,
         facing: startFacing(token, startOffset),
         line: continuingStart ? state.line : null,
+        alive: !!state.line && !(landedStart && midStart),
         shadow: undefined,
-        landed: !!(state.airborne && state.landed),
+        landed: landedStart,
         parent: null
     };
 }
@@ -1071,8 +1076,17 @@ function _expandReach(context, node, { pushState, onArrive, prune })
         const ends = spent >= span.end - STRAIGHT_EPS;
 
         arrivals.push({
-            kind: ends ? 'fresh' : 'line', offset: entry.offset, cell: entry.cell, steps: node.steps + segment.steps, bias: 0,
-            elevation: segment.elevation, floor: segment.floor, facing: segment.facing, burned: node.burned, spent, shadow: undefined,
+            kind: ends ? 'fresh' : 'line',
+            offset: entry.offset,
+            cell: entry.cell,
+            steps: node.steps + segment.steps,
+            bias: 0,
+            elevation: segment.elevation,
+            floor: segment.floor,
+            facing: segment.facing,
+            burned: node.burned,
+            spent,
+            shadow: undefined,
             line: ends ? null : extendLine(ring, continuing ? node.line : freshLine(node.cell), entry.cell)
         });
     };
@@ -1109,6 +1123,7 @@ function _expandReach(context, node, { pushState, onArrive, prune })
         const ahead = arrival.kind === 'line' && lineShadow
             ? lineShadow.filter(entry => continuesLine(ring, arrival.line, arrival.cell, entry.cell))
             : undefined;
+
         const onward = ahead?.some(entry => walkSegment(arrival, entry.offset, span.end - arrival.spent))
             && !ahead.every(entry => prune(arrival, entry.offset, entry.cell, span.end));
 
@@ -1130,6 +1145,7 @@ function _expandJumps(context, node, { pushState, onArrive, limit, settled = nul
     {
         const hexes = ring.distance(node.cell, targetCell);
         const floor = floorAt(hexes, target);
+
         if (node.spent + floor > limit + STRAIGHT_EPS)
             continue;
 
@@ -1142,12 +1158,23 @@ function _expandJumps(context, node, { pushState, onArrive, limit, settled = nul
             continue;
 
         const burned = node.burned + startSpent - node.spent;
-        const arrival = { kind: 'line', offset: target, cell: targetCell, steps: node.steps + leg.steps, bias: 0, elevation: leg.elevation, floor: leg.elevation, facing: leg.facing, burned, spent: leg.spent, line: null, shadow: undefined, landed: true, parent: node };
+        const arrival = { kind: 'line', offset: target, cell: targetCell, steps: node.steps + leg.steps, bias: 0, elevation: leg.elevation, floor: leg.elevation, facing: leg.facing, burned, spent: leg.spent, line: leg.line, alive: false, shadow: undefined, landed: leg.landed, pivot: false, parent: node };
         onArrive(arrival);
 
         const span = actionSpan(edges, leg.spent);
-        const next = leg.spent - span.start > STRAIGHT_EPS ? span.end : leg.spent;
-        pushState({ ...arrival, kind: 'fresh', spent: next, burned: burned + next - leg.spent, landed: false, parent: arrival });
+        const midAction = leg.spent - span.start > STRAIGHT_EPS;
+
+        if (!leg.landed && midAction && leg.line?.steps > 0)
+        {
+            arrival.pivot = true;
+            arrival.alive = true;
+            pushState(arrival);
+            continue;
+        }
+
+        const burns = leg.landed && midAction;
+        const next = burns ? span.end : leg.spent;
+        pushState({ ...arrival, kind: 'fresh', line: null, alive: !burns && !!leg.line, spent: next, burned: burned + next - leg.spent, landed: false, pivot: false, parent: arrival });
     }
 }
 
@@ -1174,7 +1201,8 @@ function _searchJumpRoute(token, origin, destination, action, state)
         return null;
 
     const route = _finishStraightRoute(best, { ring, startCenter: canvas.grid.getCenterPoint(startOffset), originX, originY, keyOf, segmentClear, tokenLine });
-    return { corners: route.corners, end: { spent: best.spent, line: null, airborne: true, landed: true } };
+    const climbed = best.landed === false;
+    return { corners: route.corners, end: { spent: best.spent, line: best.line ?? null, airborne: !climbed, landed: !climbed } };
 }
 
 function _searchStraightRoute(token, origin, destination, action, state)
@@ -1272,7 +1300,7 @@ function _occupiedCellsInto(token, cells)
                 continue;
 
             const otherActor = other.actor;
-            if (!otherActor)
+            if (!otherActor || getLAFlag(otherActor, 'passableBody'))
                 continue;
             if (otherActor.system?.structure?.value === 0 || otherActor.system?.stress?.value === 0)
                 continue;
@@ -1294,6 +1322,7 @@ function _straightReachEntry(token, budget, { action, origin, start })
     const tokenDoc = token.document;
     const at = origin ?? { x: tokenDoc.x, y: tokenDoc.y, elevation: tokenDoc.elevation };
     const state = start ?? { spent: 0, line: null };
+
     const key = ['straightReach', tokenDoc.id, at.x, at.y, at.elevation ?? tokenDoc.elevation ?? 0, action, tokenDoc.width, tokenDoc.height, tokenDoc.shape,
         elevationModeFor(parseAction(action).base), isClimbingImmune(tokenDoc), state.spent, lineStateKey(state.line), state.airborne ? 1 : 0, state.landed ? 1 : 0, budget].join('|');
 
@@ -1333,6 +1362,7 @@ function _searchStraightReach(token, origin, action, state, budget)
 {
     const entry = { reach: new Map(), footprints: new Map(), occupied: new Set(), nodes: new Map() };
     const context = _straightContext(token, origin, action);
+
     if (!context)
         return entry;
 
@@ -1343,6 +1373,8 @@ function _searchStraightReach(token, origin, action, state, budget)
     const fronts = new Map();
     const reached = new Map();
     const freshAt = new Map();
+
+    const freshKey = (node) => 2 * cellIndex(node.offset) + (node.alive ? 1 : 0);
 
     const covers = (first, second) => first.spent <= second.spent + STRAIGHT_EPS
         && first.line.lo <= second.line.lo + STRAIGHT_EPS && first.line.hi >= second.line.hi - STRAIGHT_EPS;
@@ -1378,6 +1410,7 @@ function _searchStraightReach(token, origin, action, state, budget)
         {
             const frontKey = `${context.keyOf(node.offset)}|${Object.values(node.line.origin).join(',')}|${actionSpan(edges, node.spent).end}|${node.shadow ? 1 : 0}`;
             const front = fronts.get(frontKey) ?? [];
+
             if (front.some(other => covers(other, node)))
                 return;
 
@@ -1387,10 +1420,14 @@ function _searchStraightReach(token, origin, action, state, budget)
         }
         else
         {
-            const known = best.get(cellIndex(node.offset));
+            const known = best.get(freshKey(node));
             if (known && _straightRank(known, node) <= 0)
                 return;
-            best.set(cellIndex(node.offset), node);
+
+            const loose = node.alive ? best.get(2 * cellIndex(node.offset)) : null;
+            if (loose && _straightRank(loose, node) <= 0)
+                return;
+            best.set(freshKey(node), node);
         }
 
         node.cost = node.spent - node.steps * 1e-4 + node.burned * 1e-7;
@@ -1406,7 +1443,7 @@ function _searchStraightReach(token, origin, action, state, budget)
     while (heap.size)
     {
         const node = heap.pop();
-        if (node.covered || (node.kind !== 'line' && best.get(cellIndex(node.offset)) !== node))
+        if (node.covered || (node.kind !== 'line' && best.get(freshKey(node)) !== node))
             continue;
         if (++expansions > STRAIGHT_NODE_CAP)
             break;
@@ -1454,7 +1491,7 @@ function _finishStraightRoute(node, { ring, startCenter, originX, originY, keyOf
             continue;
         }
 
-        vertices.push({ offset: step.offset, cell: step.cell, line: step.line ?? null, turn: false, elevation: step.elevation });
+        vertices.push({ offset: step.offset, cell: step.cell, line: step.line ?? null, turn: !!step.pivot, elevation: step.elevation });
     }
 
     for (let index = 1; index < vertices.length - 1;)

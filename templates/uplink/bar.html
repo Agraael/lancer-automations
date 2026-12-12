@@ -1,0 +1,7 @@
+
+        <span>Uplink · {{count}}</span>
+        {{#each chips}}<button type="button" class="lau-roll-chip lancer-chip {{chipClass}}{{#if on}} on{{/if}}" data-roll="{{id}}"><span>{{{label}}}</span></button>{{/each}}
+        <span class="lau-spacer"></span>
+        <button type="button" data-action="tour" data-tooltip="{{{tourTip}}}"><i class="fas fa-circle-question"></i></button>
+        <button type="button" data-action="refresh" title="Fail-safe refresh">↻</button>
+        <button type="button" data-action="close">✕</button>

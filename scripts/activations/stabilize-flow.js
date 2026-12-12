@@ -11,6 +11,48 @@ import { patchTapeEntry, wasUndone } from "../tah/action-tape.js";
 import { flowChanges, removedRecord } from "../tah/tape-changes.js";
 import { _flowSourceToken, _flowResolveActivationLabel } from "../fx/actionFX.js";
 import { applyPrepared } from "./prepare-flow.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
+import { getLAFlag } from "../tools/flag-utils.js";
+import { isHostile } from "../combat/overwatch.js";
+import { deleteEffect } from "../bonuses/flagged-effects.js";
+
+const END_EFFECT_PREFIX = 'EndEffect:';
+
+function endableOnStabilize(actor)
+{
+    const self = actor?.getActiveTokens?.()?.[0];
+    if (!self)
+        return [];
+
+    const rows = [];
+
+    for (const token of canvas.tokens?.placeables ?? [])
+    {
+        if (!token.actor || (token.id !== self.id && getMinGridDistance(self, token) > 1))
+            continue;
+
+        for (const effect of token.actor.effects)
+        {
+            const rule = getLAFlag(effect, 'endsOnStabilize');
+            if (!rule)
+                continue;
+
+            const source = rule.sourceId ? canvas.tokens.get(rule.sourceId) : null;
+            if (token.id !== self.id && !(source && isHostile(source, self)))
+                continue;
+
+            rows.push({
+                val: `${END_EFFECT_PREFIX}${token.id}:${effect.id}`,
+                label: localizeFormat('LA.stabilize.endEffect.label', { effect: effect.name }),
+                icon: 'fas fa-unlink',
+                detail: localizeFormat('LA.stabilize.endEffect.detail', { effect: effect.name, target: token.name }),
+                summary: localizeFormat('LA.stabilize.endEffect.done', { effect: effect.name, target: token.name })
+            });
+        }
+    }
+
+    return rows;
+}
 
 const clearableEffects = targetActor => [...(targetActor?.effects ?? [])].filter(effect => !effect.disabled && (effect.statuses?.size || effect.name));
 
@@ -46,14 +88,9 @@ async function laPickConditionFromActor(targetActor, prompt, anchorHtml)
 
         document.addEventListener('keydown', keyHandler);
 
-        const rows = effects.map(e => `
-            <div class="la-pick-cond" data-id="${e.id}" style="display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:3px;cursor:pointer;border:1px solid transparent;margin-bottom:4px;">
-                <img src="${e.img}" style="width:28px;height:28px;flex-shrink:0;border:none;">
-                <div style="display:flex;flex-direction:column;min-width:0;">
-                    <span style="font-weight:700;text-transform:uppercase;font-size:0.85em;color:#fff;">${e.name}</span>
-                    <span style="font-size:0.72em;color:#888;line-height:1.2;">${[...(e.statuses ?? [])].join(', ') || ''}</span>
-                </div>
-            </div>`).join('');
+        const rows = renderLATemplateSync('flow/stabilize-conditions.html', {
+            effects: effects.map(effect => ({ id: effect.id, img: effect.img, name: effect.name, statuses: [...(effect.statuses ?? [])].join(', ') })),
+        });
 
         const popup = laDetailPopup('la-pick-cond-popup', prompt, targetActor.name, rows, 'system');
         popup.find('.la-detail-close').on('click', () => finish(null));
@@ -64,10 +101,10 @@ async function laPickConditionFromActor(targetActor, prompt, anchorHtml)
         });
         popup.on('mouseenter', '.la-pick-cond', function ()
         {
-            $(this).css({ background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.15)' });
+            $(this).addClass('la-pick-cond--hot');
         }).on('mouseleave', '.la-pick-cond', function ()
         {
-            $(this).css({ background: '', borderColor: 'transparent' });
+            $(this).removeClass('la-pick-cond--hot');
         });
         popup.appendTo(document.body);
         const anchorDialog = anchorHtml.closest('.app, .application, .window-app, .la-info-card').first();
@@ -122,9 +159,13 @@ export async function laStabilizePrompt(state)
         return true;
     }
 
+    const endables = endableOnStabilize(actor);
+    state.la_extraData = { ...(state.la_extraData ?? {}), stabilizeEndables: endables };
+
     const opt1 = [
         { val: 'Cool', label: localize('LA.stabilize.cool.label'), icon: 'fas fa-thermometer-empty', detail: localize('LA.stabilize.cool.detail') },
-        { val: 'Repair', label: localize('LA.stabilize.repair.label'), icon: 'cci cci-repair', detail: localize('LA.stabilize.repair.detail') }
+        { val: 'Repair', label: localize('LA.stabilize.repair.label'), icon: 'cci cci-repair', detail: localize('LA.stabilize.repair.detail') },
+        ...endables
     ];
 
     const opt2 = [
@@ -170,27 +211,29 @@ export async function laStabilizePrompt(state)
         }
     };
 
-    const tokenArt = token => `<img class="la-pick-inside-art" src="${token.document?.texture?.src ?? ''}" alt="">`;
+    const tokenArt = token => token.document?.texture?.src ?? '';
+    const inside = (view) => renderLATemplateSync('flow/stabilize-inside.html', view).trim();
 
     const insideHtml = (val) =>
     {
         if (val === 'ClearOtherCond' && pickStage === 'token')
-        {
-            return `<div class="la-pick-inside"><span class="la-pick-inside-text">${localize('LA.stabilize.clickAlly')}</span>`
-                + `<button type="button" data-inside-cancel="1"><i class="fas fa-times"></i> ${localize('LA.common.cancel')}</button></div>`;
-        }
+            return inside({ waiting: true, clickAlly: localize('LA.stabilize.clickAlly'), cancel: localize('LA.common.cancel') });
 
         if (val === 'ClearOtherCond' && pickStage === 'condition')
-            return `<div class="la-pick-inside"><span class="la-pick-cleared">${tokenArt(stageToken)}<b>${localizeFormat('LA.stabilize.chooseWhatToClear', { name: stageToken.name })}</b></span></div>`;
+            return inside({ choosing: true, art: tokenArt(stageToken), text: localizeFormat('LA.stabilize.chooseWhatToClear', { name: stageToken.name }) });
 
         if (val !== pickedOption2 || !clearEffect)
             return '';
 
-        const invert = isWhiteSvgIcon(clearEffect.img) ? ' style="filter:invert(1);"' : '';
-        const onToken = clearToken ? `<span>${localize('LA.stabilize.onToken')}</span>${tokenArt(clearToken)}<b>${clearToken.name}</b>` : '';
-
-        return `<div class="la-pick-inside la-pick-inside--done"><span class="la-pick-inside-label">${localize('LA.stabilize.willClear')}</span>`
-            + `<span class="la-pick-cleared"><img class="la-pick-inside-icon" src="${clearEffect.img}" alt=""${invert}><b>${clearEffect.name}</b>${onToken}</span></div>`;
+        return inside({
+            done: true,
+            willClear: localize('LA.stabilize.willClear'),
+            icon: clearEffect.img,
+            invert: isWhiteSvgIcon(clearEffect.img),
+            name: clearEffect.name,
+            onToken: localize('LA.stabilize.onToken'),
+            token: clearToken ? { art: tokenArt(clearToken), name: clearToken.name } : null,
+        });
     };
 
     const badgeFor = (val) =>
@@ -333,6 +376,23 @@ export async function laStabilizeExtras(state)
 
     const actor = state.actor;
 
+    const ended = String(state.data.option1 ?? '').startsWith(END_EFFECT_PREFIX)
+        ? (state.la_extraData?.stabilizeEndables ?? []).find(row => row.val === state.data.option1)
+        : null;
+
+    if (ended)
+    {
+        const [tokenId, effectId] = ended.val.slice(END_EFFECT_PREFIX.length).split(':');
+        await deleteEffect(tokenId, effectId);
+
+        if (state.data.option2 === 'ClearBurn')
+            await actor.update({ 'system.burn': 0 });
+        else if (state.data.option2 === 'Reload')
+            await actor.updateEmbeddedDocuments('Item', actor.loadoutHelper.reloadableItems());
+
+        state.data.description = String(state.data.description ?? '').replace('<li></li>', `<li>${ended.summary}</li>`);
+    }
+
     if (state.data.la_clearEffectId && state.data.la_clearTargetUuid)
     {
         try
@@ -374,7 +434,7 @@ export async function laStabilizeExtras(state)
 
 function _flowSpendKind(flow)
 {
-    if (flow?.constructor?.name === 'StabilizeFlow')
+    if (flow?.constructor?.name === 'StabilizeFlow' && !flow.state?.la_extraData?.costActivation)
         return flow.state?.la_extraData?.aided ? 'quick' : 'full';
 
     const kind = activationSpendKind(_flowResolveActivationLabel(flow));

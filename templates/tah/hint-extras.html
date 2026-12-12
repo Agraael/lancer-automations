@@ -1,0 +1,5 @@
+{{#if compact}}<div class="la-stat-plate-fx"><div class="la-stat-plate-extras">{{#each rows}}<span class="la-stat-plate-extra">{{#if image}}<img class="la-stat-hint-extra-icon" src="{{icon}}" alt="">{{else}}<i class="la-stat-hint-extra-icon {{icon}}"></i>{{/if}}<span class="la-stat-hint-extra-val" style="color:{{color}};">{{{value}}}</span>{{#if label}}<span class="la-stat-hint-extra-label">{{label}}</span>{{/if}}</span>{{/each}}</div></div>{{else}}<div class="la-stat-hint-extras"><div class="la-stat-hint-sep"></div>{{#each rows}}<div class="la-stat-hint-extra-row">
+            {{#if image}}<img class="la-stat-hint-extra-icon" src="{{icon}}" alt="">{{else}}<i class="la-stat-hint-extra-icon {{icon}}"></i>{{/if}}
+            <span class="la-stat-hint-extra-val" style="color:{{color}};">{{{value}}}</span>
+            {{#if label}}<span class="la-stat-hint-extra-label">{{label}}</span>{{/if}}
+        </div>{{/each}}</div>{{/if}}

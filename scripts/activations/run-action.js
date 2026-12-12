@@ -8,6 +8,7 @@ export function nativeActionPath(item, action)
 {
     const matches = candidate => candidate.name === action?.name && candidate.activation === action?.activation;
     const actionIdx = (item?.system?.actions ?? []).findIndex(matches);
+
     if (actionIdx >= 0)
         return `system.actions.${actionIdx}`;
 
@@ -22,6 +23,7 @@ function startFlow(item, flowName, extra, start)
         return start();
 
     const hook = /** @type {any} */ (`lancer.preFlow.${flowName}`);
+
     const hookId = Hooks.on(hook, flow =>
     {
         if (flow?.state?.item?.uuid !== item.uuid)
@@ -82,7 +84,7 @@ export async function runActorAction(actor, token, action, item, { sourceType = 
                 started = startFlow(item, 'SystemFlow', extra, () => item.beginSystemFlow());
         }
     }
-    else if (sourceType === 'talent')
+    else if (sourceType === 'talent' && !action._sourceItemId)
     {
         if (action.activation === 'Invade')
         {

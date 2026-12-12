@@ -1,6 +1,9 @@
-import { escapeHtml } from "../tools/string-utils.js";
+import { escapeHtml, localize } from "../tools/string-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { thrownValue } from "../tools/weapon-bonus-utils.js";
+import { accDiffTargetToken } from "../combat/grid-helpers.js";
+import { hiddenFromActor, isAreaAttack, attackFlowType } from "../combat/hidden-targets.js";
 
 export function laValueTag(text, tone)
 {
@@ -12,26 +15,19 @@ export function laPills(parts = [], note = null)
     if (!parts.length && !note)
         return '';
 
-    const html = parts.map(part => `<span class="la2-pill${part.limit ? ' la2-pill-limit' : ''}">${part.limit ? '<i class="mdi mdi-timer-sand"></i>' : ''}${escapeHtml(part.text)}</span>`).join('');
-    const noteHtml = note ? `<span class="la2-pill la2-pill-note">${escapeHtml(note)}</span>` : '';
-    return `<span class="la2-pills">${html}${noteHtml}</span>`;
-}
-
-function attrsHtml(attrs)
-{
-    return Object.entries(attrs).map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join('');
+    return renderLATemplateSync('roll-card/pills.html', { parts, note });
 }
 
 export function laRowHtml({ name, tag = '', parts = [], note = null, limit = false, on = true, disabled = false, scope = '', cls = '', inputCls = '', attrs = {} })
 {
     const labelCls = ['container', scope, 'la2-row', limit ? 'la2-limit' : '', cls].filter(Boolean).join(' ');
     const boxCls = [inputCls, scope].filter(Boolean).join(' ');
-    return `<label class="${labelCls}"${attrsHtml(attrs)}><input type="checkbox" class="${boxCls}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}>${nameHtml(name)}${tag}${laPills(parts, note)}</label>`;
+    return renderLATemplateSync('roll-card/row.html', { labelCls, boxCls, attrs, on, disabled, name, tag, pills: laPills(parts, note) });
 }
 
 function nameHtml(name)
 {
-    return `<span class="la2-name"><span class="la2-name-text">${escapeHtml(name)}</span></span>`;
+    return renderLATemplateSync('roll-card/name.html', { name });
 }
 
 const pannedRows = new WeakSet();
@@ -71,23 +67,19 @@ document.addEventListener('mouseenter', (event) =>
 
 export function laGroupHtml(rowsHtml, cls = '')
 {
-    return rowsHtml ? `<div class="la2-group${cls ? ` ${cls}` : ''}"><span class="la2-eyebrow">LA</span>${rowsHtml}</div>` : '';
+    return rowsHtml ? renderLATemplateSync('roll-card/group.html', { rows: rowsHtml, cls }) : '';
 }
 
 export function laDamageChips(entries = [])
 {
-    const chips = entries.map(entry =>
-    {
-        const type = escapeHtml(String(entry?.type ?? '').toLowerCase());
-        return `<span class="la2-dmg" data-dmg-type="${escapeHtml(entry?.type ?? '')}" data-dmg-val="${escapeHtml(entry?.val ?? '')}"><i class="cci cci-${type} damage--${type}"></i>${escapeHtml(entry?.val ?? '')}</span>`;
-    }).join('');
-
-    return `<span class="la2-dmgtags">${chips}</span>`;
+    const chips = entries.map(entry => ({ type: entry?.type ?? '', lower: String(entry?.type ?? '').toLowerCase(), val: entry?.val ?? '' }));
+    return renderLATemplateSync('roll-card/damage-chips.html', { chips });
 }
 
 export function laInfoRowHtml({ name, tag = '', note = null, cls = '', attrs = {} })
 {
-    return `<div class="${['container', 'la2-row', 'la2-info', cls].filter(Boolean).join(' ')}"${attrsHtml(attrs)}><i class="mdi mdi-link-variant la2-linked"></i>${nameHtml(name)}${tag}${laPills([], note)}</div>`;
+    const rowCls = ['container', 'la2-row', 'la2-info', cls].filter(Boolean).join(' ');
+    return renderLATemplateSync('roll-card/info-row.html', { rowCls, attrs, name, tag, pills: laPills([], note) });
 }
 
 export function laSplitGroupHtml(rows)
@@ -96,8 +88,7 @@ export function laSplitGroupHtml(rows)
         return '';
 
     const half = Math.ceil(rows.length / 2);
-    const cols = [rows.slice(0, half), rows.slice(half)].map(list => `<div class="la2-col">${list.join('')}</div>`).join('');
-    return `<div class="la2-group la2-split"><span class="la2-eyebrow">LA</span>${cols}</div>`;
+    return renderLATemplateSync('roll-card/split-group.html', { cols: [rows.slice(0, half), rows.slice(half)] });
 }
 
 export function laCardSlot($body, slot)
@@ -106,7 +97,7 @@ export function laCardSlot($body, slot)
 
     if (!$rows.length)
     {
-        $rows = $(htmlToElement('<div class="la2-cardrows"><div class="la2-slot" data-slot="state"></div><div class="la2-slot" data-slot="vis"></div><div class="la2-slot" data-slot="bonus"></div><div class="la2-slot" data-slot="mod"></div></div>'));
+        $rows = $(htmlToElement(renderLATemplateSync('roll-card/card-rows.html')));
         $body.append($rows);
     }
 
@@ -220,7 +211,7 @@ export function laStatesHtml({ lockOn, prone, stunned })
         states.push(['Prone', '+1', 'acc']);
     if (stunned)
         states.push(['Stunned', 'Eva 5', 'mod']);
-    return states.length ? `<div class="b2t-states">${states.map(([name, tag, tone]) => `<span class="b2t-st">${escapeHtml(name)}${laValueTag(tag, tone)}</span>`).join('')}</div>` : '';
+    return states.length ? renderLATemplateSync('roll-card/states.html', { states: states.map(([name, tag, tone]) => ({ name, tag: laValueTag(tag, tone) })) }) : '';
 }
 
 export function laSyncTargetCards(state, $form)
@@ -271,6 +262,101 @@ export function laSyncTargetCards(state, $form)
     });
 }
 
+const HIDDEN_WARN_FLOWS = new Set(['WeaponAttackFlow', 'BasicAttackFlow', 'TechAttackFlow', 'DamageRollFlow']);
+
+export function hiddenChipHtml(cls = '')
+{
+    return renderLATemplateSync('roll-card/hidden-chip.html', { cls, tooltip: localize('LA.hide.targetReason'), label: localize('LA.hide.chip') });
+}
+
+function syncCardChip($body, on)
+{
+    const $chip = $body.children('.la2-cardrows').find('.la-hidden-warn');
+
+    if (on && !$chip.length)
+        laCardSlot($body, 'warn').append(hiddenChipHtml());
+    else if (!on && $chip.length)
+        $chip.remove();
+}
+
+export function laSyncHiddenWarnings(state, $form)
+{
+    if (!HIDDEN_WARN_FLOWS.has(state?.name))
+        return;
+
+    const attacker = state.actor?.getActiveTokens?.()[0] ?? null;
+    const flowType = state.name === 'DamageRollFlow' ? 'attack' : attackFlowType(state);
+    const area = isAreaAttack(state);
+    const isHiddenTarget = entry => !area && hiddenFromActor(attacker, accDiffTargetToken(entry), { state, flowType });
+
+    if ($form.is('#damage-hud'))
+    {
+        const targets = state.data?.damage_hud_data?.targets ?? [];
+        $form.find('.damage-hud-target-card').each(function (index)
+        {
+            syncCardChip($(this), isHiddenTarget(targets[index]));
+        });
+        return;
+    }
+
+    const targets = state.data?.acc_diff?.targets ?? [];
+    const $totalRow = $form.find('.accdiff-footer label.total-label').first().parent();
+    const $singleChips = $form.find('.la-hidden-warn--total');
+    const singleOn = targets.length === 1 && $totalRow.length > 0 && isHiddenTarget(targets[0]);
+    const placed = $singleChips.length === 1 && $singleChips.prev()[0] === $totalRow[0];
+
+    if (singleOn && !placed)
+    {
+        $singleChips.remove();
+        $totalRow.after(hiddenChipHtml('la-hidden-warn--total'));
+    }
+    else if (!singleOn && $singleChips.length)
+        $singleChips.remove();
+
+    if (targets.length < 2)
+        return;
+
+    $form.find('.accdiff-target').each(function ()
+    {
+        const $card = $(this);
+        const $body = $card.find('.accdiff-target-body').first();
+        if ($body.length)
+            syncCardChip($body, isHiddenTarget(cardEntry($card, targets)));
+    });
+}
+
+const warnedForms = new WeakSet();
+
+export function laInstallHiddenWarnings(state, $form)
+{
+    const form = $form?.[0];
+    if (!form || warnedForms.has(form))
+        return;
+    warnedForms.add(form);
+    let queued = false;
+
+    const observer = new MutationObserver(() =>
+    {
+        if (queued)
+            return;
+        queued = true;
+
+        requestAnimationFrame(() =>
+        {
+            queued = false;
+            if (!form.isConnected)
+            {
+                observer.disconnect();
+                return;
+            }
+            laSyncHiddenWarnings(state, $(form));
+        });
+    });
+
+    observer.observe(form, { childList: true, subtree: true });
+    laSyncHiddenWarnings(state, $form);
+}
+
 const taggedForms = new WeakSet();
 
 export function laInstallRollCardTags(state, $form)
@@ -297,6 +383,7 @@ export function laInstallRollCardTags(state, $form)
         laTagLancerRows($live, throwRange);
         laSyncTargetCards(state, $live);
         laSyncInvisibility(state);
+        laSyncHiddenWarnings(state, $live);
     };
 
     const schedule = () =>

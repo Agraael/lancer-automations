@@ -1,7 +1,7 @@
 /* global canvas, PIXI, game, Hooks, performance */
 
 import { getOccupiedOffsets } from "../combat/grid-helpers.js";
-import { makeHitLabel, hitLabelAnchor, gridTextResolution, applyTargetInfoLabel, TG, paintDashedFootprint } from "./canvas-helpers.js";
+import { makeHitLabel, hitLabelAnchor, gridTextResolution, applyTargetInfoLabel, TG, paintDashedFootprint, usesArtOutline, paintArtOutline, clearArtOutline } from "./canvas-helpers.js";
 import { getIsoProvider } from "../setup/iso-settings.js";
 import { broadcastToolPresence, clearToolPresence, startToolHeartbeat } from "./presence.js";
 import { setMeasureDistanceReference } from "../movement/tactical-distance.js";
@@ -69,7 +69,7 @@ function ensureContainer()
             return;
         }
 
-        _persistG.alpha = 0.65 + 0.35 * Math.sin(performance.now() / 280);
+        _persistG.alpha = usesArtOutline() ? 1 : 0.65 + 0.35 * Math.sin(performance.now() / 280);
 
         for (const [id, markGraphic] of _persistShapes)
         {
@@ -111,8 +111,15 @@ function paintShape(token, markGraphic, color = TG.placed)
     if (!token?.document || token.destroyed)
         return;
 
+    if (usesArtOutline())
+    {
+        paintArtOutline(markGraphic, token, color);
+        return;
+    }
+
+    clearArtOutline(markGraphic);
     const cells = getOccupiedOffsets(token).map(offset => [offset.col, offset.row]);
-    paintDashedFootprint(markGraphic, cells, color, { halo: color === TG.reference });
+    paintDashedFootprint(markGraphic, cells, color);
 }
 
 function drawShape(token)
@@ -168,7 +175,7 @@ function removeShape(tokenId)
         return;
     if (graphic.parent)
         graphic.parent.removeChild(graphic);
-    graphic.destroy();
+    graphic.destroy({ children: true });
     _persistShapes.delete(tokenId);
 }
 
@@ -366,7 +373,7 @@ export function createTokenMark(token, color = TG.reference, { broadcast = true 
                 return;
             _customMarks.delete(markId);
             if (mark.graphic && !mark.graphic.destroyed)
-                mark.graphic.destroy();
+                mark.graphic.destroy({ children: true });
 
             if (mark.broadcast && hasBroadcastMarks())
                 broadcastToolPresence('actingMark', customMarkPresenceData());

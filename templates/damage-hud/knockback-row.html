@@ -1,0 +1,9 @@
+<div class="csm-knockback-row flexrow">
+    <label class="container {{containerScope}}">
+        <input type="checkbox" class="csm-knockback-checkbox {{containerScope}}"{{#if checked}} checked{{/if}}>
+        <span>Knockback</span>
+    </label>
+    <i class="csm-knockback-icon mdi mdi-arrow-expand-all i--2 {{valueScope}}" data-tooltip="{{{tooltip}}}"{{#unless checked}} style="display:none;opacity:0;"{{/unless}}></i>
+    <input class="lancer-input csm-knockback-value reliable-value {{valueScope}}"
+           type="text" inputmode="numeric" pattern="[0-9]*" data-dtype="string" value="{{value}}"{{#unless checked}} style="display:none;opacity:0;"{{/unless}}>
+</div>

@@ -1,7 +1,7 @@
 import { pixelToOffset } from "../../combat/grid-helpers.js";
 import {
     TG, pointerToWorld, suppressTokenInteraction, createPickerSession, createCursorPreview,
-    createCtrlMarkIndicator, paintSingleMarkCursor, suppressEvent, showOverlapStackPicker, createTokenTether, isShiftDown,
+    createCtrlMarkIndicator, paintSingleMarkCursor, suppressEvent, showOverlapStackPicker, createTokenTether, isShiftDown, tokenHitTest,
 } from "../canvas-helpers.js";
 import { createTokenMark } from "../target-shapes.js";
 import { playTargetingMove, playUiSound } from "../../tah/sound.js";
@@ -21,11 +21,7 @@ export function cancelCardlessTokenPicker()
 
 function tokensAt(tokens, x, y)
 {
-    return tokens.filter(token =>
-    {
-        const bounds = token.bounds;
-        return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
-    });
+    return tokens.filter(token => tokenHitTest(token, x, y));
 }
 
 /**

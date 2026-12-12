@@ -1,0 +1,8 @@
+{{#if back}}
+<div class="{{cardClass}} has-pilot" style="{{cardStyle}}">
+    <div class="battelog-hcard-faces">
+        <div class="battelog-hcard-face is-front">{{> "modules/lancer-automations/templates/battelog/recap-hostile-front.html"}}</div>
+        <div class="battelog-hcard-face is-back">{{{back}}}</div>
+    </div>
+</div>
+{{else}}<div class="{{cardClass}}" style="{{cardStyle}}">{{> "modules/lancer-automations/templates/battelog/recap-hostile-front.html"}}</div>{{/if}}

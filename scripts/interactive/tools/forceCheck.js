@@ -1,10 +1,11 @@
-import { _queueCard, _createInfoCard, _removeInfoCard, bindCardEscape } from "../cards.js";
-import { MODULE_ID } from "../../tools/constants.js";
-import { localize } from "../../tools/string-utils.js";
+import { _queueCard, _createInfoCard, _removeInfoCard, bindCardEscape, rollHudOpen } from "../cards.js";
+import { localize, escapeHtml } from "../../tools/string-utils.js";
+import { getTokenOwnerUserId } from "../network.js";
 import { htmlToElement } from "../../tools/dom-utils.js";
+import { renderLATemplateSync } from "../../tools/template-utils.js";
 import {
     pickSingleTargetToggle, isSingleTargetPickerActive, cancelSingleTargetPicker,
-    isAreaPickerActive, cancelAreaPicker,
+    isAreaPickerActive, cancelAreaPicker, getPlacedBlastCenters, getPlacedAreas,
     beginTargetSession, createTokenMark,
     rangePulse, RANGE_PULSE_PRIORITY,
 } from "../canvas.js";
@@ -12,6 +13,8 @@ import { buildTargetingUI, clearAllAttackShapes, targetInfoAllowed, targetInfoAl
 import { TG, createTokenTether } from "../canvas-helpers.js";
 import { shapeSpecFromRanges } from "../../tools/weapon-bonus-utils.js";
 import { deriveSaveDc } from "../../utils/lancer-token.js";
+import { hiddenMapLabel, hiddenFromActor, isAreaAttack } from "../../combat/hidden-targets.js";
+import { checkLineHtml } from "../../tools/check-result.js";
 
 const PICK_PULSE_OWNER = 'la-forcecheck-pick';
 const SAVE_PULSE_OWNER = 'la-forcecheck-save';
@@ -30,12 +33,13 @@ function normalizeToken(ref)
  * actor (statroll SAVE picker), then route each target's roll to its owner.
  * @param {object} [options]
  */
-export function openForceCheckCard({ tokenA = null, skill = null, range = null, saveVs = null, targets = null, sendToOwner = true,
-    filter = null, accuracy = 0, difficulty = 0, flatModifier = 0 } = {})
+export async function openForceCheckCard({ tokenA = null, skill = null, range = null, saveVs = null, targets = null, sendToOwner = true,
+    filter = null, accuracy = 0, difficulty = 0, flatModifier = 0, against = [], title = null, description = '', onRun = null, halfDamageOnSave = null } = {})
 {
-    return _queueCard(() => new Promise((resolve) =>
+    const origin = tokenA ?? canvas.tokens?.controlled?.[0] ?? null;
+
+    const outcome = await _queueCard(() => new Promise((resolve) =>
     {
-        const api = game.modules.get(MODULE_ID)?.api;
         const caster = tokenA ?? canvas.tokens?.controlled?.[0] ?? null;
 
         const state = {
@@ -78,20 +82,44 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
             }
 
             saveTether ??= createTokenTether();
-            saveTether.setPairs(rollerTargets().map(roller => [roller, state.saveVs]));
+            saveTether.setPairs(rollerTargets().filter(roller => roller.id !== state.saveVs.id).map(roller => [roller, state.saveVs]));
         };
 
         let cardEl;
         let targetHookId = null;
 
         const rollerTargets = () => [...(game.user.targets ?? [])]
-            .filter(token => token.id !== state.saveVs?.id && (!filter || filter(token)));
+            .filter(token => !filter || filter(token));
 
-        const successChanceFor = () => targetInfoAllowed()
+        const perRoller = (value, token) => Number(typeof value === 'function' ? value(token) : value) || 0;
+
+        const rollerChance = (token) => haseSuccessChance(token?.actor, state.skill,
+            deriveSaveDc(state.saveVs?.actor) - perRoller(flatModifier, token),
+            { netAcc: perRoller(accuracy, token) - perRoller(difficulty, token) });
+
+        const successChanceFor = () => hiddenMapLabel(targetInfoAllowed()
             ? (token) => targetInfoAllowedFor(token?.actor)
-                ? haseSuccessChance(token?.actor, state.skill, deriveSaveDc(state.saveVs?.actor))
+                ? rollerChance(token)
                 : UNKNOWN_CHANCE
-            : null;
+            : null, caster, { state: pickState });
+
+        const chanceText = (token) =>
+        {
+            if (!targetInfoAllowed())
+                return '';
+            if (!targetInfoAllowedFor(token.actor))
+                return UNKNOWN_CHANCE.label;
+            const chance = rollerChance(token);
+            return chance ? `${Math.round(chance.hit * 100)}%` : '';
+        };
+
+        const rollerName = (token) =>
+        {
+            const ownerIds = state.sendToOwner ? getTokenOwnerUserId(token) : [game.user.id];
+            if (ownerIds.includes(game.user.id))
+                return localize('LA.forceCheckCard.you');
+            return game.users.get(ownerIds[0])?.name ?? '';
+        };
 
         const teardownCanvas = () =>
         {
@@ -124,16 +152,24 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
             _removeInfoCard(cardEl);
         };
 
+        let stopLive = null;
+
         const cancel = () =>
         {
+            if (stopLive)
+            {
+                stopLive();
+                return;
+            }
             cleanup();
             resolve(null);
         };
 
-        const unbindEscape = bindCardEscape(cancel, () => isSingleTargetPickerActive() || isAreaPickerActive(), () => cardEl);
+        const unbindEscape = bindCardEscape(cancel, () => isSingleTargetPickerActive() || isAreaPickerActive() || rollHudOpen(), () => cardEl);
 
         cardEl = _createInfoCard("forceCheck", {
-            title: localize('LA.dialogTitle.forceCheckCaps'),
+            title: title ?? localize('LA.dialogTitle.forceCheckCaps'),
+            description,
             onCancel: cancel,
         });
 
@@ -142,8 +178,15 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
             cardEl.find('[data-action="run-forcecheck"]').prop('disabled', !state.skill);
         };
 
+        const renderDc = () =>
+        {
+            const token = state.saveVs;
+            cardEl.find('[data-role="dc-line"]').html(checkLineHtml(state.skill, token ? deriveSaveDc(token.actor) : 10, token, { image: true }));
+        };
+
         const renderSaveVs = () =>
         {
+            renderDc();
             const token = state.saveVs;
             const label = cardEl.find('[data-role="savevs-label"]');
             const clearBtn = cardEl.find('[data-role="clear-savevs"]');
@@ -175,17 +218,24 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
                 return;
             }
 
+            const areaPick = isAreaAttack(pickState);
+
             for (const token of rollers)
             {
                 const name = token.name ?? token.document?.name ?? '?';
                 const src = token.document?.texture?.src ?? '';
+                const hidden = !areaPick && hiddenFromActor(caster, token);
 
-                const row = htmlToElement(`
-                    <div class="la-selected-target" data-token-id="${token.id}">
-                        <img src="${src}" alt="${name}">
-                        <span class="la-selected-target-name">${name}</span>
-                        <span class="la-selected-target-remove"><i class="fas fa-times"></i></span>
-                    </div>`);
+                const chance = chanceText(token);
+                const isSaveToken = token.id === state.saveVs?.id;
+                const row = htmlToElement(renderLATemplateSync('interactive/selected-target.html', {
+                    tokenId: token.id,
+                    src,
+                    name,
+                    tag: isSaveToken ? localize(token.id === caster?.id ? 'LA.forceCheckCard.self' : 'LA.forceCheckCard.saveToken') : '',
+                    sub: `${escapeHtml(rollerName(token))}${chance ? ` · <span class="la-selected-target-chance">${chance}</span>` : ''}`,
+                    warnings: hidden ? [localize('LA.hide.cardWarning')] : [],
+                }));
 
                 row.querySelector('.la-selected-target-remove').addEventListener('click', () =>
                 {
@@ -197,16 +247,27 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
             updateRun();
         };
 
-        cardEl.find('[data-role="skill"]').val(state.skill).on('change', function ()
+        const syncSkill = () =>
         {
-            state.skill = /** @type {HTMLSelectElement} */ (this).value || 'HULL';
+            cardEl.find('[data-skill]').each(function ()
+            {
+                this.classList.toggle('is-on', this.dataset.skill === state.skill);
+            });
+        };
+
+        cardEl.find('[data-role="skill"]').on('click', '[data-skill]', function ()
+        {
+            state.skill = this.dataset.skill;
+            syncSkill();
             renderSaveVs();
+            renderTargets();
             updateRun();
         });
 
         cardEl.find('[data-role="sendowner"]').prop('checked', state.sendToOwner).on('change', function ()
         {
             state.sendToOwner = /** @type {HTMLInputElement} */ (this).checked;
+            renderTargets();
         });
 
         const $saveBtn = cardEl.find('[data-role="pick-savevs"]');
@@ -278,28 +339,52 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
         cardEl.find('[data-action="run-forcecheck"]').on('click', async () =>
         {
             const rollers = rollerTargets();
-            if (!state.skill)
+            if (!state.skill || stopLive)
                 return;
 
             // cleanup() drops every user target, so the picked set has to be captured first.
             const picked = [...(game.user.targets ?? [])];
+            const blastCenters = getPlacedBlastCenters();
+            const shape = pickState.__laAttackShape;
+            const area = shape?.pattern && shape.pattern !== 'target' ? { ...shape, placedAreas: getPlacedAreas(), blastCenters } : null;
+
+            stopLive = () =>
+            {};
+
+            const runHook = async () =>
+            {
+                try
+                {
+                    await onRun?.({ targets: rollers, blastCenters });
+                }
+                catch (error)
+                {
+                    console.error('lancer-automations | force check onRun failed:', error);
+                }
+            };
 
             if (!rollers.length)
             {
                 cleanup();
-                resolve({ completed: false, results: [], targets: picked });
+                await runHook();
+                resolve({ completed: false, results: [], targets: picked, area });
                 return;
             }
 
             const runSkill = state.skill;
             const runSaveVs = state.saveVs;
             const runSendToOwner = state.sendToOwner;
-            cleanup();
+            teardownCanvas();
+            await runHook();
 
-            const result = await api?.executeForceCheck?.(runSkill, rollers,
-                { saveVs: runSaveVs, sendToOwner: runSendToOwner, accuracy, difficulty, flatModifier });
+            const { runForceCheck } = await import("../../tools/misc-tools.js");
+            const result = await runForceCheck(runSkill, rollers,
+                { saveVs: runSaveVs, sendToOwner: runSendToOwner, accuracy, difficulty, flatModifier, against, cardTitle: title, description },
+                { hostCard: cardEl, registerStop: (stop) => (stopLive = stop) });
 
-            resolve({ ...(result ?? { completed: false, results: [] }), targets: picked });
+            unbindEscape();
+            _removeInfoCard(cardEl);
+            resolve({ ...(result ?? { completed: false, results: [] }), targets: picked, area });
         });
 
         if (Array.isArray(targets))
@@ -322,9 +407,20 @@ export function openForceCheckCard({ tokenA = null, skill = null, range = null, 
             pulseOwner: PICK_PULSE_OWNER,
         });
 
+        syncSkill();
         renderSaveVs();
         if (state.saveVs)
             drawSaveMark();
         renderTargets();
     }), 'Force Check');
+
+    const rolled = (outcome?.results ?? []).filter(entry => entry.completed && entry.token);
+
+    if (halfDamageOnSave && rolled.length)
+    {
+        const { rollHalfDamageOnSave } = await import("../../tools/misc-tools.js");
+        await rollHalfDamageOnSave(origin, rolled, { ...halfDamageOnSave, area: halfDamageOnSave.area ?? outcome?.area ?? null }, title ?? localize('LA.dialogTitle.forceCheckCaps'));
+    }
+
+    return outcome;
 }

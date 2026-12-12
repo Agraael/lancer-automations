@@ -1,0 +1,24 @@
+<div class="battelog-recap-section-title">
+    <i class="fas fa-scroll"></i> Logs
+    <span class="battelog-recap-section-rule"></span>
+    <span class="battelog-recap-section-note">{{count}} EVENTS · IN ORDER RECORDED</span>
+</div>
+<div class="battelog-timeline-rounds">
+    {{#each rounds}}
+    <button type="button" class="battelog-timeline-round{{#if on}} is-on{{/if}}" data-round="{{round}}">R{{round}}</button>
+    {{/each}}
+</div>
+<div class="battelog-timeline-feed">
+    {{#each rounds}}
+    <div class="battelog-timeline-group{{#if on}} is-on{{/if}}" data-round="{{round}}">
+        {{#each rows}}
+        <div class="battelog-timeline-row" style="--row-accent:{{accent}};">
+            <i class="{{icon}}"></i>
+            <span class="battelog-timeline-who">{{who}}</span>
+            <span class="battelog-timeline-what">{{what}}</span>
+            <span class="battelog-timeline-res {{resClass}}">{{res}}</span>
+        </div>
+        {{/each}}
+    </div>
+    {{/each}}
+</div>

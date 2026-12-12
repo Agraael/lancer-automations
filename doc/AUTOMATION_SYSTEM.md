@@ -207,7 +207,7 @@ To react when *you* deploy something, register an **item** automation on the fea
 
 - `onlyOnSourceMatch: true` (only fire for this exact source item)
 
-The Restock Drone NPC feature (`startups/itemActivations.js`) is the reference: on deploy it reads `triggerData.deployedTokens[0]` and drops an aura on it with `api.createAura(...)`. This is a normal **item** automation firing on self, not the actor-UUID path below.
+The Restock Drone NPC feature (`scripts/automations/shared/shared.js`) is the reference: on deploy it reads `triggerData.deployedTokens[0]` and drops an aura on it with `api.createAura(...)`. This is a normal **item** automation firing on self, not the actor-UUID path below.
 
 ### Actor UUID automation
 
@@ -258,7 +258,7 @@ Debug mode ([Automation Engine - Debugging](feature/AUTOMATION_ENGINE.md#debuggi
 | `triggerOther` | anyone else. It still admits targets, so an older config written before `triggerTarget` existed keeps working. Defaults to on |
 
 - "Target only" is Self off, Other off, Target on.
-- `triggerTarget` only works on triggers whose payload carries targets (attacks, tech, damage, `onRoll`, `onCheck`, `onInvoluntaryMove`). The editor greys the rest.
+- `triggerTarget` only works on triggers whose payload carries targets (attacks, tech, damage, `onRoll`, `onCheck`, `onSearch`, `onInvoluntaryMove`). The editor greys the rest.
 - Target-reactors get `isTarget: true` and `targetEntry` (their own roll/crit on hit/miss triggers), and they still fire when the attacker is hidden. Being attacked is knowable.
 - A target-side automation that cancels (`cancelAttack`, `cancelDamage`) must be `autoActivate`: manual reminders routed to another client receive serialized data without the cancel functions.
 
@@ -274,7 +274,7 @@ All four receive `api` as the last argument. All four are wrapped in `try/catch`
 
 `evaluate(triggerType, triggerData, reactorToken, item, activationName, api) => boolean`
 
-The final filter. Return `true` to allow the automation, `false` to skip it.
+The final filter. Return `true` to allow the automation, `false` to skip it. A non-empty string also allows it and becomes the reminder's second line.
 
 **Must be synchronous**, on every trigger. If `evaluate` returns a `Promise` the engine logs a `console.error` and treats the result as `false`, so the automation is dropped.
 
@@ -328,6 +328,8 @@ For a scene reactor (`sceneReactor` on) it also runs on scene load, see [`sceneR
 - An item is added to an actor that already has a token on the scene.
 
 For automations that only have an `onInit` and no triggers, set `triggers: []`, `triggerSelf: false`, `triggerOther: false`, `autoActivate: false`, `activationType: "none"`.
+
+What `onInit` added stays on a linked actor. `api.resetItemSetup(item)` and `api.resetActorSetup(actor)` remove the extra actions, linked bonuses and linked effects the automations added (not the ones added by hand), then run `onInit` again. The L.A sheet menu has the same as **Reset Setup**. A linked token does it on its own when an item's `onInit` code has changed. This check runs once every automation is registered (LA's item folders, startup scripts, `lancer-automations.ready`), so a newly added automation sets itself up on existing linked tokens at load.
 
 ### `onMessage`
 
@@ -406,7 +408,7 @@ The automation runs immediately, on the local client, with no UI. Use this for t
 
 ### Manual
 
-The automation is queued. After every reactor has been checked, each queued entry is posted as a **reminder** in the reminder lane, in the corner. Any automation can post one, it is not tied to the Lancer Reaction action type. A reminder shows the reactor and the automation's name. Clicking it expands its details, and its use button runs that entry's `activationCode`.
+The automation is queued. After every reactor has been checked, each queued entry is posted as a **reminder** in the reminder lane, in the corner. Any automation can post one, it is not tied to the Lancer Reaction action type. A reminder shows the reactor and the automation's name. Right-clicking it expands its details, and its use button runs that entry's `activationCode`. `reminderLine` replaces its second line, `reminderButton` its button text.
 
 New reminders stack on top of the old ones. A reminder stays until it's used or dismissed, or until the turn or round changes, the combat is deleted or the scene changes.
 
@@ -419,6 +421,8 @@ Controlled by **Module Settings > Automation Notification Mode**:
 | `"both"` (default) | The token's owner(s) **and** the active GM |
 | `"owner"` | Only the token's owner(s), the GM when no player owner is online |
 | `"gm"` | Only the active GM |
+
+An automation's `reminderAudience` (`"owner"`, `"gm"`, `"both"`) overrides the setting for it.
 
 Reminders are sent over the socket only to the recipients. Other clients see nothing.
 
@@ -694,7 +698,7 @@ Typical uses: Sniper's Mark adds a "Fall Prone" action, Limitless adds "Overchar
 
 - **By action path**: when the extra action is injected onto an item, register an *item* automation with `reactionPath: "extraActions.<Name>"`. The engine resolves the sub-action through the flag lookup the same way it walks `actions[N]`.
 
-**Granting to someone else.** An action added to another actor needs `opts.grant` on `addExtraActions`, which marks it with the token and item it came from. It is deleted when that token or item is deleted. A `condition` on the action gates it the rest of the time, returning `hidden`, `locked` or `disabled`. Both in [HUD API - Granted actions](API_HUD.md#granted-actions). The Rotary Grenade Launcher in `startups/itemActivations.js` is the worked example: an aura hands adjacent allies a Quick action that reloads the owner's weapon.
+**Granting to someone else.** An action added to another actor needs `opts.grant` on `addExtraActions`, which marks it with the token and item it came from. It is deleted when that token or item is deleted. A `condition` on the action gates it the rest of the time, returning `hidden`, `locked` or `disabled`. Both in [HUD API - Granted actions](API_HUD.md#granted-actions). The Rotary Grenade Launcher (`scripts/automations/extra/npc-rebake/npc/bastion/rotary-grenade-launcher.js`) is the worked example: an aura hands adjacent allies a Quick action that reloads the owner's weapon.
 
 **Access.** Extra actions are currently only surfaced through the Lancer Automations TAH. Other UIs (the native Lancer sheet, the native action bar, etc.) do not show them. If the TAH is disabled, extra actions are invisible to the user even though they still fire when triggered from code.
 
@@ -736,7 +740,7 @@ evaluate: function (triggerType, triggerData, reactorToken, item, activationName
 
 Forced teardown from a separate trigger (e.g. the wearer gets stunned and the field collapses) calls `endItemActivation` directly, or calls the teardown helper and then `endItemActivation` to clean up the end-action row.
 
-Defense Net in `startups/itemActivations.js` is the reference implementation. It uses:
+Defense Net in `scripts/automations/shared/shared.js` is the reference implementation. It uses:
 
 - `onActivation` for setup and `onEndActivation` for teardown
 - `onStatusApplied` with `getActivatedItems`, to force-collapse when stunned/jammed
@@ -786,7 +790,7 @@ External registrations are merged with **last-write-wins** semantics: re-registe
 
 ### C. Built-in defaults
 
-The same two functions are used by `startups/itemActivations.js` for the bundled NPC/feature automations, with the same result as B.
+LA's own item automations in `scripts/automations/` register through the same two functions, with the same result as B.
 
 ### D. Startup scripts
 

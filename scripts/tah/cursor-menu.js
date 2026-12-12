@@ -85,9 +85,14 @@ export function openCursorMenu({ head = '', rows = [], x = null, y = null, ancho
         for (const row of rows)
         {
             const glyph = row.glyph ? `<span class="la-menu-popup-glyph">${row.glyph}</span>` : '';
-            const rowEl = $(htmlToElement(`<div class="la-menu-popup-row ${row.cls ?? ''}">${glyph}${row.label}</div>`));
-            rowEl.on('mouseenter', () => playUiSound('statusHover'));
+            const rowEl = $(htmlToElement(`<div class="la-menu-popup-row ${row.cls ?? ''}${row.disabled ? ' la-menu-popup-disabled' : ''}">${glyph}${row.label}</div>`));
             rowEl.on('mousedown', (ev) => ev.preventDefault());
+            if (row.disabled)
+            {
+                popup.append(rowEl);
+                continue;
+            }
+            rowEl.on('mouseenter', () => playUiSound('statusHover'));
             rowEl.on('click', (ev) =>
             {
                 ev.preventDefault();

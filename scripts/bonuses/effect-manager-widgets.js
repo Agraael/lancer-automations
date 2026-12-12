@@ -4,7 +4,10 @@ import { openItemBrowserDialog, attachEditorResizeObserver } from "../tools/misc
 import { installLancerHints } from "../setup/codemirror-hints.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
 import { LEGACY_MOVEMENT_IMMUNITIES } from "./genericBonuses.js";
+import { DAMAGE_CHANGE_TYPE_ALL, DAMAGE_TYPE_NAMES } from "./effect-manager-template.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 export function updateCodeFieldBadge(html, fieldId)
 {
@@ -31,9 +34,9 @@ export function updateCodeFieldBadge(html, fieldId)
 
 // Token-related field IDs that should NOT be saved/restored in a preset.
 const PRESET_SKIP_IDS = {
-    std: ['std-target', 'std-origin', 'std-trigger-origin'],
-    cust: ['cust-target', 'cust-saved', 'cust-origin', 'cust-trigger-origin'],
-    bonus: ['bonus-target', 'bonus-durOrigin', 'bonus-trigger-origin', 'bonus-applyTo']
+    std: ['std-target', 'std-origin', 'std-trigger-origin', 'std-preset-load'],
+    cust: ['cust-target', 'cust-saved', 'cust-origin', 'cust-trigger-origin', 'cust-preset-load'],
+    bonus: ['bonus-target', 'bonus-durOrigin', 'bonus-trigger-origin', 'bonus-applyTo', 'bonus-preset-load']
 };
 
 export function presetCategoryFor(prefix)
@@ -127,9 +130,11 @@ export function applyPresetData(html, prefix, data)
         const type = ($el.attr('type') || '').toLowerCase();
         if (type === 'checkbox' || type === 'radio')
             $el.prop('checked', !!value);
+        else if ($el.is('select') && value != null && !Array.isArray(value))
+            $el.val(String(value));
         else
             $el.val(value);
-        if (id.endsWith('-duration'))
+        if (id.endsWith('-duration') || id === 'bonus-action-cost-pick' || id.startsWith('bonus-movement-extra-'))
             $el.trigger('change');
     }
 
@@ -152,27 +157,13 @@ export function applyPresetData(html, prefix, data)
     {
         const $list = $tab.find('#bonus-damage-list');
         $list.empty();
+        const dmgTypeOptions = DAMAGE_TYPE_NAMES.map(dmgType => ({ value: dmgType, label: dmgType }));
+
         data.__damageEntries.forEach((entry, idx) =>
         {
-            $list.append(`
-                <div class="bonus-damage-entry form-group" data-index="${idx}">
-                    <select id="bonus-dmgFrom-${idx}" class="bonus-damage-from" style="flex:1; display:none;"></select>
-                    <span class="bonus-damage-arrow" style="display:none; padding:0 4px;">→</span>
-                    <input type="text" id="bonus-dmgVal-${idx}" value="${entry.val ?? '1d6'}" placeholder="1d6" class="bonus-damage-val" style="flex:1;">
-                    <select id="bonus-dmgType-${idx}" style="flex:1;"></select>
-                    <button type="button" class="bonus-remove-dmg te-delete-btn" data-index="${idx}" style="flex:0 0 22px;"><i class="fas fa-times"></i></button>
-                </div>
-            `);
-
-            // copy dmg type options from first entry (dmgTypeOptionsHtml not directly accessible here)
-            const $firstTypeSelect = $tab.find('select[id^="bonus-dmgType-"]').first();
-            const optionsHtml = $firstTypeSelect.html();
-
-            if (optionsHtml)
-            {
-                $tab.find(`#bonus-dmgType-${idx}`).html(optionsHtml).val(entry.type);
-                $tab.find(`#bonus-dmgFrom-${idx}`).html(`<option value="all">All Types</option>${optionsHtml}`).val(entry.from ?? 'all');
-            }
+            $list.append(renderLATemplateSync('effect-manager/damage-entry.html', { index: idx, value: entry.val ?? '1d6', changeTypeAll: DAMAGE_CHANGE_TYPE_ALL, dmgTypeOptions }));
+            $tab.find(`#bonus-dmgType-${idx}`).val(entry.type);
+            $tab.find(`#bonus-dmgFrom-${idx}`).val(entry.from ?? DAMAGE_CHANGE_TYPE_ALL);
         });
     }
 
@@ -210,7 +201,7 @@ export function applyPresetData(html, prefix, data)
             if ($img.length)
             {
                 $img.attr('src', path);
-                $img[0].style.opacity = '1';
+                $img.removeClass('te-icon-broken');
             }
         });
     }
@@ -248,20 +239,13 @@ export function openCodeFieldDialog(html, fieldId, title, defaultCode = '')
     let editor;
     let resizeObserver;
 
-    new Dialog({
+    new LADialog({
         title: localizeFormat('LA.effectManager.editTitle', { title }),
-        content: `<div class="lcm-host"></div>
-            <style>
-                .lcm-dialog .window-content { padding:0 !important; overflow:hidden !important; background:#272822; }
-                .lcm-dialog .dialog-buttons { height:40px !important; min-height:40px !important; max-height:40px !important; background:#333 !important; border-top:1px solid #111 !important; padding:0 !important; margin:0 !important; display:flex !important; }
-                .lcm-dialog button.dialog-button { background:#444 !important; color:#fff !important; border:none !important; border-right:1px solid #222 !important; width:100% !important; height:100% !important; margin:0 !important; display:flex !important; align-items:center !important; justify-content:center !important; font-size:1em !important; border-radius:0 !important; box-shadow:none !important; }
-                .lcm-dialog button.dialog-button:last-child { border-right:none !important; }
-                .lcm-dialog button.dialog-button:hover { background:#555 !important; }
-            </style>`,
+        content: '<div class="lcm-host"></div>',
         buttons: {
             save: {
                 label: localize("LA.common.save"),
-                icon: '<i class="fas fa-save" style="margin-right:8px;"></i>',
+                icon: '<i class="fas fa-save lcm-icon"></i>',
                 callback: () =>
                 {
                     const code = editor.getValue();
@@ -271,7 +255,7 @@ export function openCodeFieldDialog(html, fieldId, title, defaultCode = '')
             },
             cancel: {
                 label: localize("LA.common.cancel"),
-                icon: '<i class="fas fa-times" style="margin-right:8px;"></i>'
+                icon: '<i class="fas fa-times lcm-icon"></i>'
             }
         },
         default: "save",
@@ -291,7 +275,7 @@ export function openCodeFieldDialog(html, fieldId, title, defaultCode = '')
                 scrollbarStyle: "native"
             });
             installLancerHints(editor, 'evaluate');
-            const windowEl = dlgHtml.closest('.window-app')[0];
+            const windowEl = dlgHtml.closest('.window-app, .application')[0];
             resizeObserver = attachEditorResizeObserver(editor, windowEl);
         },
         close: () =>
@@ -344,36 +328,20 @@ export function openStatusPicker(targetInput)
     const currentVal = targetInput ? /** @type {string} */ (targetInput.val()) || '' : '';
     const alreadySelected = new Set(currentVal.split(',').map(id => id.trim()).filter(Boolean));
 
-    const gridHtml = statuses.map(status =>
+    const statusViews = statuses.map(status =>
     {
-        const icon = status.img || status.icon || '';
         const id = status.id || status.name || '';
         let label = status.name || id;
 
         if (typeof status.name === 'string' && status.name.startsWith('lancer'))
             label = localize(status.name);
 
-        const isSelected = alreadySelected.has(id);
-        return `<div class="lancer-status-entry${isSelected ? ' selected' : ''}" data-id="${id}" title="${label}"
-            style="display:inline-flex;flex-direction:column;align-items:center;width:56px;margin:3px;cursor:pointer;padding:4px;border-radius:4px;border:2px solid ${isSelected ? 'var(--primary-color)' : 'transparent'};">
-            <div style="width:40px;height:40px;background:#1a1a1a;border-radius:4px;display:flex;align-items:center;justify-content:center;">
-                <img src="${icon}" width="32" height="32" style="object-fit:contain;">
-            </div>
-            <span style="font-size:0.6em;text-align:center;word-break:break-all;margin-top:2px;max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
-        </div>`;
-    }).join('');
+        return { id, label, icon: status.img || status.icon || '', selected: alreadySelected.has(id) };
+    });
 
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title: localize('LA.dialogTitle.pickStatus'),
-        content: `
-            <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                <h1 class="lancer-dialog-title">PICK STATUS</h1>
-                <p class="lancer-dialog-subtitle">Click to toggle. Multiple can be selected.</p>
-            </div>
-            <div style="max-height:300px;overflow-y:auto;padding:4px;">
-                <div style="display:flex;flex-wrap:wrap;">${gridHtml}</div>
-            </div>
-        `,
+        content: renderLATemplateSync('effect-manager/status-picker.html', { statuses: statusViews }),
         buttons: {
             confirm: {
                 label: `<i class="fas fa-check"></i> ${localize('LA.common.confirm')}`,
@@ -478,6 +446,7 @@ const CONSUMPTION_FILTER_MAP = {
     onTechHit: ['cfilter-itemLid', 'cfilter-itemId', 'cfilter-role'],
     onInvadeHit: ['cfilter-itemLid', 'cfilter-itemId', 'cfilter-role'],
     onMove: [],
+    onPostMove: [],
     onPreMove: [],
     onInitActivation: ['cfilter-actionName'],
     onActivation: ['cfilter-actionName'],
@@ -487,6 +456,7 @@ const CONSUMPTION_FILTER_MAP = {
     onPostEndActivation: ['cfilter-actionName'],
     onDeploy: ['cfilter-itemLid', 'cfilter-itemId'],
     onCheck: ['cfilter-check', 'cfilter-role'],
+    onSearch: ['cfilter-role'],
     onPreStatusApplied: ['cfilter-statusId'],
     onPreStatusRemoved: ['cfilter-statusId'],
     onStatusApplied: ['cfilter-statusId'],
@@ -563,30 +533,20 @@ export function setupTriggerUI(html, prefix)
             return a.name.localeCompare(b.name);
         });
 
-        const buildItemHtml = (item) =>
-        {
-            const icon = item.img || "systems/lancer/assets/icons/white/generic_item.svg";
-            const displayType = item.system?.type ? `${item.type.toUpperCase()} - ${item.system.type.toUpperCase()}` : item.type.toUpperCase();
-            return `<div class="lancer-item-card actor-item-entry" data-id="${item.id}" style="margin-bottom:6px;padding:10px;cursor:pointer;display:flex;gap:10px;">
-                <div style="width:32px;height:32px;background:url('${icon}') no-repeat center/contain;flex-shrink:0;"></div>
-                <div style="flex:1;min-width:0;">
-                    <div style="font-weight:bold;">${item.name}</div>
-                    <div style="font-size:0.85em;opacity:0.8;">[${displayType}]</div>
-                </div>
-            </div>`;
-        };
+        const itemView = (item) => ({
+            id: item.id,
+            icon: item.img || "systems/lancer/assets/icons/white/generic_item.svg",
+            name: item.name,
+            displayType: item.system?.type ? `${item.type.toUpperCase()} - ${item.system.type.toUpperCase()}` : item.type.toUpperCase()
+        });
 
-        const pickerDialog = new Dialog({
+        const pickerDialog = new LADialog({
             title: localizeFormat('LA.effectManager.selectItemOn', { name: targetToken.name }),
-            content: `
-                <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                    <h1 class="lancer-dialog-title">Select Item on ${targetToken.name.toUpperCase()}</h1>
-                    <p class="lancer-dialog-subtitle">Choose which item to filter consumption by.</p>
-                </div>
-                <div style="height:350px;overflow-y:auto;padding:4px;border:1px solid var(--la-edge);background:var(--la-plate);border-radius:4px;">
-                    ${items.map(buildItemHtml).join('')}
-                </div>
-            `,
+            content: renderLATemplateSync('effect-manager/item-picker.html', {
+                tokenName: targetToken.name.toUpperCase(),
+                subtitle: 'Choose which item to filter consumption by.',
+                items: items.map(itemView)
+            }),
             buttons: {
                 cancel: cancelButton()
             },

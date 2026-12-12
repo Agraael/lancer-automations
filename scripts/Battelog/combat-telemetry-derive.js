@@ -136,7 +136,79 @@ export function deriveDisplayBattle(recorded, { outcome = 'VICTORY', mvpId = nul
         ? { awards: [], mvpId: mvpId ?? null }
         : _buildAwards(players, mvpId);
 
-    return { mission, rounds, turnAxis, players, hostiles, friendlies, neutrals, secrets, awards, mvpId: derivedMvpId };
+    const timeline = _buildTimeline(telemetry);
+    return { mission, rounds, turnAxis, players, hostiles, friendlies, neutrals, secrets, awards, mvpId: derivedMvpId, timeline };
+}
+
+function _timelineMove(ev)
+{
+    return {
+        type: 'move',
+        by: ev.byId,
+        kind: ev.kind,
+        actions: ev.actions ?? [],
+        teleport: !!ev.teleport,
+        distance: ev.distance ?? 0,
+        cost: ev.cost ?? 0,
+        horizontal: ev.horizontal ?? 0,
+        fromElevation: ev.fromElevation ?? 0,
+        toElevation: ev.toElevation ?? 0,
+        climb: ev.climb ?? 0,
+        drop: ev.drop ?? 0,
+        boosted: !!ev.boosted,
+        disengaged: !!ev.disengaged,
+        source: ev.sourceId ?? null,
+        cause: ev.cause ?? '',
+    };
+}
+
+function _timelineRows(ev, hasMovement, undoneMoves)
+{
+    switch (ev.type)
+    {
+        case 'attack':
+            return (ev.targets ?? []).map(target => ({ type: 'attack', by: ev.byId, target: target.targetId, weapon: ev.weaponName ?? '', tech: ev.category === 'tech', result: target.crit ? 'crit' : (target.hit ? 'hit' : 'miss'), roll: target.roll ?? null }));
+        case 'damage':
+            return [{ type: 'damage', by: ev.byId ?? null, target: ev.targetId, parts: (ev.damages ?? []).map(part => ({ type: part.type, amount: part.amount })), hp: ev.hpLanded ?? 0, armor: ev.armorAbsorbed ?? 0, shield: ev.overshieldAbsorbed ?? 0, dot: !!ev.dotTick }];
+        case 'movement':
+            return undoneMoves.has(ev.logId) || (!ev.distance && !ev.cost && !ev.climb && !ev.drop) ? [] : [_timelineMove(ev)];
+        case 'move':
+            return hasMovement ? [] : [{ type: 'move', by: ev.byId, kind: ev.knockback ? 'forced' : 'move', actions: [], distance: ev.distance ?? 0, cost: ev.distance ?? 0, source: ev.sourceId ?? null, turnTotal: !ev.knockback }];
+        case 'destroyed':
+            return [{ type: 'kill', target: ev.tokenId, by: ev.killerId ?? null, assists: (ev.assistIds ?? []).length, cause: ev.cause ?? '' }];
+        case 'status':
+            return [{ type: 'status', by: ev.byId, target: ev.targetId, status: ev.statusId }];
+        case 'action':
+            return [{ type: 'action', by: ev.byId, name: ev.name ?? '', activation: ev.activation ?? '', category: ev.category ?? '', success: ev.success !== false }];
+        case 'dot-added':
+            return [{ type: 'dot', by: ev.byId ?? null, target: ev.targetId, kind: ev.kind, amount: ev.amount ?? 0 }];
+        case 'deploy':
+            return [{ type: 'deploy', by: ev.byId, name: ev.name ?? '', count: ev.count ?? 1 }];
+        case 'structure-loss':
+        case 'stress-loss':
+        case 'meltdown':
+        case 'left':
+        case 'revived':
+            return [{ type: ev.type, target: ev.tokenId }];
+        case 'gear-lost':
+            return [{ type: 'gear', target: ev.tokenId, name: ev.name ?? '', kind: ev.kind ?? '', state: ev.state ?? 'destroyed' }];
+        default:
+            return [];
+    }
+}
+
+function _buildTimeline(telemetry)
+{
+    const events = _allLogs(telemetry).flatMap(log => log.events);
+    const hasMovement = events.some(ev => ev.type === 'movement');
+    const undoneMoves = new Set(events.filter(ev => ev.type === 'move-undo').flatMap(ev => ev.logIds ?? []));
+
+    const ordered = events
+        .map((ev, index) => ({ ev, index }))
+        .sort((lhs, rhs) => (lhs.ev.seq ?? Infinity) - (rhs.ev.seq ?? Infinity) || (lhs.ev.round ?? 0) - (rhs.ev.round ?? 0) || lhs.index - rhs.index);
+
+    return ordered.flatMap(({ ev }) => _timelineRows(ev, hasMovement, undoneMoves)
+        .map(row => ({ round: ev.round ?? 0, turn: ev.turn ?? null, ...row })));
 }
 
 

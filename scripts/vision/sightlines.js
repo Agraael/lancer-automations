@@ -8,6 +8,8 @@ import { thtApi } from '../movement/movement-utils.js';
 import { laTokenGameplayHeight } from '../tools/token-height.js';
 import { getTerrainTypeMap } from '../movement/cost-rules.js';
 import { stopTicker } from '../tools/canvas-utils.js';
+import { ISO_SETTINGS, getIsoProvider, isoArtLifted } from '../setup/iso-settings.js';
+import { getModuleSetting } from '../tools/settings-utils.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 const CHANNEL = 'module.lancer-automations';
@@ -622,13 +624,75 @@ function _zoneHeight(ref, eyeHeight)
     return eyeHeight - 0.1;
 }
 
-function _drawPair(group, viewer, target)
+function _isoLift()
+{
+    const provider = getIsoProvider(canvas.scene);
+    if (!provider || !getModuleSetting(ISO_SETTINGS.sightlineHeight))
+        return null;
+
+    if (!isoArtLifted(provider))
+        return null;
+    return (elevation) => provider.elevationDelta(elevation);
+}
+
+function _refElevation(ref)
+{
+    if (ref instanceof foundry.canvas.placeables.Token)
+        return Number(ref.document?.elevation) || 0;
+    return Number(ref?.elevation) || 0;
+}
+
+function _liftRay(ray, lift, elevationA, elevationB)
+{
+    const at = (point, tPos) =>
+    {
+        const delta = lift(elevationA + (elevationB - elevationA) * tPos);
+        return { x: point.x + delta.x, y: point.y + delta.y };
+    };
+
+    return {
+        ...ray,
+        a: at(ray.a, 0),
+        b: at(ray.b, 1),
+        blockPoint: ray.blockPoint ? at(ray.blockPoint, _rayT(ray.a, ray.b, ray.blockPoint)) : null,
+    };
+}
+
+const RAY_TIE = 0.5;
+
+function _rayReach(ray)
+{
+    const end = ray.clear ? ray.b : (ray.blockPoint ?? _lerp(ray.a, ray.b, 0.5));
+    return Math.hypot(end.x - ray.a.x, end.y - ray.a.y);
+}
+
+function _singleRay(result)
+{
+    if (result.witness)
+        return [];
+
+    const [middle] = result.rays;
+    const clear = result.rays.filter(ray => ray.clear);
+
+    if (clear.length)
+        return [middle.clear ? middle : clear[0]];
+
+    const longest = Math.max(...result.rays.map(_rayReach));
+    return [_rayReach(middle) >= longest - RAY_TIE ? middle : result.rays.find(ray => _rayReach(ray) >= longest - RAY_TIE)];
+}
+
+function _drawPair(group, viewer, target, single = false)
 {
     const result = computeSightlineRays(viewer, target);
     if (!result)
         return null;
 
     const gfx = group._gfx;
+    const rays = single ? _singleRay(result) : result.rays;
+    const lift = _isoLift();
+    const elevationV = _refElevation(viewer);
+    const elevationT = _refElevation(target);
+    const shown = (ray) => (lift ? _liftRay(ray, lift, elevationV, elevationT) : ray);
 
     const addSeg = (from, to, color) =>
     {
@@ -636,7 +700,7 @@ function _drawPair(group, viewer, target)
         group._pulseSegs.push({ a: from, b: to, len, color });
     };
 
-    for (const ray of result.rays)
+    for (const ray of rays.map(shown))
     {
         if (ray.clear)
         {
@@ -652,8 +716,9 @@ function _drawPair(group, viewer, target)
 
     if (result.witness)
     {
-        _drawGlowRay(gfx, result.witness.a, result.witness.b, COLOR_WITNESS, COLOR_WITNESS_CORE);
-        addSeg(result.witness.a, result.witness.b, COLOR_WITNESS);
+        const witness = shown(result.witness);
+        _drawGlowRay(gfx, witness.a, witness.b, COLOR_WITNESS, COLOR_WITNESS_CORE);
+        addSeg(witness.a, witness.b, COLOR_WITNESS);
     }
 
     const gridSize = canvas?.grid?.size ?? 100;
@@ -661,8 +726,8 @@ function _drawPair(group, viewer, target)
     const zoneHeightT = _zoneHeight(target, result.heightT);
 
     const traversed = result.witness
-        ? [...result.rays, { a: result.witness.a, b: result.witness.b, clear: true, blockPoint: null }]
-        : result.rays;
+        ? [...rays, { a: result.witness.a, b: result.witness.b, clear: true, blockPoint: null }]
+        : rays;
 
     for (const ray of traversed)
     {
@@ -676,7 +741,8 @@ function _drawPair(group, viewer, target)
             ..._tokenZones(ray.a, ray.b, sampleCount, viewer, target, zoneHeightV, zoneHeightT),
         ];
 
-        _drawZoneMarks(gfx, group._chips, ray.a, ray.b, zones, tMax);
+        const drawn = shown(ray);
+        _drawZoneMarks(gfx, group._chips, drawn.a, drawn.b, zones, tMax);
     }
 
     return result;
@@ -689,14 +755,14 @@ function _drawPair(group, viewer, target)
  * @param {(Token|{x: number, y: number, h?: number, cells?: {x: number, y: number}[]})[]} targets
  * @returns {any[]} per-target ray results, index-aligned with `targets`
  */
-export function drawSightlines(key, viewer, targets)
+export function drawSightlines(key, viewer, targets, { single = false } = {})
 {
     clearSightlines(key);
     if (!viewer || !targets?.length || !canvas?.ready)
         return [];
 
     const group = _groupFor(key);
-    const results = targets.map(target => _drawPair(group, viewer, target));
+    const results = targets.map(target => _drawPair(group, viewer, target, single));
 
     if (group._pulseSegs.length)
         _ensureTicker();
@@ -704,7 +770,7 @@ export function drawSightlines(key, viewer, targets)
 }
 
 // Token ids travel, not geometry: every client already has the walls and terrain to redraw it.
-function _broadcastSightlines(viewer, targets)
+function _broadcastSightlines(viewer, targets, single = false)
 {
     if (!canShareTools() || !canvas.scene || viewer?.document?.hidden)
         return;
@@ -717,7 +783,7 @@ function _broadcastSightlines(viewer, targets)
         return;
     game.socket.emit(CHANNEL, {
         action: 'sightlines',
-        payload: { userId: game.user.id, sceneId: canvas.scene.id, viewerId: viewer.document.id, targetIds },
+        payload: { userId: game.user.id, sceneId: canvas.scene.id, viewerId: viewer.document.id, targetIds, single },
     });
 }
 
@@ -729,20 +795,23 @@ function _clearBroadcastSightlines()
 }
 
 /** Target-hover sightlines shared by the roll dialogs and the uplink, same gates as the attack hover. */
-export function hoverSightlines(viewer, target)
+export function hoverSightlines(viewer, target, { single = false, share = true } = {})
 {
-    if (!viewer || !target)
+    const targets = (Array.isArray(target) ? target : [target]).filter(Boolean);
+    if (!viewer || !targets.length)
         return;
     if (!getSettingEnabled('lancerLos') || !getSettingEnabled(SETTING_ATTACK_HOVER))
         return;
-    drawSightlines('attack-hover', viewer, [target]);
-    _broadcastSightlines(viewer, [target]);
+    drawSightlines('attack-hover', viewer, targets, { single });
+    if (share)
+        _broadcastSightlines(viewer, targets, single);
 }
 
-export function clearHoverSightlines()
+export function clearHoverSightlines({ share = true } = {})
 {
     clearSightlines('attack-hover');
-    _clearBroadcastSightlines();
+    if (share)
+        _clearBroadcastSightlines();
 }
 
 /** Draws another client's hovered sightlines locally, under their own key. */
@@ -762,7 +831,7 @@ export function onRemoteSightlines(payload)
         return;
     }
 
-    drawSightlines(REMOTE_PREFIX + payload.userId, viewer, targets);
+    drawSightlines(REMOTE_PREFIX + payload.userId, viewer, targets, { single: !!payload.single });
 }
 
 export function onRemoteSightlinesClear(payload)

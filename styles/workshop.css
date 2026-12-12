@@ -1,0 +1,53 @@
+.la-ws-badge {
+    font-size: 0.75em;
+    font-weight: bold;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    padding: 0 5px;
+    margin-left: 6px;
+}
+
+.la-ws-badge.is-new {
+    color: var(--la-accent-text);
+}
+
+.la-ws-badge.is-update {
+    color: #b3822d;
+}
+
+.la-ws-badge.is-ok {
+    color: #3c8c4a;
+}
+
+.la-ws-badge.is-broken {
+    color: #a33;
+}
+
+.application .window-content .la-wsp-stats {
+    margin-bottom: 4px;
+}
+
+.application .window-content .lancer-scroll.wsp-scroll {
+    max-height: 55vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.application .window-content .la-wsp-section {
+    font-weight: bold;
+    margin-top: 8px;
+}
+
+.application .window-content .la-wsp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9em;
+}
+
+.application .window-content .la-wsp-open {
+    cursor: pointer;
+    color: var(--la-accent-text);
+}

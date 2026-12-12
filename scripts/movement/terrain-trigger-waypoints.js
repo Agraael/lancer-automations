@@ -5,6 +5,7 @@ import { getModuleSetting } from '../tools/settings-utils.js';
 import { computeMovementRoute, computeStraightRoute } from './reachability.js';
 import { pathfindDragEnabled, isForceDebugMovement } from './keybindings.js';
 import { isStraightMove, straightStartState, straightStateAfter, bandEdges, actionSpan } from './straight-line.js';
+import { legMaxima } from './move-tracking.js';
 import { parseAction, isRealStop } from './movement-actions.js';
 import { landingElevationAt } from './elevation.js';
 
@@ -275,7 +276,7 @@ function _injectSilents(doc, context, { triggerOn = true, tierOn = false } = {})
                 if (mwps.length === densePath.length)
                 {
                     tierCosts = mwps.map(/** @type {any} */ (mw) => prior + (Number(mw?.cost) || 0));
-                    tierBoundaries = ranges.map(/** @type {any} */ (range) => range.max);
+                    tierBoundaries = legMaxima(ranges);
                 }
             }
             catch

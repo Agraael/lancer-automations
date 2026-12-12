@@ -264,6 +264,17 @@ function _laHitContains(token, x, y)
     return x >= lx - hw && x <= lx + hw && y >= ly - hh && y <= ly + hh;
 }
 
+function _intoParentSpace(token, obj)
+{
+    const parent = obj.parent;
+    if (!parent || parent === token || parent.parent !== token)
+        return;
+
+    obj.transform.updateLocalTransform();
+    parent.transform.updateLocalTransform();
+    obj.transform.setFromMatrix(parent.localTransform.clone().invert().append(obj.transform.localTransform));
+}
+
 // Refresh visibility + position sync.
 function refreshLancerToken(token)
 {
@@ -331,6 +342,7 @@ function refreshLancerToken(token)
 
             const wp = entry.wrapper.localTransform.apply(localBelow);
             nameplate.position.set(wp.x - token.position.x, wp.y - token.position.y);
+            _intoParentSpace(token, nameplate);
         }
         else
         {
@@ -380,6 +392,7 @@ function refreshLancerToken(token)
             const worldX = token.mesh.position.x + offX;
             const worldY = token.mesh.position.y + offY;
             effects.position.set(worldX - token.position.x, worldY - token.position.y);
+            _intoParentSpace(token, effects);
         }
         else
         {
@@ -527,6 +540,17 @@ export function initTokenStatBar()
             _placeElevationBadge(token, badge, token._laBadgeIso ? _getIsoState(token) : null);
         }
     });
+
+    for (const hook of ['createSetting', 'updateSetting'])
+    {
+        Hooks.on(hook, (setting) =>
+        {
+            if (!setting.key?.startsWith(`${MODULE_ID}.intel.`))
+                return;
+            redrawAllBars();
+            refreshVisibleLancerTokens();
+        });
+    }
 
     // Alt-key peek.
     window.addEventListener('keydown', (ev) =>

@@ -2,11 +2,12 @@ import { TG, createTokenTether } from '../interactive/canvas-helpers.js';
 import { MODULE_ID } from '../tools/constants.js';
 import { createTokenMark } from '../interactive/target-shapes.js';
 import { localize } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { buildDuration, untilEndOfTurn, untilStartOfTurn, untilEndOfRound, untilStartOfRound, untilEndOfEncounter, currentTurnKey, durationChoice, ANY_TURN_ORIGIN } from './duration-builders.js';
 
 export { buildDuration, untilEndOfTurn, untilStartOfTurn, untilEndOfRound, untilStartOfRound, untilEndOfEncounter, currentTurnKey };
 
-export function durationOptionsHtml()
+function durationOptions()
 {
     let durations = [
         { label: 'end', name: 'End of Turn' },
@@ -20,30 +21,33 @@ export function durationOptionsHtml()
 
     if (!game.combat)
         durations = durations.filter(duration => duration.label === 'indefinite' || duration.label === 'permanent');
-    return durations.map(duration => `<option value="${duration.label}" ${duration.label === 'end' ? 'selected' : ''}>${duration.name}</option>`).join('');
+    return durations.map(duration => ({ value: duration.label, label: duration.name, selected: duration.label === 'end' }));
+}
+
+function originGroups(selfTokenId)
+{
+    const tokens = canvas.tokens.placeables.map(token =>
+    {
+        const isSelf = token.id === selfTokenId;
+        return { value: token.id, label: `${token.name}${isSelf ? ' (self)' : ''}`, selected: isSelf };
+    });
+
+    return [{ label: 'Special', options: [{ value: ANY_TURN_ORIGIN, label: 'Any' }] }, { label: 'Tokens', options: tokens }];
+}
+
+export function durationOptionsHtml()
+{
+    return renderLATemplateSync('effect-manager/options.html', durationOptions());
 }
 
 export function originOptionsHtml(selfTokenId)
 {
-    const tokensHtml = canvas.tokens.placeables.map(token =>
-    {
-        const isSelf = token.id === selfTokenId;
-        return `<option value="${token.id}" ${isSelf ? 'selected' : ''}>${token.name}${isSelf ? ' (self)' : ''}</option>`;
-    }).join('');
-
-    return `<optgroup label="Special"><option value="${ANY_TURN_ORIGIN}">Any</option></optgroup><optgroup label="Tokens">${tokensHtml}</optgroup>`;
+    return renderLATemplateSync('effect-manager/origin-options.html', originGroups(selfTokenId));
 }
 
 export function durationFieldsHtml(prefix, selfTokenId)
 {
-    return `
-        <div class="la-dur-tool" data-dur-prefix="${prefix}">
-            <select id="${prefix}-duration" class="la-dur-select" title="Duration">${durationOptionsHtml()}</select>
-            <span class="dur-opts la-dur-originpart la-dur-of">of</span>
-            <select id="${prefix}-origin" class="dur-opts la-dur-originpart la-dur-origin" title="Duration origin token">${originOptionsHtml(selfTokenId)}</select>
-            <button type="button" class="token-picker-btn dur-opts la-dur-originpart la-dur-pick" data-target="${prefix}-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
-            <input type="number" id="${prefix}-turns" value="1" min="0" class="dur-opts la-dur-turns" title="Turns. 0 = next matching trigger">
-        </div>`;
+    return renderLATemplateSync('duration/fields.html', { prefix, durationOptions: durationOptions(), originGroups: originGroups(selfTokenId) });
 }
 
 export function setupDurationUI($root, prefix, { onChange, onPickStart } = {})

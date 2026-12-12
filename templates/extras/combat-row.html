@@ -1,0 +1,5 @@
+<div class="la-extras-{{kind}}-row la-extras-line">
+        <input type="{{inputType}}" class="la-extras-act-{{kind}}val la-extras-combat-in{{#if wide}} is-wide{{/if}}" value="{{value}}" placeholder="{{{placeholder}}}">
+        <select class="la-extras-act-{{kind}}type la-extras-combat-sel">{{#each options}}<option{{#if selected}} selected{{/if}}>{{name}}</option>{{/each}}</select>
+        <span class="la-extras-{{kind}}-del la-extras-del" title="Remove"><i class="fas fa-times"></i></span>
+    </div>

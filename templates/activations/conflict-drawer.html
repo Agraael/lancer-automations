@@ -1,0 +1,38 @@
+{{#*inline "row"}}
+<div class="la-conflict-row" data-ref="{{ref}}" tabindex="0" title="{{@root.text.showInList}}">
+    <i class="fas {{icon}} la-conflict-type"></i>
+    <div class="la-conflict-text">
+        <div class="la-conflict-name">{{name}}{{#if index}} <span class="la-conflict-index">#{{index}}</span>{{/if}}</div>
+        <div class="la-conflict-detail" title="{{detail}}">{{detail}}</div>
+    </div>
+    {{#if source}}<span class="la-conflict-source">{{source}}</span>{{/if}}
+    {{#if editable}}<a class="la-conflict-edit" title="{{@root.text.edit}}"><i class="fas fa-pen"></i></a>{{/if}}
+</div>
+{{/inline}}
+<div class="la-conflict-top">
+    <div class="la-conflict-title">{{text.conflicts}}</div>
+    <a class="la-conflict-close" title="{{text.close}}">&times;</a>
+</div>
+<div class="la-conflict-summary">{{text.summary}}</div>
+<div class="la-conflict-body">
+    {{#each cards}}
+    <div class="la-conflict-card">
+        <div class="la-conflict-head">
+            <span class="la-conflict-badge">{{@root.text.bothFire}}</span>
+            <span class="la-conflict-triggers">{{#each triggers}}{{#unless @first}} {{/unless}}<code>{{this}}</code>{{/each}}</span>
+        </div>
+        <div class="la-conflict-key">{{keyLabel}} <span>{{keyValue}}</span></div>
+        <div class="la-conflict-list">{{#each rows}}{{> row}}{{/each}}</div>
+        <div class="la-conflict-note">{{note}}</div>
+    </div>
+    {{else}}
+    <div class="la-conflict-empty">{{text.noConflicts}}</div>
+    {{/each}}
+    {{#if edited.length}}
+    <div class="la-conflict-section">
+        <div class="la-conflict-section-title"><span>{{text.editedDefaults}}</span><span>{{edited.length}}</span></div>
+        <div class="la-conflict-note">{{text.editedHint}}</div>
+        <div class="la-conflict-list">{{#each edited}}{{> row}}{{/each}}</div>
+    </div>
+    {{/if}}
+</div>

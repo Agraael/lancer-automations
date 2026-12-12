@@ -152,6 +152,7 @@ function _buildItem(field)
         const rows = table.rows.map(row => ({
             ...row,
             label: localize(row.label),
+            hint: row.hint ? localize(row.hint) : '',
             cells: row.cells.map(cell => ({
                 ...cell,
                 text: localize(cell.text),

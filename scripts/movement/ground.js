@@ -143,7 +143,7 @@ export function blocksBody(mover, other)
         return false;
 
     const actor = other.actor;
-    if (!actor)
+    if (!actor || getLAFlag(actor, 'passableBody'))
         return false;
     if (actor.system?.structure?.value === 0 || actor.system?.stress?.value === 0)
         return false;
@@ -194,6 +194,7 @@ function buildBodyIndex(mover)
         {
             const key = `${offset.j},${offset.i}`;
             const bands = index.get(key);
+
             if (bands)
                 bands.push(band);
             else

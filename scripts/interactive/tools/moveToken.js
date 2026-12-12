@@ -22,6 +22,7 @@ import { moveTokenRuler } from "./moveTokenRuler.js";
  * @param {string} [options.action] - Movement action key from CONFIG.Token.movement.actions ("fly", "walk", "blink", ...). Animates the move with that type; forced (ignores walls/cost). Takes precedence over teleport.
  * @param {number} [options.range=-1] - Max range in grid units (-1 = unlimited)
  * @param {boolean} [options.canBeBlocked=false] - Direct mode: stop the move before blocking token bodies
+ * @param {boolean} [options.disengage=false] - The move ignores engagement and provokes no reactions
  * @param {string} [options.title] - Card title (default: "TELEPORT" or "MOVE")
  * @param {string} [options.description="Select destination."] - Card description
  * @returns {Promise<TokenDocument|null>} Updated doc, or null if cancelled
@@ -39,6 +40,7 @@ export async function moveToken(token, options = {})
             range: options.range ?? -1,
             cost: options.cost,
             free: /** @type {any} */ (options).free,
+            disengage: options.disengage,
             urgent: /** @type {any} */ (options).urgent,
             action: options.action ?? (options.teleport ? 'blink' : null),
             title: options.title ?? (options.teleport ? "TELEPORT" : "MOVE"),
@@ -136,7 +138,8 @@ export async function moveToken(token, options = {})
         lastRulerSegment: true,
         lancerSegmentCost: moveCost,
         lancerSegmentDistance: moveCost,
-        lancerTerrainPenalty: 0
+        lancerTerrainPenalty: 0,
+        lancerDisengage: !!options.disengage
     };
 
     const action = options.action ?? (options.teleport ? 'blink' : null);

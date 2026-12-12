@@ -1,0 +1,15 @@
+<div class="lancer-dialog-header la-dlg-action-header">
+    <h1 class="lancer-dialog-title">Select Action</h1>
+    <p class="lancer-dialog-subtitle">Choose which action from <strong>{{itemName}}</strong> to trigger.</p>
+</div>
+<div id="action-list" class="la-dlg-action-list">
+    {{#each actions}}
+    <div class="lancer-item-card action-browser-entry la-dlg-action-card" data-path="{{path}}">
+        <div class="lancer-item-icon"><i class="fas fa-bolt"></i></div>
+        <div class="lancer-item-content">
+            <div class="lancer-item-name">{{name}}{{#if isDefault}} <em>(default)</em>{{/if}}</div>
+            <div class="lancer-item-details">Path: {{#if path}}{{path}}{{else}}(empty){{/if}}</div>
+        </div>
+    </div>
+    {{/each}}
+</div>

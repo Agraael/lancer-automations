@@ -1,0 +1,10 @@
+<div class="bonus-damage-entry form-group" data-index="{{index}}">
+    <select id="bonus-dmgFrom-{{index}}" class="bonus-damage-from te-grow"{{#unless changeType}} style="display:none;"{{/unless}}>
+        <option value="{{changeTypeAll}}">All Types</option>
+        {{> "modules/lancer-automations/templates/effect-manager/options.html" dmgTypeOptions}}
+    </select>
+    <span class="bonus-damage-arrow te-arrow"{{#unless changeType}} style="display:none;"{{/unless}}>→</span>
+    <input type="text" id="bonus-dmgVal-{{index}}" value="{{value}}" placeholder="1d6" class="bonus-damage-val te-grow"{{#if changeType}} style="display:none;"{{/if}}>
+    <select id="bonus-dmgType-{{index}}" class="te-grow">{{> "modules/lancer-automations/templates/effect-manager/options.html" dmgTypeOptions}}</select>
+    <button type="button" class="bonus-remove-dmg te-delete-btn te-remove-btn" data-index="{{index}}"><i class="fas fa-times"></i></button>
+</div>

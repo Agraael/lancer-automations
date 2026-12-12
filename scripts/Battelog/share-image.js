@@ -1,6 +1,9 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 const CSS_PATH = `modules/${MODULE_ID}/styles/battelog.css`;
+const HINT_CSS_PATH = `modules/${MODULE_ID}/styles/injected.css`;
 
 // The SVG can't see document @font-face, so every font rides along as a data uri.
 const FONT_SOURCES = [
@@ -78,6 +81,9 @@ async function _loadAssets()
                 throw new Error(`Could not read battelog.css (${response.status})`);
 
             const css = await _inlineCssUrls(await response.text(), cssHref);
+            const hintHref = new URL(HINT_CSS_PATH, document.baseURI).href;
+            const hintResponse = await fetch(hintHref);
+            const hintCss = hintResponse.ok ? await _inlineCssUrls(await hintResponse.text(), hintHref) : '';
 
             const faces = await Promise.all(FONT_SOURCES.map(async (font) =>
             {
@@ -93,7 +99,7 @@ async function _loadAssets()
                 }
             }));
 
-            return { css, fontFace: faces.join('') };
+            return { css, hintCss, fontFace: faces.join('') };
         })().catch((err) =>
         {
             _assetsPromise = null;
@@ -308,12 +314,9 @@ async function _saveToFile(blob, filename)
 
 function _showPreview(dataUri, blob, filename)
 {
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.battleLogShareCard'),
-        content: `
-            <div style="text-align:center;">
-                <img src="${dataUri}" alt="" style="max-width:100%;max-height:60vh;border:none;"/>
-            </div>`,
+        content: renderLATemplateSync('battelog/share-preview.html', { src: dataUri }),
         buttons: {
             copy: {
                 icon: '<i class="fas fa-clipboard"></i>',
@@ -372,7 +375,7 @@ async function _exportPoster(rootEl, cards, { detailEl = null, filename, toClipb
         if (!cards.length)
             throw new Error('No squad cards to export');
 
-        const { css, fontFace } = await _loadAssets();
+        const { css, hintCss, fontFace } = await _loadAssets();
 
         const clone = (source) =>
         {
@@ -424,8 +427,7 @@ async function _exportPoster(rootEl, cards, { detailEl = null, filename, toClipb
         const droppedImages = await _inlineImages(poster);
         await _inlineStyleUrls(poster);
 
-        // the mech-stats tip is styled by tokenStatHint's runtime sheet, not battelog.css
-        const hintCss = document.getElementById('la-stat-hint-styles')?.textContent ?? '';
+        // the mech-stats tip is styled by injected.css, not battelog.css
         const sheet = fontFace + css + hintCss + _posterCss();
 
         // measured live, so the poster rules have to be live here too

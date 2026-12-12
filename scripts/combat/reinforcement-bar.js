@@ -1,6 +1,7 @@
 import { MODULE_ID } from '../tools/constants.js';
-import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
+import { localize, localizeFormat } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { WORLD_CLOCK_TONES, WorldClocksAPI, getWorldClocks } from '../tools/world-clocks.js';
 import { VISIBILITIES, VISIBILITY_ICONS, scheduleReinforcement, scheduleTokens, teamHiddenIcon, teamLabelKey, teamShownIcon, trackReinforcementClock } from './reinforcements.js';
 import { showDropPreview, clearDropPreview } from './reinforcement-markers.js';
@@ -47,37 +48,46 @@ function syncButtons()
 
 function roundTiming(state, current)
 {
-    return `<span>${localize('LA.reinforcement.bar.round')}</span>`
-        + `<button type="button" data-action="sooner"${state.round <= current + 1 ? ' disabled' : ''}>−</button>`
-        + `<b class="la-rf-bar-round">${state.round}</b>`
-        + '<button type="button" data-action="later">+</button>'
-        + `<em>${localizeFormat('LA.reinforcement.bar.inRounds', { count: state.round - current })}</em>`;
+    return {
+        label: localize('LA.reinforcement.bar.round'),
+        atMin: state.round <= current + 1,
+        value: state.round,
+        inRounds: localizeFormat('LA.reinforcement.bar.inRounds', { count: state.round - current }),
+    };
 }
 
 function clockTiming(state)
 {
-    const clocks = openClocks();
-    const options = clocks.map(clock => `<option value="${escapeHtml(clock.lid)}"${clock.lid === state.clock ? ' selected' : ''}>${escapeHtml(clock.name || localize('LA.clocks.unnamed'))} ${clock.value}/${clock.max}</option>`).join('');
-    const select = clocks.length ? `<select data-field="clock" aria-label="${localize('LA.reinforcement.bar.clock')}">${options}</select>` : '';
-    return `${select}<button type="button" data-action="newClock" aria-pressed="${!!state.form}"><i class="fas fa-plus"></i> ${localize('LA.reinforcement.bar.newClock')}</button>`;
+    return {
+        options: openClocks().map(clock => ({ lid: clock.lid, selected: clock.lid === state.clock, name: clock.name || localize('LA.clocks.unnamed'), value: clock.value, max: clock.max })),
+        aria: localize('LA.reinforcement.bar.clock'),
+        formOpen: !!state.form,
+        newLabel: localize('LA.reinforcement.bar.newClock'),
+    };
 }
 
-function clockFormHtml(state)
+function clockFormData(state)
 {
     const form = state.form;
-    const option = (value, label, current) => `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-    const field = (label, control) => `<label><span>${localize(label)}</span>${control}</label>`;
+    const choice = (key, label, values, labelOf) => ({
+        key,
+        label: localize(label),
+        options: values.map(value => ({ value, label: labelOf(value), selected: String(value) === String(form[key]) })),
+    });
 
-    return '<div class="la-rf-clock-form">'
-        + `<header><i class="fas fa-clock"></i> ${localize('LA.reinforcement.bar.newClockTitle')}</header>`
-        + field('LA.common.name', `<input type="text" data-form="name" value="${escapeHtml(form.name)}">`)
-        + field('LA.reinforcement.bar.segments', `<select data-form="segments">${CLOCK_SEGMENTS.map(count => option(count, String(count), form.segments)).join('')}</select>`)
-        + field('LA.reinforcement.bar.color', `<select data-form="tone">${WORLD_CLOCK_TONES.map(tone => option(tone, localize(`LA.clocks.tone.${tone}`), form.tone)).join('')}</select>`)
-        + field('LA.reinforcement.bar.show', `<select data-form="show">${CLOCK_SHOWS.map(show => option(show, localize(`LA.clocks.visibility.${show}`), form.show)).join('')}</select>`)
-        + `<label class="la-rf-clock-tick"><input type="checkbox" data-form="tick"${form.tick ? ' checked' : ''}> ${localize('LA.reinforcement.bar.tick')}</label>`
-        + `<footer><button type="button" data-action="createClock"><i class="fas fa-check"></i> ${localize('LA.common.create')}</button>`
-        + `<button type="button" data-action="cancelClock">${localize('LA.common.cancel')}</button></footer>`
-        + '</div>';
+    return {
+        title: localize('LA.reinforcement.bar.newClockTitle'),
+        fields: [
+            { key: 'name', label: localize('LA.common.name'), text: true, value: form.name },
+            choice('segments', 'LA.reinforcement.bar.segments', CLOCK_SEGMENTS, String),
+            choice('tone', 'LA.reinforcement.bar.color', WORLD_CLOCK_TONES, tone => localize(`LA.clocks.tone.${tone}`)),
+            choice('show', 'LA.reinforcement.bar.show', CLOCK_SHOWS, show => localize(`LA.clocks.visibility.${show}`)),
+        ],
+        tick: form.tick,
+        tickLabel: localize('LA.reinforcement.bar.tick'),
+        createLabel: localize('LA.common.create'),
+        cancelLabel: localize('LA.common.cancel'),
+    };
 }
 
 function selectedTokens()
@@ -85,38 +95,39 @@ function selectedTokens()
     return (canvas.tokens?.controlled ?? []).filter(token => token.actor && token.document?.parent);
 }
 
+function selectedRowData(tokens)
+{
+    return {
+        faces: tokens.slice(0, SELECTED_FACES).map(token => ({ src: token.document.texture.src ?? '', name: token.name })),
+        more: tokens.length > SELECTED_FACES ? tokens.length - SELECTED_FACES : 0,
+        hint: localize('LA.reinforcement.bar.selectHint'),
+        addLabel: localize('LA.reinforcement.bar.add'),
+    };
+}
+
 function selectedRowHtml(tokens)
 {
-    const add = `<button type="button" data-action="addSelected"${tokens.length ? '' : ' disabled'}><i class="fas fa-plus"></i> ${localize('LA.reinforcement.bar.add')}</button>`;
-    if (!tokens.length)
-        return `<div class="la-rf-bar-selected"><em>${localize('LA.reinforcement.bar.selectHint')}</em>${add}</div>`;
-
-    const faces = tokens.slice(0, SELECTED_FACES).map(token => `<img src="${escapeHtml(token.document.texture.src ?? '')}" alt="" data-tooltip="${escapeHtml(token.name)}">`).join('');
-    const more = tokens.length > SELECTED_FACES ? `<em>+${tokens.length - SELECTED_FACES}</em>` : '';
-    return `<div class="la-rf-bar-selected"><span class="la-rf-bar-faces">${faces}</span>${more}${add}</div>`;
+    return renderLATemplateSync('combat/reinforcement-selected.html', selectedRowData(tokens));
 }
 
 function barHtml(state, combat, selected = [])
 {
     const visibility = state.visibility;
-    const arrive = '<span class="la-rf-bar-arrive">'
-        + ARRIVE_MODES.map(mode => `<button type="button" data-action="mode" data-mode="${mode}" aria-pressed="${state.mode === mode}">${localize(`LA.reinforcement.bar.${mode}`)}</button>`).join('')
-        + '</span>';
+    const clockMode = state.mode === 'clock';
 
-    return `<div id="${BAR_ID}">`
-        + '<i class="fas fa-parachute-box la-rf-bar-icon"></i>'
-        + `<b>${localize('LA.reinforcement.bar.title')}</b>`
-        + '<span class="la-rf-bar-sep"></span>'
-        + arrive
-        + (state.mode === 'clock' ? clockTiming(state) : roundTiming(state, combat.round ?? 0))
-        + '<span class="la-rf-bar-sep"></span>'
-        + `<button type="button" data-action="visibility"><i class="fas ${VISIBILITY_ICONS[visibility]}"></i> ${localize(`LA.reinforcement.visibility.${visibility}`)}</button>`
-        + `<button type="button" data-action="team" aria-pressed="${!state.teamHidden}">${state.teamHidden ? teamHiddenIcon() : teamShownIcon()} ${localize(teamLabelKey(state.teamHidden ? 'hidden' : 'shown'))}</button>`
-        + `<button type="button" class="la-rf-bar-tour" data-action="tour" data-tooltip="${localize('LA.configUi.startTour')}"><i class="fas fa-circle-question"></i></button>`
-        + `<button type="button" class="la-rf-bar-close" data-action="close" aria-label="${localize('LA.common.close')}"><i class="fas fa-xmark"></i></button>`
-        + selectedRowHtml(selected)
-        + (state.form ? clockFormHtml(state) : '')
-        + '</div>';
+    return renderLATemplateSync('combat/reinforcement-bar.html', {
+        barId: BAR_ID,
+        title: localize('LA.reinforcement.bar.title'),
+        modes: ARRIVE_MODES.map(mode => ({ mode, pressed: state.mode === mode, label: localize(`LA.reinforcement.bar.${mode}`) })),
+        clock: clockMode ? clockTiming(state) : null,
+        round: clockMode ? null : roundTiming(state, combat.round ?? 0),
+        visibility: { icon: VISIBILITY_ICONS[visibility], label: localize(`LA.reinforcement.visibility.${visibility}`) },
+        team: { pressed: !state.teamHidden, icon: state.teamHidden ? teamHiddenIcon() : teamShownIcon(), label: localize(teamLabelKey(state.teamHidden ? 'hidden' : 'shown')) },
+        tourTip: localize('LA.configUi.startTour'),
+        closeLabel: localize('LA.common.close'),
+        selected: selectedRowData(selected),
+        form: state.form ? clockFormData(state) : null,
+    });
 }
 
 export function reinforcementBarPreview(state, round)

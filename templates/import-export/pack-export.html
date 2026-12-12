@@ -1,0 +1,10 @@
+<div class="form-group la-io-name-group">
+    <label class="la-io-name-label">Pack name</label>
+    <input type="text" class="la-pack-name" value="My Activation Pack">
+</div>
+{{> "modules/lancer-automations/templates/import-export/select-all-bar.html" prefix="la-pack"}}
+<div class="lancer-scroll io-scroll is-pack">
+    {{#each groups}}
+    {{#> "modules/lancer-automations/templates/import-export/pick-section.html"}}{{> "modules/lancer-automations/templates/import-export/pack-row.html"}}{{/"modules/lancer-automations/templates/import-export/pick-section.html"}}
+    {{/each}}
+</div>

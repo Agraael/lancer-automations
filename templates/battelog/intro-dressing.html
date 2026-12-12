@@ -1,0 +1,41 @@
+<div class="battelog-dress">
+    <div class="battelog-dress-corner tl"></div>
+    <div class="battelog-dress-corner tr"></div>
+    <div class="battelog-dress-corner bl"></div>
+    <div class="battelog-dress-corner br"></div>
+    <div class="battelog-dress-inner-frame"></div>
+
+    <div class="battelog-dress-topbar">
+        <span class="battelog-dress-brand">
+            <span class="battelog-dress-dot" style="border-color:{{color}};box-shadow:0 0 8px color-mix(in srgb,{{color}} 60%,transparent);">
+                <span style="background:{{color}};"></span>
+            </span>
+            LANCER//NET
+        </span>
+        <span class="battelog-dress-sep">│</span>
+        <span>{{channel}}</span>
+        <span class="battelog-dress-sep">│</span>
+        <span>{{node}}</span>
+        <span class="battelog-dress-spacer"></span>
+        <span class="battelog-dress-eqrow">{{#each eqDelays}}<span class="battelog-dress-eq" style="background:{{../color}};animation-delay:{{this}}s;"></span>{{/each}}</span>
+        <span class="battelog-dress-sep">│</span>
+        <span class="battelog-dress-rec">
+            <span class="battelog-dress-recdot"></span>REC
+        </span>
+    </div>
+
+    <div class="battelog-dress-tickrail">{{#each ticks}}<span class="battelog-dress-tick{{#if this}} long{{/if}}"></span>{{/each}}</div>
+
+    <div class="battelog-dress-readout">
+        {{#each readout}}<div>{{this}}</div>{{/each}}
+    </div>
+
+    <div class="battelog-dress-vscan" style="background:linear-gradient(90deg, transparent, color-mix(in srgb,{{color}} 55%,transparent), transparent);"></div>
+
+    <div class="battelog-dress-ticker">
+        <div class="battelog-dress-ticker-inner" style="animation-duration:{{tickerDuration}}s;">
+            <span>{{{tickerPayload}}}</span>
+            <span>{{{tickerPayload}}}</span>
+        </div>
+    </div>
+</div>

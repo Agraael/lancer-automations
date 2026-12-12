@@ -1,4 +1,4 @@
-/* global canvas, game, ui, FilePicker, Dialog, CodeMirror, PIXI, performance */
+/* global canvas, game, ui, FilePicker, CodeMirror, PIXI, performance */
 
 import { EACH_ORIGIN, _emTargetIds, _emApplyGroups, _emTargetLabel, _resolveEmTargets, _setEmTargetValue, _resolveEmTarget } from "./effect-manager-targets.js";
 import {
@@ -40,9 +40,11 @@ import { TG } from "../interactive/canvas-helpers.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
 import { updateManageList as renderManageList, updateManageTabCount as renderManageTabCount } from "./effect-manager-manage.js";
-import { buildEffectManagerContent, DAMAGE_CHANGE_TYPE_ALL } from "./effect-manager-template.js";
-import { IMMUNITY_FILTER_FIELDS, BONUS_FILTER_FIELDS, gatherBonusFormData } from "./effect-manager-bonus-data.js";
+import { buildEffectManagerContent, DAMAGE_CHANGE_TYPE_ALL, DAMAGE_TYPE_NAMES } from "./effect-manager-template.js";
+import { IMMUNITY_FILTER_FIELDS, BONUS_FILTER_FIELDS, ACTION_COST_WEAPON_ACTIONS, gatherBonusFormData } from "./effect-manager-bonus-data.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 export { openItemBrowser };
 
 async function fetchAvailableTags()
@@ -130,29 +132,28 @@ export async function executeEffectManager(options = {})
     const protoActor = (options.actor && !isItemContext && (options.forcePrototype || !options.actor.getActiveTokens?.().length))
         ? options.actor : null;
 
-    const itemHtml = itemTarget
-        ? `<option value="${itemTarget.uuid}" selected>${itemTarget.name} (item)</option>`
-        : '';
+    const tokenOptions = [
+        ...(itemTarget ? [{ value: itemTarget.uuid, label: `${itemTarget.name} (item)`, selected: true }] : []),
+        ...(protoActor ? [{ value: protoActor.uuid, label: `${protoActor.name} (prototype)`, selected: true }] : []),
+        ...tokens.map(token =>
+        {
+            const isSelf = !protoActor && !isItemContext && token.id === defaultTarget?.id;
+            return { value: token.id, label: `${token.name}${isSelf ? ' (self)' : ''}`, selected: isSelf };
+        }),
+    ];
 
-    const protoHtml = protoActor
-        ? `<option value="${protoActor.uuid}" selected>${protoActor.name} (prototype)</option>`
-        : '';
-
-    const tokensHtml = itemHtml + protoHtml + tokens.map(token =>
-    {
-        const isSelf = !protoActor && !isItemContext && token.id === defaultTarget?.id;
-        return `<option value="${token.id}" ${isSelf ? 'selected' : ''}>${token.name}${isSelf ? ' (self)' : ''}</option>`;
-    }).join('');
+    const unselectedTokens = tokenOptions.map(option => ({ ...option, selected: false }));
 
     // Target selects only: the multi option wins over the (self) one; origin selects keep the single list.
-    const targetsHtml = multiDefault
-        ? `<option class="em-multi-opt" value="${multiDefault}" selected>${canvas.tokens.controlled.length} tokens</option>`
-            + tokensHtml.replaceAll(' selected>', '>')
-        : tokensHtml;
+    const targetOptions = multiDefault
+        ? [{ className: 'em-multi-opt', value: multiDefault, label: `${canvas.tokens.controlled.length} tokens`, selected: true }, ...unselectedTokens]
+        : tokenOptions;
 
     // Origin selects: EACH_ORIGIN makes every target its own duration reference. Default when several targets.
-    const originsHtml = `<optgroup label="Special"><option value="${ANY_TURN_ORIGIN}">Any</option><option value="${EACH_ORIGIN}"${multiDefault ? ' selected' : ''}>Each Target</option></optgroup>`
-        + `<optgroup label="Tokens">${multiDefault ? tokensHtml.replaceAll(' selected>', '>') : tokensHtml}</optgroup>`;
+    const originGroups = [
+        { label: 'Special', options: [{ value: ANY_TURN_ORIGIN, label: 'Any' }, { value: EACH_ORIGIN, label: 'Each Target', selected: !!multiDefault }] },
+        { label: 'Tokens', options: multiDefault ? unselectedTokens : tokenOptions },
+    ];
 
     let durations = [{
         label: 'end',
@@ -188,26 +189,16 @@ export async function executeEffectManager(options = {})
     const allPresets = getStoredPresets();
 
     const defaultDuration = 'indefinite';
-    const durationOptionsHtml = durations.map(duration => `<option value="${duration.label}" ${duration.label === defaultDuration ? 'selected' : ''}>${duration.name}</option>`).join('');
+    const durationOptions = durations.map(duration => ({ value: duration.label, label: duration.name, selected: duration.label === defaultDuration }));
 
     // Bonus tab: same options as std/cust, plus "Constant" (no icon, always active, invisible; routes to addConstantBonus).
-    const bonusDurationOptionsHtml = durations.map(duration => `<option value="${duration.label}" ${duration.label === defaultDuration ? 'selected' : ''}>${duration.name}</option>`).join('')
-        + '<option value="constant">Constant (no icon, always active)</option>';
+    const bonusDurationOptions = [...durationOptions, { value: 'constant', label: 'Constant (no icon, always active)' }];
 
-    const dmgTypeOptionsHtml = ['Kinetic', 'Explosive', 'Energy', 'Heat', 'Burn', 'Infection', 'Variable']
-        .map(dmgType => `<option value="${dmgType}">${dmgType}</option>`).join('');
+    const dmgTypeOptions = DAMAGE_TYPE_NAMES.map(dmgType => ({ value: dmgType, label: dmgType }));
 
-    const statusEffectIconsHtml = /** @type {any[]} */ ([...CONFIG.statusEffects])
-        .sort((a, b) => (localize(a.name) || a.name).localeCompare(localize(b.name) || b.name))
-        .map(statusEffect =>
-        {
-            const label = localize(statusEffect.name) || statusEffect.name;
-            return `
-        <div class="bonus-immunity-effect-option" data-effect="${statusEffect.name}" data-name="${label}" title="${label}" style="cursor:pointer; display:flex; align-items:center; gap:3px; padding:0 3px; border-radius:2px; border-left:3px solid transparent; background:var(--la-plate); color:var(--la-ink); font-size:0.75em; min-width:0;">
-            <img src="${statusEffect.img || statusEffect.icon}" style="width:20px; height:20px; object-fit:contain; flex-shrink:0; background:#2a2a2a; border-radius:2px; padding:1px; pointer-events:none;">
-            <span class="la-hud-clip" style="flex:1; overflow:hidden; min-width:0; pointer-events:none;"><span class="la-hud-pan" style="display:inline-block; white-space:nowrap; padding-right:6px;">${label}</span></span>
-        </div>`;
-        }).join('');
+    const immunityStatuses = /** @type {any[]} */ ([...CONFIG.statusEffects])
+        .sort((left, right) => (localize(left.name) || left.name).localeCompare(localize(right.name) || right.name))
+        .map(statusEffect => ({ name: statusEffect.name, label: localize(statusEffect.name) || statusEffect.name, icon: statusEffect.img || statusEffect.icon }));
 
     const damageTypes = [
         { name: 'All', icon: 'modules/lancer-automations/icons/resist_all.svg' },
@@ -222,23 +213,17 @@ export async function executeEffectManager(options = {})
         damageTypes.push({ name: 'Infection', icon: 'modules/lancer-automations/icons/infection.svg' });
     damageTypes.push({ name: 'AoE', icon: 'systems/lancer/assets/icons/white/aoe_blast.svg' });
 
-    const damageTypeIconsHtml = damageTypes.map(dmgType => `
-        <div class="bonus-immunity-damage-option te-icon-option" data-type="${dmgType.name}" title="${dmgType.name}">
-            <img src="${dmgType.icon}" width="24" height="24">
-        </div>
-    `).join('');
-
-    const content = buildEffectManagerContent({
+    const content = await buildEffectManagerContent({
         hasCustomStatus,
         allPresets,
-        targetsHtml,
-        tokensHtml,
-        originsHtml,
-        durationOptionsHtml,
-        bonusDurationOptionsHtml,
-        dmgTypeOptionsHtml,
-        statusEffectIconsHtml,
-        damageTypeIconsHtml,
+        targetOptions,
+        tokenOptions,
+        originGroups,
+        durationOptions,
+        bonusDurationOptions,
+        dmgTypeOptions,
+        immunityStatuses,
+        damageTypeIcons: damageTypes,
         savedStatuses,
         availableTags,
         STAT_BONUS_GROUPS,
@@ -256,7 +241,7 @@ export async function executeEffectManager(options = {})
         });
     };
 
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title: localize('LA.dialogTitle.effectManager'),
         content: content,
         buttons: {},
@@ -322,7 +307,7 @@ export async function executeEffectManager(options = {})
                 const refit = () =>
                 {
                     rafId = 0;
-                    if (!dlg.element?.length)
+                    if (!dlg.rendered)
                         return;
 
                     const currentHeight = root.scrollHeight;
@@ -488,7 +473,7 @@ export async function executeEffectManager(options = {})
                 if ($img.length)
                 {
                     $img.attr('src', path);
-                    $img[0].style.opacity = '1';
+                    $img.removeClass('te-icon-broken');
                 }
             };
 
@@ -536,10 +521,7 @@ export async function executeEffectManager(options = {})
                 if (!desc)
                     return;
 
-                const tip = $(htmlToElement(`<div class="la-status-tooltip" style="position:fixed;z-index:9999;background:#1a1a1a;color:#eee;border:1px solid #555;border-radius:3px;padding:6px 8px;max-width:280px;font-size:0.78em;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,0.6);">
-                    <div style="font-weight:bold;color:#fff;margin-bottom:4px;">${label}</div>
-                    <div style="color:#bbb;line-height:1.4;">${desc}</div>
-                </div>`));
+                const tip = $(htmlToElement(renderLATemplateSync('effect-manager/hover-tooltip.html', { label, description: desc })));
 
                 tip.appendTo(document.body);
                 const rect = anchor.getBoundingClientRect();
@@ -660,8 +642,8 @@ export async function executeEffectManager(options = {})
                 html.find('#std-effect').val(id);
                 html.find('#std-effect-label').text(name);
                 html.find('#std-effect-icon').attr('src', icon).attr('title', name).show();
-                html.find('.std-effect-option').css({ background: 'var(--la-plate)', borderLeftColor: 'transparent', color: 'var(--la-ink)' });
-                $(this).css({ background: '#b8d4f0', borderLeftColor: '#1a4a7a', color: '#111' });
+                html.find('.std-effect-option').removeClass('selected');
+                $(this).addClass('selected');
             }).on('mouseenter', function ()
             {
                 const clip = this.querySelector('.la-hud-clip');
@@ -814,9 +796,9 @@ export async function executeEffectManager(options = {})
 
                 const name = await new Promise((resolve) =>
                 {
-                    new Dialog({
+                    new LADialog({
                         title: localize('LA.dialogTitle.savePreset'),
-                        content: '<p style="padding:6px 8px;">Preset name:</p><input type="text" id="preset-name-input" style="width:100%; padding:4px;">',
+                        content: renderLATemplateSync('effect-manager/save-preset.html'),
                         buttons: {
                             save: { icon: '<i class="fas fa-save"></i>', label: localize('LA.common.save'), callback: (dlgHtml) => resolve(String(dlgHtml.find('#preset-name-input').val() || '').trim()) },
                             cancel: cancelButton(() => resolve(''))
@@ -838,9 +820,9 @@ export async function executeEffectManager(options = {})
                 {
                     const overwrite = await new Promise((resolve) =>
                     {
-                        new Dialog({
+                        new LADialog({
                             title: localize('LA.dialogTitle.presetExists'),
-                            content: `<p style="padding:6px 8px;">${localizeFormat('LA.effectManager.presetExists', { name })}</p>`,
+                            content: `<p class="te-dialog-note">${localizeFormat('LA.effectManager.presetExists', { name })}</p>`,
                             buttons: {
                                 yes: { icon: '<i class="fas fa-check"></i>', label: localize('LA.effectManager.mode.overwrite'), callback: () => resolve(true) },
                                 no:  cancelButton(() => resolve(false))
@@ -905,17 +887,10 @@ export async function executeEffectManager(options = {})
                 for (const [cat, prefix, label] of [['standard', 'std', 'Standard'], ['custom', 'cust', 'Custom'], ['bonus', 'bonus', 'Bonus']])
                 {
                     for (const preset of (all[cat] ?? []))
-                    {
-                        rows.push(`<div style="display:flex; align-items:center; gap:6px;" data-cat="${cat}" data-prefix="${prefix}" data-name="${preset.name}">
-                            <span style="flex:0 0 62px; font-size:0.75em; opacity:0.7; text-transform:uppercase;">${label}</span>
-                            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${preset.name}</span>
-                            <button type="button" class="te-btn-icon manage-preset-load" title="Load in its tab" style="flex:0 0 28px; width:28px; height:24px; padding:0;"><i class="fas fa-file-import"></i></button>
-                            <button type="button" class="te-btn-icon manage-preset-delete" title="Delete" style="flex:0 0 28px; width:28px; height:24px; padding:0;"><i class="fas fa-trash"></i></button>
-                        </div>`);
-                    }
+                        rows.push({ cat, prefix, label, name: preset.name });
                 }
 
-                html.find('#manage-presets-list').html(rows.join('') || '<p style="opacity:0.6; margin:2px 0;">No presets saved.</p>');
+                html.find('#manage-presets-list').html(renderLATemplateSync('effect-manager/preset-rows.html', { rows }));
             };
 
             renderManagePresets();
@@ -1062,20 +1037,13 @@ export async function executeEffectManager(options = {})
             {
                 let editor;
                 let resizeObserver;
-                new Dialog({
+                new LADialog({
                     title: localize('LA.dialogTitle.extractCode'),
-                    content: `<div class="lcm-host"></div>
-                        <style>
-                            .lcm-dialog .window-content { padding:0 !important; overflow:hidden !important; background:#272822; }
-                            .lcm-dialog .dialog-buttons { height:40px !important; min-height:40px !important; max-height:40px !important; background:#333 !important; border-top:1px solid #111 !important; padding:0 !important; margin:0 !important; display:flex !important; }
-                            .lcm-dialog button.dialog-button { background:#444 !important; color:#fff !important; border:none !important; border-right:1px solid #222 !important; width:100% !important; height:100% !important; margin:0 !important; display:flex !important; align-items:center !important; justify-content:center !important; font-size:1em !important; border-radius:0 !important; box-shadow:none !important; }
-                            .lcm-dialog button.dialog-button:last-child { border-right:none !important; }
-                            .lcm-dialog button.dialog-button:hover { background:#555 !important; }
-                        </style>`,
+                    content: '<div class="lcm-host"></div>',
                     buttons: {
                         copy: {
                             label: localize('LA.common.copy'),
-                            icon: '<i class="fas fa-copy" style="margin-right:8px;"></i>',
+                            icon: '<i class="fas fa-copy lcm-icon"></i>',
                             callback: async () =>
                             {
                                 await navigator.clipboard.writeText(code);
@@ -1084,7 +1052,7 @@ export async function executeEffectManager(options = {})
                         },
                         close: {
                             label: localize('LA.common.close'),
-                            icon: '<i class="fas fa-times" style="margin-right:8px;"></i>'
+                            icon: '<i class="fas fa-times lcm-icon"></i>'
                         }
                     },
                     default: 'copy',
@@ -1094,7 +1062,7 @@ export async function executeEffectManager(options = {})
 
                         if (typeof CodeMirror === 'undefined')
                         {
-                            host.innerHTML = '<textarea readonly spellcheck="false" style="width:100%; height:100%; font-family:var(--font-mono, monospace); font-size:12px; white-space:pre; resize:none;"></textarea>';
+                            host.innerHTML = '<textarea readonly spellcheck="false" class="lcm-fallback"></textarea>';
                             host.firstChild.value = code;
                             return;
                         }
@@ -1111,7 +1079,7 @@ export async function executeEffectManager(options = {})
                             scrollbarStyle: "native"
                         });
 
-                        const windowEl = dlgHtml.closest('.window-app')[0];
+                        const windowEl = dlgHtml.closest('.window-app, .application')[0];
                         resizeObserver = attachEditorResizeObserver(editor, windowEl);
                     },
                     close: () =>
@@ -1575,30 +1543,24 @@ export async function executeEffectManager(options = {})
                     return a.name.localeCompare(b.name);
                 });
 
-                const buildItemHtml = (item) =>
-                {
-                    const icon = item.img || "systems/lancer/assets/icons/white/generic_item.svg";
-                    const displayType = item.system?.type ? `${item.type.toUpperCase()} - ${item.system.type.toUpperCase()}` : item.type.toUpperCase();
-                    return `<div class="lancer-item-card actor-item-entry" data-id="${item.id}" data-type="${item.type}" style="margin-bottom:6px;padding:10px; cursor:pointer; display:flex; gap:10px;">
-                        <div class="lancer-item-icon" style="width:32px; height:32px; background:url('${icon}') no-repeat center/contain;"></div>
-                        <div class="lancer-item-content" style="flex:1;min-width:0;">
-                            <div class="lancer-item-name" style="font-weight:bold;">${item.name}</div>
-                            <div class="lancer-item-details" style="font-size:0.85em; opacity:0.8;">[${displayType}]</div>
-                        </div>
-                    </div>`;
-                };
+                const itemView = (item) => ({
+                    id: item.id,
+                    type: item.type,
+                    icon: item.img || "systems/lancer/assets/icons/white/generic_item.svg",
+                    name: item.name,
+                    displayType: item.system?.type ? `${item.type.toUpperCase()} - ${item.system.type.toUpperCase()}` : item.type.toUpperCase()
+                });
 
-                const itemPickerDialog = new Dialog({
+                const itemPickerDialog = new LADialog({
                     title: localizeFormat('LA.effectManager.selectItemOn', { name: targetToken.name }),
-                    content: `
-                        <div class="lancer-dialog-header" style="margin:-8px -8px 10px -8px;">
-                            <h1 class="lancer-dialog-title">Select Item on ${targetToken.name.toUpperCase()}</h1>
-                            <p class="lancer-dialog-subtitle">Choose which item this bonus applies to.</p>
-                        </div>
-                        <div id="actor-item-list" style="height:400px;overflow-y:auto;padding:4px;border:1px solid var(--la-edge);background:var(--la-plate);border-radius:4px;">
-                            ${items.map(buildItemHtml).join('')}
-                        </div>
-                    `,
+                    content: renderLATemplateSync('effect-manager/item-picker.html', {
+                        tokenName: targetToken.name.toUpperCase(),
+                        subtitle: 'Choose which item this bonus applies to.',
+                        listId: 'actor-item-list',
+                        tall: true,
+                        itemClasses: true,
+                        items: items.map(itemView)
+                    }),
                     buttons: {
                         cancel: cancelButton()
                     },
@@ -1701,9 +1663,11 @@ export async function executeEffectManager(options = {})
                 }
 
                 $row.css('display', show ? 'inline-flex' : 'none');
-                html.find('#bonus-frequency-row').css('display', show ? 'flex' : 'none');
+                const movementOptIn = uiType === 'movement_extra' && html.find('#bonus-movement-extra-subtype').val() === 'boost' && html.find('#bonus-movement-extra-optin').prop('checked');
+                const showLimit = show || uiType === 'action_cost' || movementOptIn;
+                html.find('#bonus-frequency-row').css('display', showLimit ? 'flex' : 'none');
 
-                if (!show)
+                if (!showLimit)
                 {
                     html.find('#bonus-frequency').val('');
                     html.find('#bonus-frequency-count').val(1).css('display', 'none');
@@ -1753,7 +1717,7 @@ export async function executeEffectManager(options = {})
             html.find('#bonus-type').on('change', function ()
             {
                 const type = $(this).val();
-                html.find('#bonus-type-stat, #bonus-type-roll, #bonus-type-damage, #bonus-type-tag, #bonus-type-range, #bonus-type-immunity, #bonus-type-target_modifier, #bonus-type-reroll, #bonus-type-movement, #bonus-type-movement_extra, #bonus-type-action_extra').hide();
+                html.find('#bonus-type-stat, #bonus-type-roll, #bonus-type-damage, #bonus-type-tag, #bonus-type-range, #bonus-type-immunity, #bonus-type-target_modifier, #bonus-type-reroll, #bonus-type-movement, #bonus-type-movement_extra, #bonus-type-action_extra, #bonus-type-action_cost').hide();
                 html.find(`#bonus-type-${type}`).show();
                 syncDamageTypesRow();
                 updateConsumeUsageRow();
@@ -1763,7 +1727,7 @@ export async function executeEffectManager(options = {})
                 // Range bonuses are applied via libWrapper on currentProfile(); applyToTargetter makes no sense for them
                 const targetter = html.find('#bonus-applyToTargetter');
                 if (type === 'range')
-                    targetter.prop('checked', false).closest('.form-group').hide();
+                    targetter.val('false').closest('.form-group').hide();
                 else
                     targetter.closest('.form-group').show();
 
@@ -1784,6 +1748,26 @@ export async function executeEffectManager(options = {})
 
             html.find('#bonus-movement-subtype').on('change', updateConsumeUsageRow);
 
+            html.find('#bonus-movement-extra-subtype, #bonus-movement-extra-amount, #bonus-movement-extra-optin').on('change', () =>
+            {
+                const boost = html.find('#bonus-movement-extra-subtype').val() === 'boost';
+                html.find('#bonus-movement-extra-val').toggle(html.find('#bonus-movement-extra-amount').val() !== 'speed');
+                html.find('#bonus-movement-extra-optin-row').toggle(boost);
+                html.find('#bonus-movement-extra-item-row').toggle(boost && html.find('#bonus-movement-extra-optin').prop('checked'));
+                updateConsumeUsageRow();
+                if (dialog.position)
+                    dialog.setPosition({ height: 'auto', left: dialog.position.left, top: dialog.position.top });
+            });
+
+            html.find('#bonus-action-cost-pick').on('change', function ()
+            {
+                const pick = String($(this).val() ?? '');
+                html.find('#bonus-action-cost-custom-row').toggle(pick === 'custom');
+                html.find('#bonus-action-cost-weapons-row').toggle(ACTION_COST_WEAPON_ACTIONS.has(pick));
+                if (dialog.position)
+                    dialog.setPosition({ height: 'auto', left: dialog.position.left, top: dialog.position.top });
+            });
+
             html.find('.bonus-immunity-damage-option').on('click', function()
             {
                 const $option = $(this);
@@ -1796,12 +1780,7 @@ export async function executeEffectManager(options = {})
 
             html.find('.bonus-immunity-effect-option').on('click', function()
             {
-                const $el = $(this);
-                $el.toggleClass('selected');
-                if ($el.hasClass('selected'))
-                    $el.css({ background: '#b8d4f0', borderLeftColor: '#1a4a7a', color: '#111' });
-                else
-                    $el.css({ background: 'var(--la-plate)', borderLeftColor: 'transparent', color: 'var(--la-ink)' });
+                $(this).toggleClass('selected');
             }).on('mouseenter', function ()
             {
                 const clip = this.querySelector('.la-hud-clip');
@@ -1843,18 +1822,7 @@ export async function executeEffectManager(options = {})
                 const currentMode = html.find('#bonus-damageMode').val() || 'add';
                 const isChangeType = currentMode === 'change_type';
 
-                const newEntry = $(htmlToElement(`
-                    <div class="bonus-damage-entry form-group" data-index="${idx}">
-                        <select id="bonus-dmgFrom-${idx}" class="bonus-damage-from" style="flex:1; display:${isChangeType ? '' : 'none'};">
-                            <option value="${DAMAGE_CHANGE_TYPE_ALL}">All Types</option>
-                            ${dmgTypeOptionsHtml}
-                        </select>
-                        <span class="bonus-damage-arrow" style="display:${isChangeType ? '' : 'none'}; padding:0 4px;">→</span>
-                        <input type="text" id="bonus-dmgVal-${idx}" value="1d6" placeholder="1d6" class="bonus-damage-val" style="flex:1; display:${isChangeType ? 'none' : ''};">
-                        <select id="bonus-dmgType-${idx}" style="flex:1;">${dmgTypeOptionsHtml}</select>
-                        <button type="button" class="bonus-remove-dmg te-delete-btn" data-index="${idx}" style="flex:0 0 22px;"><i class="fas fa-times"></i></button>
-                    </div>
-                `));
+                const newEntry = $(htmlToElement(renderLATemplateSync('effect-manager/damage-entry.html', { index: idx, value: '1d6', changeType: isChangeType, changeTypeAll: DAMAGE_CHANGE_TYPE_ALL, dmgTypeOptions })));
 
                 html.find('#bonus-damage-list').append(newEntry);
                 if (dialog.position)

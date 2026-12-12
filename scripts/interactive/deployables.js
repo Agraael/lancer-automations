@@ -1,4 +1,4 @@
-/* global canvas, PIXI, game, ui, $, Dialog, fromUuid */
+/* global canvas, PIXI, game, ui, $, fromUuid */
 
 import {
     placeToken, chooseToken, gridLineWidth
@@ -58,6 +58,8 @@ export {
     addItemFlags, removeItemFlags, addActorFlags, removeActorFlags, addTokenFlags, removeTokenFlags, getTokenFlags,
     getItemFlags, getActorFlags,
 } from "./document-flags.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 function ownerDisplayName(actor)
 {
@@ -153,6 +155,7 @@ export async function deployWeaponToken(weapon, ownerActor, originToken = null, 
  * @param {Token|null} originToken - Origin token for range measurement
  * @param {Object} [options]
  * @param {number|null} [options.range=null] - Max placement range in grid units (null = unlimited)
+ * @param {Array<string|{col:number,row:number}>|null} [options.cells=null] - Allowed cells, see placeToken
  * @param {number} [options.count=1] - Number of cover pieces to place
  * @param {number} [options.size=1] - Token size (1 or 2). HP scales with size (10 × size).
  * @param {string} [options.name="Hard Cover"] - Name for the placed token(s)
@@ -164,6 +167,7 @@ export async function spawnHardCover(originToken, options = {})
 {
     const {
         range = null,
+        cells = null,
         count = 1,
         size = 1,
         name = "Hard Cover",
@@ -211,6 +215,7 @@ export async function spawnHardCover(originToken, options = {})
     const result = await placeToken({
         actor: /** @type {Actor} */ (templateActor),
         range,
+        cells,
         count,
         origin: originToken,
         title,
@@ -278,6 +283,7 @@ export async function pickUpThrownWeapon(thrownToken)
     {
         const ownerActor = /** @type {any} */ (flags?.ownerActorUuid ? await fromUuid(flags.ownerActorUuid) : null);
         const weapon = ownerActor?.items?.get(weaponId);
+
         if (weapon)
             await weapon.update(/** @type {any} */({ 'system.disabled': false }));
         await thrownToken.document.delete();
@@ -444,7 +450,6 @@ export async function placeDeployable(options = /** @type {any} */({}))
 
     const itemFlags = systemItem ? getItemFlags(systemItem) : {};
     const range = rangeOpt ?? itemFlags.deployRange ?? 1;
-    const count = countOpt ?? itemFlags.deployCount ?? 1;
     const elevationOffset = options.elevationOffset ?? itemFlags.deployElevationOffset ?? 0;
 
     if (!ownerActor)
@@ -558,6 +563,8 @@ export async function placeDeployable(options = /** @type {any} */({}))
     const finalRange = (noExplicitRange && anyDrone)
         ? (ownerActor.type === 'pilot' ? 5 : (game.modules.get(MODULE_ID)?.api?.getSensorRange_WithBonus?.(ownerActor) ?? ownerActor.system?.sensor_range ?? 10))
         : range;
+
+    const count = countOpt ?? itemFlags.deployCount ?? (actorEntries.length === 1 ? actorEntries[0].actor.system?.instances : null) ?? 1;
 
     const result = await placeToken({
         actor: actorParam,
@@ -1010,151 +1017,16 @@ export async function openDeployableMenu(actor)
     let selectedId = items.find(item => !item.disabled)?.id;
     const isGM = game.user.isGM;
 
-    const content = `
-        <style>
-            .lancer-items-grid {
-                grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-                gap: 10px;
-                max-height: 60vh;
-                overflow-y: auto;
-            }
-            .lancer-item-card {
-                min-height: 50px;
-                padding: 8px 10px;
-                padding-top: 20px;
-                position: relative;
-                overflow: hidden;
-            }
-            .lancer-item-card.disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-                border-color: #888;
-                background-color: #00000030;
-            }
-            .lancer-item-card.disabled:hover {
-                border-color: #888;
-                box-shadow: none;
-            }
-            .lancer-item-header {
-                display: flex;
-                align-items: flex-start;
-                gap: 6px;
-                margin-bottom: 4px;
-            }
-            .lancer-item-icon {
-                width: 32px;
-                height: 32px;
-                min-width: 32px;
-                object-fit: cover;
-                border-radius: 3px;
-                flex-shrink: 0;
-            }
-            .lancer-item-name {
-                flex: 1;
-                font-weight: bold;
-                word-wrap: break-word;
-                overflow-wrap: break-word;
-                line-height: 1.1;
-                font-size: 0.95em;
-            }
-            .lancer-item-system {
-                font-size: 0.8em;
-                opacity: 0.7;
-                margin-top: 1px;
-                font-style: italic;
-                display: flex;
-                align-items: center;
-                gap: 3px;
-            }
-            .lancer-item-uses {
-                font-size: 0.8em;
-                color: #ff6400;
-                margin-top: 1px;
-                display: flex;
-                align-items: center;
-                gap: 3px;
-            }
-            .lancer-item-not-found {
-                color: #ff4444;
-                font-style: italic;
-            }
-            .lancer-item-badge {
-                position: absolute;
-                top: 6px;
-                right: 6px;
-                background: #ff6400;
-                color: white;
-                padding: 2px 6px;
-                border-radius: 3px;
-                font-size: 0.7em;
-                font-weight: bold;
-                text-transform: uppercase;
-            }
-            .lancer-item-generate {
-                margin-top: 3px;
-                padding: 2px 6px;
-                background: var(--primary-color);
-                color: white;
-                border: none;
-                border-radius: 2px;
-                cursor: pointer;
-                font-size: 0.7em;
-                width: 100%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 2px;
-            }
-            .lancer-item-generate:hover:not(:disabled) {
-                background: #b5242f;
-            }
-            .lancer-item-generate:disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-                background: #555;
-            }
-            .lancer-item-note {
-                font-size: 0.65em;
-                color: #aaa;
-                font-style: italic;
-                margin-top: 1px;
-            }
-        </style>
-        <div class="lancer-dialog-base">
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">DEPLOY ACTORS</div>
-                <div class="lancer-dialog-subtitle">Select an actor to place on the battlefield.</div>
-            </div>
-            <div class="lancer-items-grid">
-                ${items.map(item => `
-                    <div class="lancer-item-card ${item.disabled ? 'disabled' : ''} ${item.id === selectedId ? 'selected' : ''}"
-                         data-item-id="${item.id}"
-                         title="${item.disabled ? (item.notFound ? 'Deployable not found' : (item.needsRecharge ? 'Uncharged' : 'No uses remaining')) : item.deployableName}">
-                        ${item.fromCompendium ? '<div class="lancer-item-badge">Compendium</div>' : ''}
-                        <div class="lancer-item-header">
-                            <img src="${item.deployableImg}" class="lancer-item-icon" />
-                            <div class="lancer-item-name ${item.notFound ? 'lancer-item-not-found' : ''}">
-                                ${item.deployableName}
-                            </div>
-                        </div>
-                        <div class="lancer-item-system">
-                            <i class="cci cci-system i--sm"></i> ${item.systemName}
-                        </div>
-                        ${item.usesText ? `<div class="lancer-item-uses"><i class="fas fa-battery-three-quarters"></i> ${item.usesText}</div>` : ''}
-                        ${item.chargesText ? `<div class="lancer-item-uses" style="color:#4488ff"><i class="fas fa-bolt"></i> ${item.chargesText}</div>` : ''}
-                        ${item.fromCompendium ? `
-                            <button class="lancer-item-generate" data-item-id="${item.id}" ${!isGM ? 'disabled' : ''}>
-                                ${isGM ? '<i class="fas fa-plus"></i> Generate' : '<i class="fas fa-lock"></i> GM Only'}
-                            </button>
-                            ${!isGM ? '<div class="lancer-item-note">GM must create</div>' : ''}
-                        ` : ''}
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `;
+    const content = renderLATemplateSync('interactive/deployable-menu.html', {
+        isGM,
+        items: items.map(item => ({
+            ...item,
+            selected: item.id === selectedId,
+            title: item.disabled ? (item.notFound ? 'Deployable not found' : (item.needsRecharge ? 'Uncharged' : 'No uses remaining')) : item.deployableName,
+        })),
+    });
 
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title: localize("LA.deployables.deployTitle"),
         content: content,
         buttons: {

@@ -1,0 +1,7 @@
+<div class="la-ec-inline">
+        <div class="la-ec-inline-title">Auto-Consume</div>
+        {{#each rows}}<div class="la-ec-inline-row" data-type="{{{type}}}" data-when="{{{when}}}"{{#if subKey}} data-sub-key="{{{subKey}}}"{{/if}} title="Click to toggle auto-consume for {{{label}}}">
+        <i class="fas {{icon}}"></i>
+        <span>{{verb}} <b>{{{label}}}</b> {{{when}}}{{{suffix}}}</span>
+    </div>{{/each}}
+    </div>

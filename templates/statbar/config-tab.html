@@ -1,0 +1,65 @@
+
+        <input type="hidden" name="bar1.attribute" value="{{{bar1Attr}}}"/>
+        <input type="hidden" name="bar2.attribute" value="{{{bar2Attr}}}"/>
+        <div class="la-stat-bar-config">
+        <p class="notes la-managed-by">Lancer Automations is managing this token's bars.</p>
+        <div class="form-group">
+            <label>Hide Stat Bar</label>
+            <input type="checkbox" name="{{{names.hidden}}}" {{#if hidden}}checked{{/if}}/>
+            <p class="notes">Hide the stat bar hub for this token. It still flashes briefly when a value changes.</p>
+        </div>
+        <div class="form-group">
+            <label>Disable Stat Bar</label>
+            <input type="checkbox" name="{{{names.disabled}}}" {{#if disabled}}checked{{/if}}/>
+            <p class="notes">Never show the hub for this token, not even on value changes.</p>
+        </div>
+        <div class="form-group">
+            <label>Show Only In Combat</label>
+            <input type="checkbox" name="{{{names.combatOnly}}}" {{#if combatOnly}}checked{{/if}}/>
+            <p class="notes">Only display the stat bar hub while this token is part of an active combat encounter.</p>
+        </div>
+        <div class="form-group">
+            <label>Row Height (px)</label>
+            <input type="number" min="0" step="1" name="{{{names.rowHeight}}}" value="{{{rowHeight}}}" placeholder="auto"/>
+            <p class="notes">Override the height of each bar row, in pixels. Leave blank for the default (scales with grid size).</p>
+        </div>
+        <div class="form-group">
+            <label>Visibility: Out of Combat</label>
+            <select name="{{{names.visOut}}}">
+                {{#each visOut}}<option value="{{{value}}}" {{#if selected}}selected{{/if}}>{{{label}}}</option>
+                {{/each}}</select>
+            <p class="notes">Per-token override of who sees the bars when no combat is active. Leave on "Use world default" to inherit from the module settings.</p>
+        </div>
+        <div class="form-group">
+            <label>Visibility: In Combat</label>
+            <select name="{{{names.visIn}}}">
+                {{#each visIn}}<option value="{{{value}}}" {{#if selected}}selected{{/if}}>{{{label}}}</option>
+                {{/each}}</select>
+            <p class="notes">Per-token override of who sees the bars while this token is in an active combat.</p>
+        </div>
+        <div class="form-group">
+            <label>Show Bars</label>
+            <select name="{{{names.showMode}}}">
+                {{#each showModes}}<option value="{{{value}}}" {{#if selected}}selected{{/if}}>{{{label}}}</option>
+                {{/each}}</select>
+            <p class="notes">On hover also shows them when selected, targeted or while Alt is held.</p>
+        </div>
+        {{#if isPilotActor}}
+        <div class="form-group">
+            <label>Display Stress</label>
+            <input type="checkbox" name="{{{names.pilotStress}}}" {{#if pilotStress}}checked{{/if}}/>
+            <p class="notes">Show the bond stress bar (and input) on this pilot's token.</p>
+        </div>
+        {{/if}}
+        <div class="form-group la-extra-bars-group">
+            <label>Extra Bars</label>
+            <div class="la-extra-bars-list" data-extras></div>
+            <div class="la-extra-bars-actions">
+                <button type="button" class="la-extra-bars-add"><i class="fas fa-plus"></i> Add Bar</button>
+                <button type="button" class="la-extra-bars-reset" title="Re-apply auto-injected counter bars (or remove them when the world setting is off)">
+                    <i class="fas fa-rotate"></i> Reset Auto-Injected
+                </button>
+            </div>
+            <p class="notes">User-defined bars drawn below the standard ones. Layout: 100% width per line; "same line" lays out side-by-side until the line is full.</p>
+        </div>
+        </div>

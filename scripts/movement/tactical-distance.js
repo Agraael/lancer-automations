@@ -89,9 +89,23 @@ function getLabelOverlay()
     return _labelOverlay;
 }
 
+let _ghostOf = null;
+
+export function setMeasureDistanceGhosts(lookup)
+{
+    _ghostOf = lookup;
+}
+
 function _livePlaceable(token)
 {
+    if (token?.isPreview)
+        return token;
+
     const id = token?.document?.id;
+    const ghost = _ghostOf?.(id);
+
+    if (ghost)
+        return ghost;
 
     for (const preview of canvas.tokens?.preview?.children ?? [])
     {
@@ -381,7 +395,7 @@ function labelBelow()
 // Below mode clears the stat bars and the nameplate, matching where the bars push the name.
 function belowAnchorY(target)
 {
-    let anchor = belowBarsY(target) ?? target.h + 2;
+    let anchor = (target.mesh ? belowBarsY(target) : null) ?? target.h + 2;
     const nameplate = target.nameplate;
 
     if (nameplate?.visible)
@@ -406,11 +420,12 @@ function positionLabel(target, label)
     const iso = getIsoStateForToken(target, ISO_SETTINGS.tacticalDistance);
     const zoomK = zoomCounterScale();
     const gap = 4 * gridScale();
+    const mesh = target.mesh ?? target._laGhostArt;
 
-    if (iso && target.mesh)
+    if (iso && mesh)
     {
         label.anchor.set(0.5, below ? 0 : 1);
-        label.position.set(target.mesh.position.x, target.mesh.position.y);
+        label.position.set(mesh.position.x, mesh.position.y);
         label.rotation = iso.reverseRotation;
         label.skew.set(iso.reverseSkewX, iso.reverseSkewY);
         label.scale.set(iso.counterScale * zoomK, (1 / iso.counterScale) * zoomK);
@@ -444,14 +459,14 @@ function updateLabelsFor(previewToken)
     if (losEyeEnabled())
         _ensureMdiFont();
     _labelRefId = previewToken.document?.id ?? null;
-    const previewSourceId = previewToken.sourceId ?? previewToken.document?.id;
+    const selfId = previewToken.isPreview ? null : _labelRefId;
 
     for (const target of canvas.tokens.placeables)
     {
         if (target.isPreview)
             continue;
 
-        if (target.id === previewSourceId || target.document?.id === previewSourceId)
+        if (selfId && target.document?.id === selfId)
         {
             removeLabel(target);
             continue;

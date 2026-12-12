@@ -1,6 +1,6 @@
 /* global game, fromUuid, Hooks, console, document */
 
-import { appendEvent, getTelemetry, findEntry } from './telemetry-store.js';
+import { appendEvent, getTelemetry, findEntry, logBattleEvent } from './telemetry-store.js';
 import {
     findActiveCombatForToken as _findActiveCombatForToken,
     findTelemetryCombatForToken as _findTelemetryCombatForToken,
@@ -114,15 +114,7 @@ function _emitDotAdded(combat, byId, pilotTokenId, targetId, kind, amount)
     if (pilotTokenId)
         event.pilotTokenId = pilotTokenId;
 
-    if (isExecutorGM())
-        appendEvent(combat, targetId, event);
-    else
-    {
-        game.socket.emit('module.lancer-automations', {
-            action: 'battleLogEvent',
-            payload: { combatId: combat.id, entryId: targetId, event },
-        });
-    }
+    logBattleEvent(combat, targetId, event);
 }
 
 function _onDotAdded({ actor, kind, amount, message } = {})

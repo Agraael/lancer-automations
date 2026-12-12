@@ -1,7 +1,8 @@
 import { getLAFlag } from "../tools/flag-utils.js";
 import { accDiffTargetToken } from "../combat/grid-helpers.js";
-import { localize, escapeHtml, signedNumber } from "../tools/string-utils.js";
+import { localize, signedNumber } from "../tools/string-utils.js";
 import { htmlToElement } from "../tools/dom-utils.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 import { laValueTag, laRowHtml, laGroupHtml, laCardSlot, laDamageChips, laInfoRowHtml, laSplitGroupHtml } from "./roll-card-rows.js";
 import { runApplyToCondition, bonusUsageParts } from "./genericBonuses.js";
 
@@ -570,7 +571,7 @@ export function showDamageBonusNotification(bonuses, state, targetedBonuses = []
             ...sharedTMods.map(mod => modRowHtml(mod, single, 'csm-bonus-config-row la-tmod-dmg-row'))
         ];
 
-        $myContainer.html(rows.length ? `<h4 class="damage-hud-section lancer-border-primary ${headScope}" style="justify-content: center;">Global Bonuses</h4>${laSplitGroupHtml(rows)}` : '');
+        $myContainer.html(rows.length ? `<h4 class="damage-hud-section lancer-border-primary la2-dmghead ${headScope}">Global Bonuses</h4>${laSplitGroupHtml(rows)}` : '');
         $myContainer.toggle(rows.length > 0);
 
         $myContainer.find('.csm-bonus-checkbox').on('change', function()
@@ -743,11 +744,6 @@ export function showDamageBonusNotification(bonuses, state, targetedBonuses = []
  */
 async function injectTargetedDamageBonuses(targetedBonuses, $form, hudTargets, state = null)
 {
-    if (!document.getElementById('csm-bonus-styles'))
-    {
-        document.head.append(htmlToElement('<style id="csm-bonus-styles">.target-bonus-damage-wrapper:not(:has(:not(.csm-hidden-bonus-row))){display:none!important}</style>'));
-    }
-
     const scope = _detectSvelteScope($form, 'label.container');
 
     $form.find('.damage-hud-target-card').each(function(cardIndex)
@@ -934,18 +930,7 @@ export function injectKnockbackCheckbox(state)
         const containerScope = _detectSvelteScope($form, 'label.container');
         const valueScope = _detectSvelteScope($form, '.reliable-value, .damage-hud-section');
 
-        const $row = $(htmlToElement(`
-            <div class="csm-knockback-row flexrow" style="grid-area: knockback; align-items: center;">
-                <label class="container ${containerScope}" style="max-width: fit-content; padding-right: 0.5em; cursor: pointer;">
-                    <input type="checkbox" class="csm-knockback-checkbox ${containerScope}" ${checked ? 'checked' : ''}>
-                    <span style="text-wrap: nowrap;">Knockback</span>
-                </label>
-                <i class="csm-knockback-icon mdi mdi-arrow-expand-all i--2 ${valueScope}" data-tooltip="${localize('LA.bonus.knockback')}" style="${checked ? '' : 'display:none;opacity:0;'}"></i>
-                <input class="lancer-input csm-knockback-value reliable-value ${valueScope}"
-                       type="text" inputmode="numeric" pattern="[0-9]*" data-dtype="string" value="${val}"
-                       style="${checked ? '' : 'display:none;opacity:0;'}">
-            </div>
-        `));
+        const $row = $(htmlToElement(renderLATemplateSync('damage-hud/knockback-row.html', { containerScope, valueScope, checked, value: val, tooltip: localize('LA.bonus.knockback') })));
 
         $configGrid.append($row);
 
@@ -1037,15 +1022,7 @@ export function injectNoBonusDmgCheckbox(state)
         const checked = state.la_extraData._csmNoBonusDmg.enabled;
         const containerScope = _detectSvelteScope($form, 'label.container');
 
-        const $row = $(htmlToElement(`
-            <div class="csm-no-bonus-dmg-row" style="grid-area: nobonusdmg; display: flex; align-items: center; margin-top: 4px;">
-                <label class="container ${containerScope}" style="max-width: fit-content; padding-right: 0.5em; cursor: pointer;">
-                    <input type="checkbox" class="csm-no-bonus-dmg-checkbox ${containerScope}" ${checked ? 'checked' : ''}>
-                    <i class="mdi mdi-cancel i--s ${containerScope}"></i>
-                    <span style="text-wrap: nowrap;">No Bonus Dmg</span>
-                </label>
-            </div>
-        `));
+        const $row = $(htmlToElement(renderLATemplateSync('damage-hud/no-bonus-dmg-row.html', { containerScope, checked })));
 
         $configGrid.append($row);
         applyStrikethrough($form);
@@ -1103,14 +1080,7 @@ export function injectThrottledCheckbox(state)
         const containerScope = _detectSvelteScope($form, 'label.container');
         const statusText = localize(CONFIG.statusEffects?.find(effect => effect.id === 'throttled')?.description ?? '');
 
-        const $row = $(htmlToElement(`
-            <div class="la-throttled-row" style="grid-area: throttled; display: flex; align-items: center; margin-top: 4px;">
-                <label class="container ${containerScope}" style="max-width: fit-content; padding-right: 0.5em; cursor: pointer;" data-tooltip="${escapeHtml(statusText)}">
-                    <input type="checkbox" class="la-throttled-checkbox ${containerScope}" ${throttledState.enabled ? 'checked' : ''}>
-                    <span style="text-wrap: nowrap;">Throttled (Half Dmg)</span>
-                </label>
-            </div>
-        `));
+        const $row = $(htmlToElement(renderLATemplateSync('damage-hud/throttled-row.html', { containerScope, statusText, checked: throttledState.enabled })));
 
         $configGrid.append($row);
 

@@ -5,6 +5,7 @@ import { MODULE_ID } from "../tools/constants.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { localize, localizeFormat } from "../tools/string-utils.js";
 import { sameTriggerSet } from "./trigger-catalog.js";
+import { folderPath, isInFolder, withAncestors, renamedFolders } from "./folder-tree.js";
 import { AutomationConfig } from "./automation-config.js";
 export { TARGET_CAPABLE_TRIGGERS, SOURCE_MATCH_TRIGGERS, TRIGGER_GROUPS, BUILT_IN_TRIGGERS, ACTIVATION_TRIGGERS } from "./trigger-catalog.js";
 export { AutomationEditor } from "./automation-editor.js";
@@ -142,7 +143,7 @@ export function declaredActionType(automation)
  * user scripts store them. Do not rename them, and do not read them as the Lancer Reaction action.
  *
  * - Settings: `customReactions` (item automations), `generalReactions`, `reactionNotificationMode`,
- *   `reactionEditorBandFolded`, menu `reactionConfig`.
+ *   menu `reactionConfig`.
  * - Entry keys: `reactions` (the automations of one entry), `reactionPath`.
  * - Export file keys: `itemReactions`, `generalReactions`.
  * - Names seen by automation code: `reactorToken` (the token the automation runs for),
@@ -161,6 +162,7 @@ export function declaredActionType(automation)
  */
 export class AutomationManager
 {
+    /** @returns {typeof MODULE_ID} */
     static get ID()
     {
         return MODULE_ID;
@@ -189,6 +191,7 @@ export class AutomationManager
     static builtinStartups = [];
     static _mergedItemAutomations = null;
     static _mergedGeneralAutomations = null;
+    static _offFolderKeys = null;
 
     static initialize()
     {
@@ -196,6 +199,7 @@ export class AutomationManager
         {
             AutomationManager._mergedItemAutomations = null;
             AutomationManager._mergedGeneralAutomations = null;
+            AutomationManager._offFolderKeys = null;
         });
 
         game.settings.register(AutomationManager.ID, AutomationManager.SETTING_AUTOMATIONS, {
@@ -233,7 +237,8 @@ export class AutomationManager
             scope: "world",
             config: false,
             type: Array,
-            default: []
+            default: [],
+            onChange: () => Hooks.callAll('lancer-automations.clearCaches')
         });
 
         game.settings.register(AutomationManager.ID, AutomationManager.SETTING_STARTUP_SCRIPTS, {
@@ -243,6 +248,25 @@ export class AutomationManager
             config: false,
             type: Array,
             default: []
+        });
+
+        game.settings.register(AutomationManager.ID, "enableLaSossisDefault", {
+            name: "LA.settings.enableLaSossisDefault.name",
+            hint: "LA.settings.enableLaSossisDefault.hint",
+            scope: "world",
+            config: false,
+            type: Boolean,
+            default: true,
+            requiresReload: true,
+            onChange: () => Hooks.callAll('lancer-automations.clearCaches')
+        });
+
+        game.settings.register(AutomationManager.ID, "defaultFolderOff", {
+            scope: "world",
+            config: false,
+            type: Array,
+            default: [],
+            onChange: () => Hooks.callAll('lancer-automations.clearCaches')
         });
 
         game.settings.register(AutomationManager.ID, "enableLaSossisItems", {
@@ -288,28 +312,97 @@ export class AutomationManager
 
     static async createFolder(name)
     {
+        const path = folderPath(name);
         const folders = AutomationManager.getFolders();
-        if (folders.some(folder => folder.name === name))
+        if (!path || folders.some(folder => folder.name === path))
             return;
-        folders.push({ name: name, items: [] });
-        await AutomationManager.saveFolders(folders);
+        await AutomationManager.saveFolders(withAncestors(folders, path));
     }
 
     static async renameFolder(oldName, newName)
     {
-        const folders = AutomationManager.getFolders();
-        const folder = folders.find(folder => folder.name === oldName);
+        const folders = renamedFolders(AutomationManager.getFolders(), oldName, newName);
+        if (folders)
+            await AutomationManager.saveFolders(folders);
+    }
 
-        if (folder)
-            folder.name = newName;
-        await AutomationManager.saveFolders(folders);
+    static async moveFolder(name, parent)
+    {
+        const leaf = name.split('/').at(-1);
+        if (parent && isInFolder(parent, name))
+            return;
+        await AutomationManager.renameFolder(name, parent ? `${parent}/${leaf}` : leaf);
     }
 
     static async deleteFolder(name)
     {
-        let folders = AutomationManager.getFolders();
-        folders = folders.filter(folder => folder.name !== name);
+        await AutomationManager.saveFolders(AutomationManager.getFolders().filter(folder => !isInFolder(folder.name, name)));
+    }
+
+    static folderItems(name)
+    {
+        return AutomationManager.getFolders().filter(folder => isInFolder(folder.name, name)).flatMap(folder => folder.items ?? []);
+    }
+
+    static async setFolderEnabled(name, enabled)
+    {
+        const folders = withAncestors(AutomationManager.getFolders(), name);
+        const folder = folders.find(entry => entry.name === name);
+        if (enabled)
+            delete folder.disabled;
+        else
+            folder.disabled = true;
         await AutomationManager.saveFolders(folders);
+    }
+
+    static async setDefaultFolderEnabled(path, enabled)
+    {
+        const off = new Set(getModuleSetting('defaultFolderOff') ?? []);
+        if (enabled)
+            off.delete(path);
+        else
+            off.add(path);
+        await game.settings.set(AutomationManager.ID, 'defaultFolderOff', [...off]);
+    }
+
+    static folderOff(path, folders = AutomationManager.getFolders())
+    {
+        return folders.find(folder => folder.disabled && isInFolder(path, folder.name)) ?? null;
+    }
+
+    static _withFolderOff(entry, key)
+    {
+        if (!entry)
+            return entry;
+
+        if (!AutomationManager._offFolderKeys)
+        {
+            const folders = AutomationManager.getFolders();
+            const keys = new Set(folders.filter(folder => AutomationManager.folderOff(folder.name, folders)).flatMap(folder => folder.items ?? []));
+            const defaultOff = getModuleSetting('defaultFolderOff') ?? [];
+
+            if (defaultOff.length)
+            {
+                const offPath = category => defaultOff.some(path => isInFolder(folderPath(category) || 'Other', path));
+                for (const [lid, defaultEntry] of Object.entries(getDefaultItemAutomationRegistry()))
+                {
+                    if (offPath(defaultEntry?.category))
+                        keys.add(`item::${lid}`);
+                }
+                for (const [name, defaultEntry] of Object.entries(getDefaultGeneralAutomationRegistry()))
+                {
+                    if (offPath(defaultEntry?.category))
+                        keys.add(`general::${name}`);
+                }
+            }
+            AutomationManager._offFolderKeys = keys;
+        }
+
+        if (!AutomationManager._offFolderKeys.has(key))
+            return entry;
+        return Array.isArray(entry.reactions)
+            ? { ...entry, enabled: false, reactions: entry.reactions.map(sub => ({ ...sub, enabled: false })) }
+            : { ...entry, enabled: false };
     }
 
     static async assignToFolder(folderName, activationKey)
@@ -364,7 +457,7 @@ export class AutomationManager
     static getAutomations(lid)
     {
         AutomationManager._mergedItemAutomations ??= AutomationManager.getAllAutomations();
-        return AutomationManager._mergedItemAutomations[lid];
+        return AutomationManager._withFolderOff(AutomationManager._mergedItemAutomations[lid], `item::${lid}`);
     }
 
     static newSavedItemEntry(lid, itemType = "any")
@@ -388,8 +481,9 @@ export class AutomationManager
             else if (Array.isArray(def.reactions))
             {
                 // Group: a full saved sub replaces its default sub, enabled-only saves just toggle.
-                // A legacy flat save applies to the one sub sharing its trigger set.
+                // A legacy flat save applies to the one sub sharing its trigger set, a flat on/off to every sub.
                 const savedSubs = Array.isArray(saved.reactions) ? saved.reactions : null;
+                const legacyToggle = !savedSubs && saved.triggers === undefined;
 
                 const legacyIdx = (!savedSubs && saved.triggers !== undefined)
                     ? def.reactions.findIndex(sub => sameTriggerSet(sub.triggers, saved.triggers))
@@ -399,7 +493,7 @@ export class AutomationManager
                     ...def,
                     reactions: def.reactions.map((subAutomation, index) =>
                     {
-                        const savedSub = savedSubs ? savedSubs[index] : (index === legacyIdx ? saved : undefined);
+                        const savedSub = savedSubs ? savedSubs[index] : (legacyToggle || index === legacyIdx ? saved : undefined);
                         if (!savedSub)
                             return subAutomation;
                         if (savedSub.triggers !== undefined)
@@ -426,7 +520,98 @@ export class AutomationManager
     static getGeneralAutomation(name)
     {
         AutomationManager._mergedGeneralAutomations ??= AutomationManager.getGeneralAutomations();
-        return AutomationManager._mergedGeneralAutomations[name];
+        return AutomationManager._withFolderOff(AutomationManager._mergedGeneralAutomations[name], `general::${name}`);
+    }
+
+    static getRunnableGeneralAutomations()
+    {
+        return Object.fromEntries(Object.entries(AutomationManager.getGeneralAutomations()).map(([name, entry]) => [name, AutomationManager._withFolderOff(entry, `general::${name}`)]));
+    }
+
+    /**
+     * @param {{ name?: string, lid?: string, index?: number }} target `{ name }` for a general automation, `{ lid }` for an item one. `index` picks one sub-automation.
+     * @returns {boolean|null} Whether it runs, null when nothing matches
+     */
+    static isAutomationEnabled(target)
+    {
+        const entry = target?.lid ? AutomationManager.getAutomations(target.lid) : AutomationManager.getGeneralAutomation(target?.name);
+        if (!entry)
+            return null;
+        if (!Array.isArray(entry.reactions))
+            return entry.enabled !== false;
+
+        const hasIndex = target.index !== undefined && target.index !== null;
+        const subs = (target.lid || hasIndex) ? [entry.reactions[hasIndex ? target.index : 0]] : entry.reactions;
+
+        if (!subs.length || subs.some(sub => !sub))
+            return null;
+        return subs.every(sub => sub.enabled !== false);
+    }
+
+    /**
+     * Turn an automation on or off, like its toggle in the Automation Manager. Players go through the GM.
+     * @param {{ name?: string, lid?: string, index?: number }} target See isAutomationEnabled
+     * @param {boolean} enabled
+     * @returns {Promise<boolean|null>} The new state, null when nothing matches
+     */
+    static async setAutomationEnabled(target, enabled)
+    {
+        if (AutomationManager.isAutomationEnabled(target) === null)
+            return null;
+
+        const state = !!enabled;
+
+        if (!game.user.isGM)
+        {
+            const { socketRequestWithAck } = await import('../socket.js');
+            return (await socketRequestWithAck('setAutomationEnabled', { target, enabled: state })) ?? null;
+        }
+
+        if (target.lid)
+        {
+            const index = target.index ?? 0;
+            const userItemSettings = getModuleSetting(AutomationManager.SETTING_AUTOMATIONS) || {};
+            userItemSettings[target.lid] ??= AutomationManager.newSavedItemEntry(target.lid, getDefaultItemAutomationRegistry()[target.lid]?.itemType);
+            const entry = userItemSettings[target.lid];
+            if (!Array.isArray(entry.reactions))
+                entry.reactions = [];
+            entry.reactions[index] = { ...(entry.reactions[index] ?? {}), enabled: state };
+            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_AUTOMATIONS, userItemSettings);
+        }
+        else
+        {
+            const userSaved = getModuleSetting(AutomationManager.SETTING_GENERAL_AUTOMATIONS) || {};
+            const merged = AutomationManager.getGeneralAutomation(target.name);
+            userSaved[target.name] ??= {};
+            const saved = userSaved[target.name];
+
+            if (Array.isArray(merged.reactions))
+            {
+                if (!Array.isArray(saved.reactions))
+                    saved.reactions = [];
+
+                const hasIndex = target.index !== undefined && target.index !== null;
+                const indexes = hasIndex ? [target.index] : merged.reactions.map((_, index) => index);
+                for (const index of indexes)
+                    saved.reactions[index] = { ...(saved.reactions[index] ?? {}), enabled: state };
+            }
+            else
+                saved.enabled = state;
+            await game.settings.set(AutomationManager.ID, AutomationManager.SETTING_GENERAL_AUTOMATIONS, userSaved);
+        }
+
+        clearScriptCache();
+        return AutomationManager.isAutomationEnabled(target);
+    }
+
+    /**
+     * @param {{ name?: string, lid?: string, index?: number }} target See isAutomationEnabled
+     * @returns {Promise<boolean|null>} The new state, null when nothing matches
+     */
+    static async toggleAutomation(target)
+    {
+        const current = AutomationManager.isAutomationEnabled(target);
+        return current === null ? null : AutomationManager.setAutomationEnabled(target, !current);
     }
 
     static async saveGeneralAutomation(name, automation)

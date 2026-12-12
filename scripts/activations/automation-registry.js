@@ -10,8 +10,26 @@ import { resolveGrantedActionRange } from '../interactive/action-overlays.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { isOverwatchSpent } from '../combat/overwatch.js';
 import { pickRowsText } from '../interactive/pick-card.js';
+import { laSequence } from '../fx/sequence.js';
 
 const CODE_INSTEAD = /** @type {const} */ ({ activationType: "code", activationMode: "instead" });
+
+const REVEAL_HIDDEN_PART = /** @type {const} */ ({
+    effectDescription: "You lose HIDDEN after you attack, take a hostile action, Boost or take a reaction. Dismiss this if a talent or system keeps you hidden.",
+    actionType: "Automation",
+    frequency: "Unlimited",
+    triggerSelf: true,
+    triggerOther: false,
+    autoActivate: false,
+    outOfCombat: false,
+    reminderAudience: "owner",
+    reminderButton: "LA.hide.reveal",
+    ...CODE_INSTEAD,
+    activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+    {
+        await api.revealHidden(reactorToken, triggerData.actionName ?? '');
+    }
+});
 
 function overwatchWeaponRules(api, reactorToken, mover)
 {
@@ -43,7 +61,11 @@ async function joinMechCombat(pilotTokenDoc, mechToken)
 
     if (!pilotTokenDoc || !combat || pilotTokenDoc.inCombat)
         return;
-    await pilotTokenDoc.toggleCombatant({ active: true, combat });
+
+    if (combat.isOwner)
+        await pilotTokenDoc.toggleCombatant({ active: true, combat });
+    else
+        game.socket.emit(`module.${MODULE_ID}`, { action: 'joinCombat', payload: { sceneId: pilotTokenDoc.parent.id, tokenId: pilotTokenDoc.id, combatId: combat.id } });
 }
 
 const externalItemAutomations = {};
@@ -65,7 +87,7 @@ export function getDefaultItemAutomationRegistry()
 {
     const builtInDefaults = {
         "ms_custom_paint_job": {
-            category: "System",
+            category: "LA - Item (v2 LCP)/Core/Mech/GMS/System",
             itemType: "mech_system",
             reactions: [{
                 name: "Custom Paint Job",
@@ -164,10 +186,10 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_limitless_ultra"] = limitlessOvercharge;
-    builtInDefaults["npcf_limitless_veteran"] = limitlessOvercharge;
-    builtInDefaults["npc-rebake_npcf_limitless_ultra"] = limitlessOvercharge;
-    builtInDefaults["npc-rebake_npcf_limitless_veteran"] = limitlessOvercharge;
+    builtInDefaults["npcf_limitless_ultra"] = { ...limitlessOvercharge, category: "LA - Item (v2 LCP)/Core/NPC/Ultra" };
+    builtInDefaults["npcf_limitless_veteran"] = { ...limitlessOvercharge, category: "LA - Item (v2 LCP)/Core/NPC/Veteran" };
+    builtInDefaults["npc-rebake_npcf_limitless_ultra"] = { ...limitlessOvercharge, category: "LA - Item (v2 LCP)/NPC Rebake/NPC/Ultra" };
+    builtInDefaults["npc-rebake_npcf_limitless_veteran"] = { ...limitlessOvercharge, category: "LA - Item (v2 LCP)/NPC Rebake/NPC/Veteran" };
 
     /** @type {AutomationGroup} */
     const treadsOrHover = {
@@ -199,7 +221,7 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_treads_or_hover_vehicle"] = treadsOrHover;
+    builtInDefaults["npcf_treads_or_hover_vehicle"] = { ...treadsOrHover, category: "LA - Item (v2 LCP)/Core/NPC/Vehicle" };
 
     /** @type {AutomationGroup} */
     const limitedMeleeAttacks = {
@@ -219,8 +241,8 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_limited_melee_attacks_ship"] = limitedMeleeAttacks;
-    builtInDefaults["npcf_limited_melee_vehicle"] = limitedMeleeAttacks;
+    builtInDefaults["npcf_limited_melee_attacks_ship"] = { ...limitedMeleeAttacks, category: "LA - Item (v2 LCP)/Core/NPC/Ship" };
+    builtInDefaults["npcf_limited_melee_vehicle"] = { ...limitedMeleeAttacks, category: "LA - Item (v2 LCP)/Core/NPC/Vehicle" };
 
     /** @type {AutomationGroup} */
     const noManipulators = {
@@ -240,8 +262,8 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_no_manipulators_ship"] = noManipulators;
-    builtInDefaults["npcf_no_manipulators_vehicle"] = noManipulators;
+    builtInDefaults["npcf_no_manipulators_ship"] = { ...noManipulators, category: "LA - Item (v2 LCP)/Core/NPC/Ship" };
+    builtInDefaults["npcf_no_manipulators_vehicle"] = { ...noManipulators, category: "LA - Item (v2 LCP)/Core/NPC/Vehicle" };
 
     /** @type {AutomationGroup} */
     const limitedHandling = {
@@ -304,7 +326,7 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_limited_handling_vehicle"] = limitedHandling;
+    builtInDefaults["npcf_limited_handling_vehicle"] = { ...limitedHandling, category: "LA - Item (v2 LCP)/Core/NPC/Vehicle" };
 
     const _veterancyBonuses = (item, api) => api.getLinkedBonuses(item).filter(template => template.addOptions?.veterancyBonus === true);
 
@@ -399,17 +421,17 @@ export function getDefaultItemAutomationRegistry()
         }]
     };
 
-    builtInDefaults["npcf_veterancy_veteran"] = veterancyVeteran;
-    builtInDefaults["npc-rebake_npcf_veterancy_veteran"] = veterancyVeteran;
+    builtInDefaults["npcf_veterancy_veteran"] = { ...veterancyVeteran, category: "LA - Item (v2 LCP)/Core/NPC/Veteran" };
+    builtInDefaults["npc-rebake_npcf_veterancy_veteran"] = { ...veterancyVeteran, category: "LA - Item (v2 LCP)/NPC Rebake/NPC/Veteran" };
 
-    return { ...builtInDefaults, ...externalItemAutomations };
+    return { ...(getModuleSetting('enableLaSossisDefault') === false ? {} : builtInDefaults), ...externalItemAutomations };
 }
 
 export function getDefaultGeneralAutomationRegistry()
 {
     const builtInDefaults = {
         "Overwatch": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 comments: "Reaction Skirmish",
                 triggers: ["onMove"],
@@ -492,6 +514,7 @@ export function getDefaultGeneralAutomationRegistry()
                             null,
                             weapon => (weaponSkirmishable(weapon) ? filterReason(weapon) : localize('LA.choiceCard.barrageOnly'))
                         );
+
                         const shots = mounts.flatMap(mount => mount.pickRows.map(row => ({ mount, weapon: row.weapon, text: pickRowsText(row.section, [row]), disabled: mount.disabled })));
 
                         const result = await api.startChoiceCard({
@@ -576,7 +599,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Brace": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onPreDamage"],
                 triggerDescription: "You are hit by an attack and damage is about to be rolled.",
@@ -680,7 +703,7 @@ export function getDefaultGeneralAutomationRegistry()
                     await Sequencer.Preloader.preloadForClients(["modules/lancer-weapon-fx/soundfx/PPC_Charge.ogg", "jb2a.shield.01.intro.blue", "modules/lancer-automations/FX/svg/Brace.svg"]);
                     validTokens.forEach(token =>
                     {
-                        let sequence = new Sequence()
+                        let sequence = laSequence()
                             .sound()
                             .file("modules/lancer-weapon-fx/soundfx/PPC_Charge.ogg")
                             .volume(weaponFx.api.getEffectVolume(0.7))
@@ -749,7 +772,7 @@ export function getDefaultGeneralAutomationRegistry()
                             id: BRACE_RESIST_ID,
                             name: "Brace",
                             type: "resistance",
-                            damageTypes: ["all"]
+                            damageTypes: ["all", "heat", "infection"]
                         });
                     }
                     else if (triggerType === 'onStatusRemoved')
@@ -778,7 +801,7 @@ export function getDefaultGeneralAutomationRegistry()
             }],
         },
         "Flight": {
-            category: "General",
+            category: "LA - General",
             comments: "Prone Immunity / Falling Check",
             triggers: ["onStatusApplied", "onStructure", "onStress"],
             triggerDescription: "Protects flying characters from incompatible statuses and triggers saves on structure/stress.",
@@ -859,7 +882,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Lock On": {
-            category: "General",
+            category: "LA - General",
             comments: "Apply Lock On Status",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -904,7 +927,7 @@ export function getDefaultGeneralAutomationRegistry()
 
                 for (const target of targets)
                 {
-                    let sequence = new Sequence()
+                    let sequence = laSequence()
                         .sound()
                         .file("modules/lancer-weapon-fx/soundfx/LockOn.ogg")
                         .volume(weaponFx.api.getEffectVolume(0.8))
@@ -932,7 +955,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Bolster": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onActivation"],
                 comments: "Grant Bolster to Ally",
@@ -980,7 +1003,7 @@ export function getDefaultGeneralAutomationRegistry()
 
                     validTargets.forEach(target =>
                     {
-                        let sequence = new Sequence()
+                        let sequence = laSequence()
                             .sound()
                             .file("modules/lancer-weapon-fx/soundfx/TechPrepare.ogg")
                             .volume(weaponFx.api.getEffectVolume(0.7))
@@ -1044,7 +1067,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Aid": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onActivation"],
                 onlyOnSourceMatch: true,
@@ -1086,7 +1109,7 @@ export function getDefaultGeneralAutomationRegistry()
 
                     validTargets.forEach(target =>
                     {
-                        let sequence = new Sequence()
+                        let sequence = laSequence()
                             .sound()
                             .file("modules/lancer-automations/FX/audio/aid.wav")
                             .volume(weaponFx.api.getEffectVolume(0.7))
@@ -1116,7 +1139,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Stabilize": {
-            category: "General",
+            category: "LA - General",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
             ...CODE_INSTEAD,
@@ -1138,7 +1161,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Fragment Signal": {
-            category: "General",
+            category: "LA - General",
             comments: "Impair/Slow on Invade Hit",
             triggers: ["onInvadeHit"],
             onlyOnSourceMatch: true,
@@ -1170,7 +1193,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Ram": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onActivation"],
                 comments: "Execute Ram Attack",
@@ -1229,7 +1252,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Fall": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onTurnEnd"],
                 comments: "Check for Airborne Falling",
@@ -1257,7 +1280,7 @@ export function getDefaultGeneralAutomationRegistry()
                     if (api.findEffectOnToken(reactorToken, "climber") && api.hasTallerSolidAdjacent(reactorToken, terrainAPI))
                         return false;
 
-                    const isFlying = !!api.findEffectOnToken(reactorToken, "flying");
+                    const isFlying = api.findEffectsOnToken(reactorToken, "flying").some(effect => !api.getLAFlag(effect, 'fallsAtTurnEnd'));
 
                     if (!isFlying)
                         return true;
@@ -1268,31 +1291,7 @@ export function getDefaultGeneralAutomationRegistry()
                 ...CODE_INSTEAD,
                 activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
                 {
-                    const gmUserId = api.getActiveGMId();
-                    await api.startChoiceCard({
-                        title: "FALLING?",
-                        description: localizeFormat('LA.reaction.hangingInAir', { name: reactorToken.name }),
-                        item,
-                        originToken: reactorToken,
-                        userIdControl: gmUserId,
-                        choices: [
-                            {
-                                text: localize('LA.reaction.yesItFalls'),
-                                icon: "fas fa-arrow-down",
-                                callback: async () =>
-                                {
-                                    await api.executeFall(reactorToken);
-
-                                    const weaponFx = game.modules.get("lancer-weapon-fx");
-                                    if (!weaponFx?.active || typeof Sequencer === 'undefined')
-                                        return;
-
-                                    await actionFX.queueActionFx(() => actionFX.playFallFX(reactorToken), reactorToken, 'fall');
-                                }
-                            },
-                            { text: "No", icon: "fas fa-times" }
-                        ]
-                    });
+                    await api.promptFall(reactorToken, item);
                 }
             }, {
                 triggers: ["onDamage"],
@@ -1313,7 +1312,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Immovable": {
-            category: "General",
+            category: "LA - General",
             comments: "Cancel involuntary movement on IMMOVABLE tokens",
             triggers: ["onPreInvoluntaryMove"],
             triggerDescription: "When a character would be moved involuntarily",
@@ -1335,7 +1334,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Engagement": {
-            category: "General",
+            category: "LA - General",
             comments: "Update Engagement Status",
             triggers: ["onUpdate", "onTokenCreated", "onTokenRemoved", "onTokenVisibility"],
             triggerDescription: "When a character moves",
@@ -1367,7 +1366,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Engagement Interrupt Movement": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 comments: "Stop Movement on Engagement",
                 triggers: ["onPreMove"],
@@ -1389,7 +1388,7 @@ export function getDefaultGeneralAutomationRegistry()
                     const moveInfo = triggerData.moveInfo;
                     if (!moveInfo?.pathHexes || moveInfo.pathHexes.length === 0)
                         return false;
-                    if (moveInfo.isTeleport || moveInfo.isModified)
+                    if (moveInfo.isTeleport || moveInfo.isModified || moveInfo.isDisengaged)
                         return false;
 
                     if (api.findEffectOnToken(reactorToken, "hidden") ||
@@ -1507,7 +1506,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Disengage": {
-            category: "General",
+            category: "LA - General",
             comments: "Apply Disengage Status",
             triggers: ["onActivation"],
             effectDescription: "Until the end of your current turn, you ignore engagement and your movement does not provoke reactions.",
@@ -1529,7 +1528,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Reactor Meltdown": {
-            category: "General",
+            category: "LA - General",
             reactions: [{
                 triggers: ["onActivation"],
                 comments: "Meltdown status",
@@ -1595,7 +1594,7 @@ export function getDefaultGeneralAutomationRegistry()
             }]
         },
         "Eject": {
-            category: "General",
+            category: "LA - General",
             comments: "Eject pilot from mech",
             triggers: ["onActivation"],
             triggerDescription: "A pilot ejects from their mech as a quick action.",
@@ -1665,7 +1664,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Shut Down": {
-            category: "General",
+            category: "LA - General",
             comments: "Apply Shutdown Effects",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -1691,7 +1690,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Boot Up": {
-            category: "General",
+            category: "LA - General",
             comments: "Remove Shutdown Effects",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -1711,7 +1710,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Standing Up": {
-            category: "General",
+            category: "LA - General",
             comments: "Clear Prone, grant standard-move speed",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -1727,29 +1726,103 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Hide": {
-            category: "General",
-            comments: "Apply Hidden Effect",
-            triggers: ["onActivation"],
-            onlyOnSourceMatch: true,
-            actionType: "Quick Action",
-            triggerSelf: true,
-            triggerOther: false,
-            autoActivate: true,
-            outOfCombat: true,
-            ...CODE_INSTEAD,
-            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
-            {
-                await api.applyEffectsToTokens({
-                    tokens: [reactorToken],
-                    effectNames: ["hidden"],
-                    duration: { label: "indefinite" }
-                });
+            category: "LA - General",
+            reactions: [{
+                comments: "Apply Hidden Effect",
+                triggers: ["onActivation"],
+                onlyOnSourceMatch: true,
+                actionType: "Quick Action",
+                triggerSelf: true,
+                triggerOther: false,
+                autoActivate: true,
+                outOfCombat: true,
+                ...CODE_INSTEAD,
+                activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    await api.applyEffectsToTokens({
+                        tokens: [reactorToken],
+                        effectNames: ["hidden"],
+                        duration: { label: "indefinite" }
+                    });
 
-                await actionFX.queueActionFx(() => actionFX.playHideFX(reactorToken), reactorToken, 'hide');
-            }
+                    await actionFX.queueActionFx(() => actionFX.playHideFX(reactorToken), reactorToken, 'hide');
+                }
+            }, {
+                comments: "Check the Hide rule",
+                triggers: ["onInitActivation"],
+                onlyOnSourceMatch: true,
+                actionType: "Automation",
+                triggerSelf: true,
+                triggerOther: false,
+                autoActivate: true,
+                outOfCombat: true,
+                awaitActivationCompletion: true,
+                ...CODE_INSTEAD,
+                activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    const check = api.hideCheck(reactorToken);
+
+                    triggerData.cancelAction(
+                        game.i18n.localize('LA.hide.blocked'),
+                        game.i18n.localize('LA.hide.title'),
+                        false,
+                        api.getTokenOwnerUserId(reactorToken),
+                        async () => !(await api.showHideCard(reactorToken, check))
+                    );
+                }
+            }]
+        },
+        "Reveal Hidden?": {
+            category: "LA - General",
+            reactions: [{
+                ...REVEAL_HIDDEN_PART,
+                comments: "After an attack",
+                triggers: ["onAttack"],
+                evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    return api.loseHiddenLine(reactorToken, 'attack', triggerData.actionName);
+                }
+            }, {
+                ...REVEAL_HIDDEN_PART,
+                comments: "After a tech attack or Invade",
+                triggers: ["onTechAttack"],
+                evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    return api.loseHiddenLine(reactorToken, 'tech', triggerData.actionName);
+                }
+            }, {
+                ...REVEAL_HIDDEN_PART,
+                comments: "After any activation",
+                triggers: ["onPostActivation"],
+                evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    return triggerData.actionName !== 'Hide' && api.loseHiddenLine(reactorToken, 'activation', triggerData.actionName);
+                }
+            }, {
+                ...REVEAL_HIDDEN_PART,
+                comments: "When a hostile sees you",
+                triggers: ["onPostMove", "onPostInvoluntaryMove", "onStatusRemoved"],
+                triggerOther: true,
+                reminderAudience: "gm",
+                evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+                {
+                    if (!reactorToken.actor?.statuses?.has('hidden'))
+                        return false;
+
+                    if (triggerType === 'onStatusRemoved')
+                    {
+                        const lostOwn = ['invisible', 'cover_soft'].includes(triggerData.statusId) && triggerData.triggeringToken?.id === reactorToken.id;
+                        if (!lostOwn && triggerData.statusId !== 'blinded')
+                            return false;
+                    }
+
+                    const seenBy = api.seenByHostiles(reactorToken);
+                    return seenBy.length > 0 && api.loseHiddenLine(reactorToken, 'seen', seenBy.map(hostile => hostile.name).join(', '));
+                }
+            }]
         },
         "Mine Stealth": {
-            category: "General",
+            category: "LA - General",
             comments: "Mines start Hidden",
             triggers: [],
             triggerSelf: false,
@@ -1773,7 +1846,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Mine Arming": {
-            category: "General",
+            category: "LA - General",
             comments: "Arm Mines at end of any turn (one-time per token)",
             triggers: ["onTurnEnd"],
             triggerSelf: true,
@@ -1805,9 +1878,31 @@ export function getDefaultGeneralAutomationRegistry()
                 await api.addTokenFlags(reactorToken.document, { wasArmed: true });
             }
         },
+        "Mine Detonation": {
+            category: "LA - General",
+            comments: "Remove a mine once its detonation has resolved",
+            triggers: ["onPostActivation"],
+            triggerSelf: true,
+            triggerOther: false,
+            autoActivate: true,
+            outOfCombat: true,
+            ...CODE_INSTEAD,
+            evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                const actor = reactorToken.actor;
+                if (actor?.type !== "deployable" || actor.system?.type !== "Mine")
+                    return false;
+                return !!triggerData.extraData?.mineTriggeredBy || triggerData.actionName === "Detonate" || triggerData.actionName === actor.name;
+            },
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                if (canvas.tokens.get(reactorToken.id))
+                    await api.removeDeployableToken(reactorToken);
+            }
+        },
         // Tunable via api.addActorFlags: mineDetectionRadius, mineDetectionDisposition, customMineDetection.
         "Mine Zone": {
-            category: "General",
+            category: "LA - General",
             comments: "Mine trigger zone aura with ENTER macro (Detonate / Disarm / Let pass)",
             reactions: [
                 {
@@ -1864,7 +1959,6 @@ export function getDefaultGeneralAutomationRegistry()
                                     if ((mover.document?.elevation ?? 0) !== (mine.document?.elevation ?? 0))
                                         return;
 
-                                    const api = game.modules.get(MODULE_ID)?.api;
                                     if (!api)
                                         return;
                                     if (!api.findEffectOnToken(mine, "armed"))
@@ -1880,19 +1974,19 @@ export function getDefaultGeneralAutomationRegistry()
                                             title: mine.name + " Detonates",
                                             action: { name: "Detonate", activation: "Free" },
                                             detail: mine.actor.system?.detail || (mine.name + " triggers.")
-                                        });
+                                        }, { mineTriggeredBy: mover.id, sourceTokenId: mine.id });
                                     };
 
                                     api.startChoiceCard({
-                                        title: localize('LA.dialogTitle.mineTriggerZone'),
-                                        description: localizeFormat('LA.reaction.mineEntered', { mover: mover.name, mine: mine.name }),
+                                        title: game.i18n.localize('LA.dialogTitle.mineTriggerZone'),
+                                        description: game.i18n.format('LA.reaction.mineEntered', { mover: mover.name, mine: mine.name }),
                                         originToken: mine,
                                         relatedToken: mover,
                                         userIdControl: game.user.id,
                                         choices: [
                                             { text: "Detonate", icon: "fas fa-bomb", callback: detonate },
                                             {
-                                                text: localize('LA.reaction.tryDisarmSys'),
+                                                text: game.i18n.localize('LA.reaction.tryDisarmSys'),
                                                 icon: "fas fa-screwdriver",
                                                 callback: async () =>
                                                 {
@@ -1953,7 +2047,7 @@ export function getDefaultGeneralAutomationRegistry()
             ]
         },
         "Squeeze": {
-            category: "General",
+            category: "LA - General",
             comments: "Toggle Squeeze/Prone",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -1989,7 +2083,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Pickup Weapon": {
-            category: "General",
+            category: "LA - General",
             comments: "Pick up a thrown weapon",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -2010,7 +2104,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Recall Deployable": {
-            category: "General",
+            category: "LA - General",
             comments: "Recall a deployed token",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -2028,7 +2122,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Dismount": {
-            category: "General",
+            category: "LA - General",
             comments: "Place pilot adjacent to mech",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
@@ -2087,7 +2181,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Scan": {
-            category: "General",
+            category: "LA - General",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
             actionType: "Quick Action",
@@ -2102,7 +2196,7 @@ export function getDefaultGeneralAutomationRegistry()
             }
         },
         "Search": {
-            category: "General",
+            category: "LA - General",
             triggers: ["onActivation"],
             onlyOnSourceMatch: true,
             actionType: "Quick Action",
@@ -2120,7 +2214,8 @@ export function getDefaultGeneralAutomationRegistry()
                     title: localize('LA.dialogTitle.searchCaps'),
                     count: 1,
                     range,
-                    includeHidden: true
+                    includeHidden: true,
+                    warnHidden: false
                 });
 
                 if (!targets?.length)
@@ -2138,11 +2233,15 @@ export function getDefaultGeneralAutomationRegistry()
                     title: checkTitle,
                     sendToOwner: true,
                     sourceAction: "Search",
+                    extraData: { rollTypes: ['search'] },
                 });
 
                 if (!result?.completed)
                     return;
-                if (result.winner === reactorToken.actor)
+
+                const found = result.winner === reactorToken.actor;
+
+                if (found)
                 {
                     await api.removeEffectsByNameFromTokens({ tokens: [targetToken], effectNames: ["hidden"] });
                     ui.notifications.info(localizeFormat('LA.notify.searchFound', { searcher: reactorToken.name, target: targetToken.name }));
@@ -2150,13 +2249,15 @@ export function getDefaultGeneralAutomationRegistry()
                 }
                 else
                     await actionFX.queueActionFx(() => actionFX.playSearchFailFX(targetToken), targetToken, 'search');
+
+                await api.handleTrigger('onSearch', { triggeringToken: reactorToken, target: targetToken, hitTokens: [targetToken], found });
             }
         }
 
     };
 
     builtInDefaults["Mount"] = {
-        category: "General",
+        category: "LA - General",
         triggers: ["onActivation", "onStatusRemoved"],
         triggerDescription: "Manual / dismount.",
         effectDescription: "Pilot mounts mech.",
@@ -2251,7 +2352,7 @@ export function getDefaultGeneralAutomationRegistry()
     };
 
     builtInDefaults["Jockey"] = {
-        category: "General",
+        category: "LA - General",
         triggers: ["onActivation"],
         actionType: "Full Action",
         onlyOnSourceMatch: true,
@@ -2340,7 +2441,7 @@ export function getDefaultGeneralAutomationRegistry()
     };
 
     builtInDefaults["Boost"] = {
-        category: "General",
+        category: "LA - General",
         triggers: ["onActivation"],
         triggerDescription: "You use the Boost action",
         effectDescription: "Increases your movement cap by your SPEED",
@@ -2362,7 +2463,7 @@ export function getDefaultGeneralAutomationRegistry()
     };
 
     builtInDefaults["Overcharge"] = {
-        category: "General",
+        category: "LA - General",
         triggers: ["onActivation"],
         actionType: "Free",
         onlyOnSourceMatch: true,
@@ -2380,7 +2481,7 @@ export function getDefaultGeneralAutomationRegistry()
     builtInDefaults["Fragment Signal (NPC)"] = builtInDefaults["Fragment Signal"];
 
     builtInDefaults["Overcharge (NPC)"] = {
-        category: "General",
+        category: "LA - General",
         triggers: ["onActivation"],
         onlyOnSourceMatch: true,
         triggerSelf: true,

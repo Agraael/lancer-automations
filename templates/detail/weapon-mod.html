@@ -1,0 +1,7 @@
+<div class="la-mod-block la-weapon-mod{{#if hasDetail}} is-expandable{{/if}}">
+    <div class="la-dp-mod-head">
+        <span>MOD · {{{name}}}</span>
+        {{#if hasDetail}}<span class="la-mod-toggle">▶</span>{{/if}}
+    </div>
+    {{#if hasDetail}}<div class="la-mod-body" style="display:none">{{{actions}}}{{#if effect}}<div class="la-dp-mod-text">{{{effect}}}</div>{{/if}}{{#if tags}}<div class="la-dp-mod-tags">{{#each tags}}<span class="la-dp-mod-tag">{{{this}}}</span>{{/each}}</div>{{/if}}</div>{{/if}}
+</div>

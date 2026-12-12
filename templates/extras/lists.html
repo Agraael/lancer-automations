@@ -1,0 +1,73 @@
+
+            <div class="lancer-dialog-header">
+                <div class="lancer-dialog-title">EXTRAS</div>
+                <div class="lancer-dialog-subtitle">Manage extras on {{{targetName}}}{{#if isItem}} (item){{/if}}. Only entries created via this dialog are listed.</div>
+            </div>
+            <div class="la-extras-lists">
+                <div>
+                    <div class="la-extras-head">
+                        <div class="la-extras-title">Extra Actions</div>
+                        <button class="la-extras-act-new la-extras-new-btn" type="button"><i class="fas fa-plus"></i> New</button>
+                    </div>
+                    <div class="lancer-scroll la-extras-list is-actions">{{#each actions}}
+                <div class="la-tah-pick la-extras-entry la-extras-row">
+                    {{{icon}}}
+                    <span class="la-extras-name">{{{name}}} <span class="la-extras-dim">[{{{activation}}}]</span></span>
+                    {{{state}}}
+                    {{{tierGate}}}
+                    {{#if resetable}}<span class="la-extras-reset-action la-extras-tool" data-name="{{key}}" title="Reset"><i class="fas fa-undo"></i></span>{{/if}}
+                    <span class="la-extras-modify-action la-extras-tool" data-name="{{key}}" title="Modify"><i class="fas fa-pen"></i></span>
+                    <span class="la-extras-remove-action la-extras-tool is-danger" data-name="{{key}}" title="Remove"><i class="fas fa-trash"></i></span>
+                </div>{{else}}<div class="la-extras-empty">No actions added via this dialog.</div>{{/each}}</div>
+                </div>
+                {{#if combat.length}}
+                <div>
+                    <div class="la-extras-title">Action Combat</div>
+                    <div class="lancer-scroll la-extras-list is-combat">{{#each combat}}
+                <div class="la-tah-pick la-extras-entry la-extras-row{{#if hasOverlay}} is-marked{{/if}}">
+                    <span class="la-extras-name">{{{name}}}{{#if host}} <span class="la-extras-dim">{{{host}}}</span>{{/if}}</span>
+                    {{#if hasOverlay}}<span class="la-extras-tag">{{{overlay}}}</span>{{/if}}
+                    <span class="la-extras-edit-overlay la-extras-tool" data-item-id="{{itemId}}" data-name="{{key}}" title="Attack / damage"><i class="fas fa-pen"></i></span>
+                    {{#if hasOverlay}}<span class="la-extras-remove-overlay la-extras-tool is-danger" data-item-id="{{itemId}}" data-name="{{key}}" title="Remove combat"><i class="fas fa-trash"></i></span>{{/if}}
+                </div>{{/each}}</div>
+                </div>{{/if}}
+                <div>
+                    <div class="la-extras-head">
+                        <div class="la-extras-title">Extra Deployment Actors</div>
+                        <button class="la-extras-dep-new la-extras-new-btn" type="button"><i class="fas fa-plus"></i> Add</button>
+                    </div>
+                    <div class="lancer-scroll la-extras-list is-deps">{{#each depActors}}
+                <div class="la-extras-entry">
+                    <div class="la-tah-pick la-extras-row">
+                        {{{icon}}}
+                        <span class="la-extras-name">{{{name}}}</span>
+                        <label class="la-extras-field" title="Range override">R<input type="number" class="la-extras-dep-range" data-uuid="{{key}}" value="{{{range}}}" min="0" max="99"></label>
+                        <label class="la-extras-field" title="Count override">C<input type="number" class="la-extras-dep-count" data-uuid="{{key}}" value="{{{count}}}" min="1" max="20"></label>
+                        {{{tierGate}}}
+                        <span class="la-extras-remove-dep la-extras-tool is-danger" data-uuid="{{key}}" title="Remove"><i class="fas fa-trash"></i></span>
+                    </div>
+                    {{{ownEconomy}}}
+                </div>{{/each}}{{#each depLids}}
+                <div class="la-extras-entry is-marked" title="{{key}}">
+                    <div class="la-tah-pick la-extras-row">
+                        {{{icon}}}
+                        <span class="la-extras-name">{{{name}}}</span>
+                        {{#if custom}}<span class="la-extras-tag">{{{@root.customLabel}}}</span>{{/if}}
+                        <label class="la-extras-field" title="Range override">R<input type="number" class="la-extras-dep-lid-range" data-lid="{{key}}" value="{{{range}}}" min="0" max="99"></label>
+                        <label class="la-extras-field" title="Count override">C<input type="number" class="la-extras-dep-lid-count" data-lid="{{key}}" value="{{{count}}}" min="1" max="20"></label>
+                        {{{tierGate}}}
+                        {{#if custom}}<span class="la-extras-modify-dep-spec la-extras-tool" data-lid="{{key}}" title="Modify"><i class="fas fa-pen"></i></span>{{/if}}
+                        <span class="la-extras-remove-dep-lid la-extras-tool is-danger" data-lid="{{key}}" title="Remove"><i class="fas fa-trash"></i></span>
+                    </div>
+                    {{{ownEconomy}}}
+                </div>{{/each}}{{#unless hasDeps}}<div class="la-extras-empty">No deployables added via this dialog.</div>{{/unless}}</div>
+                    <div class="la-extras-dep-drop">Drop a deployable actor here to add it.</div>
+                </div>
+                <div>
+                    <div class="la-extras-head">
+                        <div class="la-extras-title">Extra Resources</div>
+                        <button class="la-extras-bar-new la-extras-new-btn" type="button"><i class="fas fa-plus"></i> Add</button>
+                    </div>
+                    {{{bars}}}
+                </div>
+            </div>

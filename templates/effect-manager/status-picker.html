@@ -1,0 +1,16 @@
+<div class="lancer-dialog-header te-picker-header">
+    <h1 class="lancer-dialog-title">PICK STATUS</h1>
+    <p class="lancer-dialog-subtitle">Click to toggle. Multiple can be selected.</p>
+</div>
+<div class="te-status-pick-scroll">
+    <div class="te-status-pick-grid">
+        {{#each statuses}}
+        <div class="lancer-status-entry te-status-pick-entry{{#if selected}} selected{{/if}}" data-id="{{id}}" title="{{label}}" style="border-color: {{#if selected}}var(--primary-color){{else}}transparent{{/if}};">
+            <div class="te-status-pick-icon">
+                <img src="{{icon}}" width="32" height="32" class="te-status-pick-img">
+            </div>
+            <span class="te-status-pick-label">{{label}}</span>
+        </div>
+        {{/each}}
+    </div>
+</div>

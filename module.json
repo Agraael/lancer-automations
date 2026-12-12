@@ -1,7 +1,7 @@
 {
     "id": "lancer-automations",
     "title": "Lancer Automations",
-    "version": "4.8.6",
+    "version": "4.12.0",
     "description": "Big ol' module containing many automations for lancer.",
     "socket": true,
     "documentTypes": {
@@ -30,7 +30,7 @@
     "license": "LICENSE",
     "readme": "https://agraael.github.io/lancer-automations/",
     "manifest": "https://github.com/Agraael/lancer-automations/releases/latest/download/module.json",
-    "download": "https://github.com/Agraael/lancer-automations/releases/download/4.8.6/module.zip",
+    "download": "https://github.com/Agraael/lancer-automations/releases/download/4.12.0/module.zip",
     "esmodules": [
         "scripts/combat/overwatch.js",
         "scripts/main.js",
@@ -53,7 +53,14 @@
         "styles/battelog.css",
         "styles/seasonal.css",
         "styles/uplink.css",
-        "styles/carousel.css"
+        "styles/carousel.css",
+        "styles/import-export.css",
+        "styles/automation-dialogs.css",
+        "styles/workshop.css",
+        {
+            "src": "styles/injected.css",
+            "layer": null
+        }
     ],
     "compatibility": {
         "minimum": "13.351",
@@ -152,11 +159,17 @@
             },
             {
                 "id": "jb2a_patreon",
-                "type": "module"
+                "type": "module",
+                "compatibility": {
+                    "minimum": "0.9.3"
+                }
             },
             {
                 "id": "JB2A_DnD5e",
-                "type": "module"
+                "type": "module",
+                "compatibility": {
+                    "minimum": "0.8.4"
+                }
             },
             {
                 "id": "force-client-settings",

@@ -6,9 +6,10 @@ import { MODULE_ID } from '../tools/constants.js';
 export const ELEV_TILT_KEYBINDS = [
     { id: 'elevationUp', name: 'Area/Token: Elevation Up', key: 'KeyE' },
     { id: 'elevationDown', name: 'Area/Token: Elevation Down', key: 'KeyQ' },
-    { id: 'lineTiltUp', name: 'Line: Tilt End Up', key: 'KeyW' },
-    { id: 'lineTiltDown', name: 'Line: Tilt End Down', key: 'KeyS' },
+    { id: 'lineTiltUp', name: 'Line: Tilt End Up / Cone: Aim Up', key: 'KeyW' },
+    { id: 'lineTiltDown', name: 'Line: Tilt End Down / Cone: Aim Down', key: 'KeyS' },
     { id: 'resetShape', name: 'Area: Reset elevation offset + rotation + tilt', key: 'KeyZ' },
+    { id: 'toggleSideView', name: 'Area: Side view (tap: on/off, hold: only while held)', key: 'KeyV' },
 ];
 
 export const TAH_NAV_KEYBINDS = [
@@ -40,9 +41,9 @@ export function registerElevTiltKeybindings()
     }
 }
 
-export function eventMatchesKeybind(event, actionId)
+export function eventMatchesKeybind(event, actionId, namespace = MODULE_ID)
 {
-    for (const binding of (game.keybindings.get(MODULE_ID, actionId) ?? []))
+    for (const binding of (game.keybindings.get(namespace, actionId) ?? []))
     {
         const modifiers = binding.modifiers ?? [];
         if (binding.key === event.code

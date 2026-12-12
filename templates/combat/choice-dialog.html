@@ -1,0 +1,22 @@
+
+        <div class="lancer-dialog-header">
+            <div class="lancer-dialog-title">{{{titleHtml}}}</div>
+            <div class="lancer-dialog-subtitle">{{{subtitle}}}</div>
+        </div>
+        <div class="lancer-dialog-body la-pickdlg">
+            <div class="la-selection-validation-msg"></div>
+            <div class="la-pickdlg-hint"><i class="fas fa-mouse-pointer"></i> {{{hint}}}</div>
+            <div class="la-choice-list la-pickdlg-list">
+                {{#each choices}}
+                    <div class="la-choice-item la-pickdlg-row{{#unless selectable}} unselectable{{#if destroyed}} is-destroyed{{/if}}{{/unless}}" data-idx="{{id}}">
+                        <img{{#if svg}} class="la-pickdlg-img la-hud-icon--{{#if white}}white{{else}}dark{{/if}}"{{else}} class="la-pickdlg-img"{{/if}} src="{{{img}}}">
+                        <div class="la-pickdlg-text">
+                            <div class="la-pickdlg-label">{{{labelHtml}}}</div>
+                            <span class="la-pickdlg-sub">{{{sublabel}}}</span>
+                        </div>
+                        <i class="fas fa-check selection-check"></i>
+                    </div>
+                {{/each}}
+            </div>
+        </div>
+    

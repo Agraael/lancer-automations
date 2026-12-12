@@ -69,7 +69,7 @@ The **Extra Bars** section of Token Config → Resources adds your own bars belo
 
 - a **value** and **max** that are either typed in (manual) or read from an actor data path,
 - **segmented** (a settable number of pips) or continuous fill,
-- a **label**, **width %**, **new line / same line** layout, **color**, and **icon**,
+- a **label**, **width %**, **new line / same line / strip under the bars** layout, **color**, and **icon**,
 - a **visibility** (owner / scanned / all),
 - a **show-label-in-hint** toggle (label next to the icon in the hint),
 - optional **floating-text + sound** on change,
@@ -160,7 +160,7 @@ With **`allowHalfSizeTokens`** on, a size-0.5 actor's token takes up half a grid
 | **Auto-Injected Bar Width (%)** | Default width % for auto-injected bars, each on its own line. |
 | **Auto-Injected Bar Audio/Text Feedback** | Default audio + floating text on value changes for auto-injected bars. |
 | **Auto-add Custom Flag Bars (Alt Sheets)** | With Annoying's Alternative Sheets: fraction flags render as token bars, value flags as TAH counters. |
-| **Auto-add Bond XP Bar** | Cyan XP bar on bonded pilot tokens. Not listed in the hover popup resources. |
+| **Auto-add Bond XP Bar** | Cyan XP strip under the bars on bonded pilot tokens. Not listed in the hover popup resources. |
 | **Hover Delay (ms)** | Delay before the popup appears. |
 | **Popup Scale** | Size of the popup, independent of token size and zoom. |
 | **Show for Controlled Token** | Show the popup for the token you control. |

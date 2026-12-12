@@ -1,0 +1,19 @@
+<div class="te-effect-item">
+    <div class="te-effect-info">
+        <img src="{{img}}" width="24" height="24" class="te-manage-icon">
+        <span>{{{name}}}</span>
+        <span class="te-manage-duration">({{duration}})</span>
+        {{#if hasTrigger}}<span class="te-manage-trigger">[{{{trigger}}}]</span>{{/if}}
+        {{#if stack}}<span class="te-manage-stack">x{{stack}}</span>{{/if}}
+    </div>
+    <div class="te-manage-actions">
+        {{{tierGate}}}
+        {{#if stack}}
+        <div class="te-stack-ctrl">
+            <i class="fas fa-minus stack-btn" data-action="dec"></i>
+            <i class="fas fa-plus stack-btn" data-action="inc"></i>
+        </div>
+        {{/if}}
+        <div class="te-delete-btn" title="Remove"><i class="fas fa-trash"></i></div>
+    </div>
+</div>

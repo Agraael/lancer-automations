@@ -1,4 +1,4 @@
-/* global $, game, ui, Dialog, FilePicker, fromUuid, fromUuidSync */
+/* global $, game, ui, FilePicker, fromUuid, fromUuidSync */
 
 import {
     addExtraActions,
@@ -23,6 +23,8 @@ import { addExtraBar, removeExtraBar, getExtraBars } from '../tah/tokenStatBar.j
 import { isWhiteIcon } from '../tah/item-helpers.js';
 import { tierGateControl, bindTierGate, tierGateApplies, readTierGate } from './tier-gate.js';
 import { ownEconomyControls, bindOwnEconomy, readOwnEconomy } from './deployable-settings.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 const ACTIVATIONS = ['Quick', 'Full', 'Free', 'Reaction', 'Protocol', 'Quick Tech', 'Full Tech', 'Invade'];
 
@@ -31,17 +33,12 @@ function iconHtml(img, size = 22)
     if (!img)
         return '';
 
-    const filter = isWhiteIcon(img) ? 'invert(1)' : 'none';
-    const safe = escAttr(img);
-    return `<img src="${safe}" onerror="this.onerror=null;this.src='icons/svg/dice-target.svg';" style="width:${size}px;height:${size}px;filter:${filter};vertical-align:middle;flex-shrink:0;border:none;">`;
+    return renderLATemplateSync('extras/icon.html', { src: img, size, white: isWhiteIcon(img) });
 }
 
 const DEPLOYABLE_TYPES = ['Deployable', 'Drone', 'Mine'];
 const SPEC_STATS = [['hp', 'HP', '5'], ['size', 'Size', '0.5'], ['armor', 'Armor', '0'], ['evasion', 'Evasion', '10'], ['edef', 'E-Def', '10'], ['save', 'Save', '10'], ['heatcap', 'Heat Cap', '0'], ['speed', 'Speed', '0']];
 const SPEC_ACTIVATIONS = [['activation', 'Activate'], ['deactivation', 'Deactivate'], ['recall', 'Recall'], ['redeploy', 'Redeploy']];
-const SPEC_BOX = 'margin-top:6px;padding:6px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 4%);font-size:0.8em;';
-const SPEC_BUTTON = 'background:var(--primary-color);color:#fff;border:none;padding:4px 14px;cursor:pointer;font-size:0.85em;font-weight:bold;';
-const SPEC_SMALL_BUTTON = 'background:transparent;color:var(--la-ink-dim);border:1px solid var(--la-edge);padding:3px 8px;cursor:pointer;font-size:0.78em;white-space:nowrap;';
 
 function specActivationValue(value)
 {
@@ -82,57 +79,40 @@ const COMBAT_TAGS = [
     ['tg_inaccurate', 'Inaccurate', 'attack'],
 ];
 
+const combatRowHtml = (kind, value, type, types, extra) => renderLATemplateSync('extras/combat-row.html', {
+    kind,
+    value,
+    options: types.map(name => ({ name, selected: name === type })),
+    ...extra,
+});
+
 function dmgRowHtml(dmgAmount = '', type = 'Kinetic')
 {
-    const opts = DAMAGE_TYPES.map(dt => `<option${dt === type ? ' selected' : ''}>${dt}</option>`).join('');
-    return `<div class="la-extras-dmg-row" style="display:flex;align-items:center;gap:6px;">
-        <input type="text" class="la-extras-act-dmgval" value="${escAttr(dmgAmount)}" placeholder="1d6" style="width:60px;height:22px;">
-        <select class="la-extras-act-dmgtype" style="height:22px;">${opts}</select>
-        <span class="la-extras-dmg-del" title="Remove" style="cursor:pointer;color:#a33;padding:0 4px;"><i class="fas fa-times"></i></span>
-    </div>`;
+    return combatRowHtml('dmg', dmgAmount, type, DAMAGE_TYPES, { inputType: 'text', placeholder: '1d6', wide: true });
 }
 
 function rangeRowHtml(rangeValue = '', type = 'Range')
 {
-    const opts = RANGE_TYPES.map(rt => `<option${rt === type ? ' selected' : ''}>${rt}</option>`).join('');
-    return `<div class="la-extras-range-row" style="display:flex;align-items:center;gap:6px;">
-        <input type="number" class="la-extras-act-rangeval" value="${escAttr(rangeValue)}" placeholder="&mdash;" style="width:44px;height:22px;">
-        <select class="la-extras-act-rangetype" style="height:22px;">${opts}</select>
-        <span class="la-extras-range-del" title="Remove" style="cursor:pointer;color:#a33;padding:0 4px;"><i class="fas fa-times"></i></span>
-    </div>`;
+    return combatRowHtml('range', rangeValue, type, RANGE_TYPES, { inputType: 'number', placeholder: '&mdash;', wide: false });
 }
 
 function renderExtraBarsSection(target)
 {
-    const bars = getExtraBars(target) || [];
-    const settingOn = !!getModuleSetting('tokenStatBar');
+    const rows = (getExtraBars(target) || []).map((record) =>
+    {
+        const entry = record.entry ?? {};
+        const valueSource = entry.valueSource ?? {};
+        const maxSource = entry.maxSource ?? {};
+        return {
+            id: record.id,
+            label: entry.label || '(unnamed)',
+            swatch: entry.color?.stops?.[0] || '#888888',
+            summary: `${valueSource.kind === 'path' ? (valueSource.path || '?') : (valueSource.value ?? 0)} / ${maxSource.kind === 'path' ? (maxSource.path || '?') : (maxSource.value ?? 1)}`,
+            tierGate: tierGateApplies(target) ? tierGateControl(entry.tier, `data-bar-id="${escAttr(record.id)}"`) : '',
+        };
+    });
 
-    const rows = bars.length
-        ? bars.map((record) =>
-        {
-            const entry = record.entry ?? {};
-            const label = entry.label || '(unnamed)';
-            const swatch = entry.color?.stops?.[0] || '#888888';
-            const valueSource = entry.valueSource ?? {};
-            const maxSource = entry.maxSource ?? {};
-            const summary = `${valueSource.kind === 'path' ? (valueSource.path || '?') : (valueSource.value ?? 0)} / ${maxSource.kind === 'path' ? (maxSource.path || '?') : (maxSource.value ?? 1)}`;
-            return `
-                <div class="la-tah-pick" style="padding:4px 8px;display:flex;align-items:center;gap:8px;background:var(--la-plate);border-left:3px solid ${swatch};">
-                    <span style="width:12px;height:12px;background:${swatch};border:1px solid rgba(0,0,0,0.4);border-radius:2px;flex-shrink:0;"></span>
-                    <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${label}
-                        <span style="color:var(--la-ink-dim);font-size:0.85em;margin-left:6px;">${summary}</span>
-                    </span>
-                    ${tierGateApplies(target) ? tierGateControl(entry.tier, `data-bar-id="${escAttr(record.id)}"`) : ''}
-                    <span class="la-extras-remove-bar" data-id="${escAttr(record.id)}" title="Remove" style="cursor:pointer;color:#a33;padding:2px 6px;"><i class="fas fa-trash"></i></span>
-                </div>`;
-        }).join('')
-        : '<div style="padding:8px;text-align:center;color:var(--la-ink-dim);font-size:0.82em;font-style:italic;">No extra bars linked here.</div>';
-
-    const hint = settingOn ? '' : '<div style="margin-top:4px;padding:6px 8px;background:rgba(200,120,40,0.1);border-left:2px solid #c87828;font-size:0.78em;color:var(--la-ink-dim);">Custom Token Stat Bars are disabled. Enable them in module settings to render these on tokens. Data is still saved.</div>';
-    return `
-        <div class="lancer-scroll" style="margin-top:4px;max-height:140px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${rows}</div>
-        ${hint}
-    `;
+    return renderLATemplateSync('extras/bars.html', { rows, settingOn: !!getModuleSetting('tokenStatBar') });
 }
 
 /** @returns {void} */
@@ -178,36 +158,33 @@ export function openExtrasDialog(target)
             const parts = [];
 
             if (tags.some((/** @type {any} */ tag) => tag.lid === 'tg_loading'))
-                parts.push(action.loaded === false ? '<span style="color:#c33;">⬡</span>' : '<span style="color:#3a9e6e;">⬢</span>');
+                parts.push(action.loaded === false ? { ok: false, text: '⬡' } : { ok: true, text: '⬢' });
 
             if (tags.some((/** @type {any} */ tag) => tag.lid === 'tg_recharge'))
-            {
-                const charged = action.charged !== false;
-                parts.push(`<span style="color:${charged ? '#3a9e6e' : '#c33'};">⟳${action.recharge ?? ''}</span>`);
-            }
+                parts.push({ ok: action.charged !== false, text: `⟳${action.recharge ?? ''}` });
 
             if (tags.some((/** @type {any} */ tag) => tag.lid === 'tg_limited'))
             {
                 const usesValue = action.uses?.value ?? 0;
                 const usesMax = action.uses?.max ?? 0;
-                parts.push(`<span style="color:${usesValue <= 0 ? '#c33' : '#3a9e6e'};">${usesValue}/${usesMax}</span>`);
+                parts.push({ ok: usesValue > 0, text: `${usesValue}/${usesMax}` });
             }
 
             if (tags.some((/** @type {any} */ tag) => tag.lid === 'tg_turn'))
             {
                 const perTurnValue = action.usesPerTurn?.value ?? 0;
                 const perTurnMax = action.usesPerTurn?.max ?? 0;
-                parts.push(`<span style="color:${perTurnValue <= 0 ? '#c33' : '#3a9e6e'};" title="Per turn">↻${perTurnValue}/${perTurnMax}T</span>`);
+                parts.push({ ok: perTurnValue > 0, text: `↻${perTurnValue}/${perTurnMax}T`, title: 'Per turn' });
             }
 
             if (tags.some((/** @type {any} */ tag) => tag.lid === 'tg_round'))
             {
                 const perRoundValue = action.usesPerRound?.value ?? 0;
                 const perRoundMax = action.usesPerRound?.max ?? 0;
-                parts.push(`<span style="color:${perRoundValue <= 0 ? '#c33' : '#3a9e6e'};" title="Per round">↻${perRoundValue}/${perRoundMax}R</span>`);
+                parts.push({ ok: perRoundValue > 0, text: `↻${perRoundValue}/${perRoundMax}R`, title: 'Per round' });
             }
 
-            return parts.length ? `<span style="font-size:0.82em;margin-right:4px;">${parts.join(' ')}</span>` : '';
+            return parts.length ? renderLATemplateSync('extras/state.html', { parts }) : '';
         };
 
         const hasResetable = (/** @type {any} */ action) =>
@@ -218,64 +195,48 @@ export function openExtrasDialog(target)
 
         const showTier = tierGateApplies(target);
 
-        const actionRows = uiActions.length
-            ? uiActions.map((/** @type {any} */ action) => `
-                <div class="la-tah-pick" style="padding:4px 8px;display:flex;align-items:center;gap:8px;background:var(--la-plate);border-left:3px solid transparent;">
-                    ${iconHtml(action.icon || 'icons/svg/dice-target.svg', 22)}
-                    <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${action.name} <span style="color:var(--la-ink-dim);font-size:0.85em;">[${action.activation || ''}]</span></span>
-                    ${stateBadge(action)}
-                    ${showTier ? tierGateControl(action.tier, `data-action-name="${escAttr(action.name)}"`) : ''}
-                    ${hasResetable(action) ? `<span class="la-extras-reset-action" data-name="${escAttr(action.name)}" title="Reset" style="cursor:pointer;color:var(--la-ink-dim);padding:2px 6px;"><i class="fas fa-undo"></i></span>` : ''}
-                    <span class="la-extras-modify-action" data-name="${escAttr(action.name)}" title="Modify" style="cursor:pointer;color:var(--la-ink-dim);padding:2px 6px;"><i class="fas fa-pen"></i></span>
-                    <span class="la-extras-remove-action" data-name="${escAttr(action.name)}" title="Remove" style="cursor:pointer;color:#a33;padding:2px 6px;"><i class="fas fa-trash"></i></span>
-                </div>`).join('')
-            : '<div style="padding:8px;text-align:center;color:var(--la-ink-dim);font-size:0.82em;font-style:italic;">No actions added via this dialog.</div>';
+        const actions = uiActions.map((/** @type {any} */ action) => ({
+            icon: iconHtml(action.icon || 'icons/svg/dice-target.svg', 22),
+            name: action.name,
+            key: action.name,
+            activation: action.activation || '',
+            state: stateBadge(action),
+            tierGate: showTier ? tierGateControl(action.tier, `data-action-name="${escAttr(action.name)}"`) : '',
+            resetable: hasResetable(action),
+        }));
 
-        const depRowsUuid = uiMarkerUuids.map((/** @type {string} */ uuid) =>
+        const depActors = uiMarkerUuids.map((/** @type {string} */ uuid) =>
         {
             const actor = /** @type {any} */ (fromUuidSync(uuid));
-            const name = actor?.name ?? '(missing)';
-            const img = actor?.img ?? 'icons/svg/hazard.svg';
             const opts = getExtraDeployableOpts(target, uuid) || {};
-            return `
-                <div style="background:var(--la-plate);border-left:3px solid transparent;">
-                    <div class="la-tah-pick" style="padding:4px 8px;display:flex;align-items:center;gap:8px;">
-                        ${iconHtml(img, 22)}
-                        <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${name}</span>
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Range override">R<input type="number" class="la-extras-dep-range" data-uuid="${escAttr(uuid)}" value="${opts.range ?? ''}" min="0" max="99" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Count override">C<input type="number" class="la-extras-dep-count" data-uuid="${escAttr(uuid)}" value="${opts.count ?? ''}" min="1" max="20" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        ${showTier ? tierGateControl(opts.tier, `data-uuid="${escAttr(uuid)}"`) : ''}
-                        <span class="la-extras-remove-dep" data-uuid="${escAttr(uuid)}" title="Remove" style="cursor:pointer;color:#a33;padding:2px 6px;"><i class="fas fa-trash"></i></span>
-                    </div>
-                    ${ownEconomyControls(opts, `data-key="${escAttr(uuid)}"`)}
-                </div>`;
-        }).join('');
+            return {
+                key: uuid,
+                icon: iconHtml(actor?.img ?? 'icons/svg/hazard.svg', 22),
+                name: actor?.name ?? '(missing)',
+                range: opts.range ?? '',
+                count: opts.count ?? '',
+                tierGate: showTier ? tierGateControl(opts.tier, `data-uuid="${escAttr(uuid)}"`) : '',
+                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(uuid)}"`),
+            };
+        });
 
         const specsByLid = new Map(getDeployableSpecs(target).map((/** @type {any} */ spec) => [spec.lid, spec]));
 
-        const depRowsLid = uiMarkerLids.map((/** @type {any} */ lidEntry) =>
+        const depLids = uiMarkerLids.map((/** @type {any} */ lidEntry) =>
         {
             const opts = getExtraDeployableOpts(target, lidEntry.lid) || {};
             const spec = specsByLid.get(lidEntry.lid);
-            const img = spec?.img || lidEntry.img || 'icons/svg/hazard.svg';
-            return `
-                <div style="background:var(--la-plate);border-left:3px solid var(--primary-color);" title="${escAttr(lidEntry.lid)}">
-                    <div class="la-tah-pick" style="padding:4px 8px;display:flex;align-items:center;gap:8px;">
-                        ${iconHtml(img, 22)}
-                        <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${spec ? escAttr(spec.name ?? lidEntry.name) : lidEntry.name}</span>
-                        ${spec ? `<span style="font-size:0.78em;color:var(--primary-color);text-transform:uppercase;">${localize('LA.extras.custom')}</span>` : ''}
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Range override">R<input type="number" class="la-extras-dep-lid-range" data-lid="${escAttr(lidEntry.lid)}" value="${opts.range ?? ''}" min="0" max="99" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.78em;color:var(--la-ink-dim);display:flex;align-items:center;gap:2px;" title="Count override">C<input type="number" class="la-extras-dep-lid-count" data-lid="${escAttr(lidEntry.lid)}" value="${opts.count ?? ''}" min="1" max="20" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        ${showTier ? tierGateControl(opts.tier, `data-lid="${escAttr(lidEntry.lid)}"`) : ''}
-                        ${spec ? `<span class="la-extras-modify-dep-spec" data-lid="${escAttr(lidEntry.lid)}" title="Modify" style="cursor:pointer;color:var(--la-ink-dim);padding:2px 6px;"><i class="fas fa-pen"></i></span>` : ''}
-                        <span class="la-extras-remove-dep-lid" data-lid="${escAttr(lidEntry.lid)}" title="Remove" style="cursor:pointer;color:#a33;padding:2px 6px;"><i class="fas fa-trash"></i></span>
-                    </div>
-                    ${ownEconomyControls(opts, `data-key="${escAttr(lidEntry.lid)}"`)}
-                </div>`;
-        }).join('');
-
-        const depRows = (depRowsUuid + depRowsLid)
-            || '<div style="padding:8px;text-align:center;color:var(--la-ink-dim);font-size:0.82em;font-style:italic;">No deployables added via this dialog.</div>';
+            return {
+                key: lidEntry.lid,
+                icon: iconHtml(spec?.img || lidEntry.img || 'icons/svg/hazard.svg', 22),
+                name: spec ? escAttr(spec.name ?? lidEntry.name) : lidEntry.name,
+                custom: !!spec,
+                range: opts.range ?? '',
+                count: opts.count ?? '',
+                tierGate: showTier ? tierGateControl(opts.tier, `data-lid="${escAttr(lidEntry.lid)}"`) : '',
+                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(lidEntry.lid)}"`),
+            };
+        });
 
         const overlayHosts = isItem
             ? [target]
@@ -284,7 +245,7 @@ export function openExtrasDialog(target)
                 ...[...(target.items ?? [])].filter((/** @type {any} */ ownedItem) => (ownedItem.system?.actions ?? []).length),
             ];
 
-        const nativeActionRows = overlayHosts.flatMap((/** @type {any} */ hostItem) =>
+        const combat = overlayHosts.flatMap((/** @type {any} */ hostItem) =>
         {
             const overlays = getActionOverlays(hostItem);
 
@@ -293,190 +254,58 @@ export function openExtrasDialog(target)
                 ? [{ name: target.name, activation: target.system.activation }]
                 : [];
 
-            return [...ownActivation, ...(hostItem.system?.actions ?? [])].map((/** @type {any} */ action) =>
-            {
-                const overlay = overlays[action.name];
-
-                const mark = overlay
-                    ? `<span style="font-size:0.78em;color:var(--primary-color);text-transform:uppercase;">${overlay.laCombat}</span>`
-                    : '';
-
-                return `
-                <div class="la-tah-pick" style="padding:4px 8px;display:flex;align-items:center;gap:8px;background:var(--la-plate);border-left:3px solid ${overlay ? 'var(--primary-color)' : 'transparent'};">
-                    <span style="flex:1;font-size:0.9em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${action.name}${isItem ? '' : ` <span style="color:var(--la-ink-dim);font-size:0.85em;">${hostItem.name}</span>`}</span>
-                    ${mark}
-                    <span class="la-extras-edit-overlay" data-item-id="${escAttr(hostItem.id)}" data-name="${escAttr(action.name)}" title="Attack / damage" style="cursor:pointer;color:var(--la-ink-dim);padding:2px 6px;"><i class="fas fa-pen"></i></span>
-                    ${overlay ? `<span class="la-extras-remove-overlay" data-item-id="${escAttr(hostItem.id)}" data-name="${escAttr(action.name)}" title="Remove combat" style="cursor:pointer;color:#a33;padding:2px 6px;"><i class="fas fa-trash"></i></span>` : ''}
-                </div>`;
-            });
-        }).join('');
-
-        const actOptions = ACTIVATIONS.map(activation => `<option value="${activation}">${activation}</option>`).join('');
+            return [...ownActivation, ...(hostItem.system?.actions ?? [])].map((/** @type {any} */ action) => ({
+                name: action.name,
+                key: action.name,
+                host: isItem ? '' : hostItem.name,
+                itemId: hostItem.id,
+                hasOverlay: !!overlays[action.name],
+                overlay: overlays[action.name]?.laCombat,
+            }));
+        });
 
         const depPickActors = (game.actors?.contents ?? [])
             .slice()
             .sort((/** @type {any} */ actorA, /** @type {any} */ actorB) => actorA.name.localeCompare(actorB.name));
 
-        const depActorRows = depPickActors.length
-            ? depPickActors.map((/** @type {any} */ actor) => `
-                <div class="la-extras-dep-pick-row" data-uuid="${escAttr(actor.uuid)}" data-name="${escAttr(actor.name)}" style="cursor:pointer;padding:4px 8px;display:flex;align-items:center;gap:8px;background:var(--la-plate);border-left:3px solid transparent;">
-                    ${iconHtml(actor.img, 20)}
-                    <span style="flex:1;font-size:0.85em;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${actor.name} <span style="color:var(--la-ink-dim);font-size:0.85em;">[${actor.type}]</span></span>
-                </div>`).join('')
-            : '<div style="padding:8px;text-align:center;color:var(--la-ink-dim);font-size:0.82em;font-style:italic;">No actors in world.</div>';
+        const drawerLabels = Object.fromEntries([
+            ['back', 'LA.extras.back'], ['close', 'LA.common.close'], ['name', 'LA.common.name'], ['detail', 'LA.extras.detailOptional'],
+            ['searchActors', 'LA.common.searchActors'], ['newDeployable', 'LA.extras.newDeployable'], ['specLid', 'LA.extras.specLidPlaceholder'],
+            ['specStats', 'LA.extras.specStats'], ['specActivation', 'LA.extras.specActivation'], ['specTags', 'LA.extras.specTags'],
+            ['specActions', 'LA.extras.specActions'], ['addAction', 'LA.extras.addAction'], ['specTier', 'LA.extras.specTier'],
+            ['paste', 'LA.extras.pastePlaceholder'], ['fillForm', 'LA.extras.fillForm'], ['pasteJson', 'LA.extras.pasteJson'],
+            ['copyJson', 'LA.extras.copyJson'], ['addDeployable', 'LA.extras.addDeployable'], ['label', 'LA.common.label'], ['value', 'LA.common.value'],
+        ].map(([key, id]) => [key, localize(id)]));
 
-        return `
-            <div class="lancer-dialog-header">
-                <div class="lancer-dialog-title">EXTRAS</div>
-                <div class="lancer-dialog-subtitle">Manage extras on ${target.name}${isItem ? ' (item)' : ''}. Only entries created via this dialog are listed.</div>
-            </div>
-            <div class="la-extras-lists" style="margin-top:10px;display:flex;flex-direction:column;gap:12px;">
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;">
-                        <div style="font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Extra Actions</div>
-                        <button class="la-extras-act-new" type="button" style="box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;line-height:1;padding:0 12px;font-size:0.82em;background:var(--primary-color);color:#fff;border:none;cursor:pointer;"><i class="fas fa-plus"></i> New</button>
-                    </div>
-                    <div class="lancer-scroll" style="margin-top:4px;max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${actionRows}</div>
-                </div>
-                ${nativeActionRows ? `
-                <div>
-                    <div style="font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Action Combat</div>
-                    <div class="lancer-scroll" style="margin-top:4px;max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${nativeActionRows}</div>
-                </div>` : ''}
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;">
-                        <div style="font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Extra Deployment Actors</div>
-                        <button class="la-extras-dep-new" type="button" style="box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;line-height:1;padding:0 12px;font-size:0.82em;background:var(--primary-color);color:#fff;border:none;cursor:pointer;"><i class="fas fa-plus"></i> Add</button>
-                    </div>
-                    <div class="lancer-scroll" style="margin-top:4px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${depRows}</div>
-                    <div class="la-extras-dep-drop" style="margin-top:6px;padding:8px;border:1px dashed var(--la-edge);text-align:center;font-size:0.82em;color:var(--la-ink-dim);">Drop a deployable actor here to add it.</div>
-                </div>
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;">
-                        <div style="font-size:0.78em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink-dim);font-weight:bold;">Extra Bars</div>
-                        <button class="la-extras-bar-new" type="button" style="box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;line-height:1;padding:0 12px;font-size:0.82em;background:var(--primary-color);color:#fff;border:none;cursor:pointer;"><i class="fas fa-plus"></i> Add</button>
-                    </div>
-                    ${renderExtraBarsSection(target)}
-                </div>
-            </div>
-            <div class="la-extras-drawer lancer-dialog-base" style="position:absolute;top:0;left:100%;margin-left:8px;width:300px;height:100%;box-sizing:border-box;padding:12px;overflow:hidden;display:flex;flex-direction:column;background:var(--la-plate);color:var(--la-ink);font-family:var(--font-primary);border:1px solid var(--la-edge);box-shadow:-6px 0 16px rgba(0,0,0,0.45);transform:translateX(-100%);opacity:0;pointer-events:none;transition:transform 0.28s ease, opacity 0.28s ease;z-index:5;">
-                <div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                    <div style="display:flex;align-items:center;">
-                        <span class="la-extras-drawer-back" title="${localize('LA.extras.back')}" style="display:none;cursor:pointer;color:var(--la-ink-dim);padding:0 6px 0 0;"><i class="fas fa-arrow-left"></i></span>
-                        <div class="la-extras-drawer-title" style="font-size:0.82em;text-transform:uppercase;letter-spacing:1px;color:var(--la-ink);font-weight:bold;">New Action</div>
-                    </div>
-                    <span class="la-extras-drawer-close" title="${localize('LA.common.close')}" style="cursor:pointer;color:var(--la-ink-dim);font-size:1.3em;line-height:1;padding:0 4px;">&times;</span>
-                </div>
-                <div class="la-extras-editor-action" style="flex:1 1 auto;min-height:0;flex-direction:column;">
-                    <div class="la-extras-action-fields" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:2px;">
-                    <div class="la-extras-act-basics">
-                    <div class="la-extras-act-grid" style="display:grid;grid-template-columns:34px 1fr 1fr;gap:6px;align-items:center;">
-                        <span class="la-extras-act-icon" title="Click to change icon" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${iconHtml(actIcon, 22)}</span>
-                        <input type="text" class="la-extras-act-name" placeholder="${localize('LA.common.name')}" style="height:26px;padding:2px 6px;font-size:0.9em;">
-                        <select class="la-extras-act-act" style="height:26px;padding:2px 6px;font-size:0.9em;">${actOptions}</select>
-                    </div>
-                    <textarea class="la-extras-act-detail" placeholder="${localize('LA.extras.detailOptional')}" rows="2" style="margin-top:4px;width:100%;font-size:0.85em;padding:4px;box-sizing:border-box;"></textarea>
-                    <div class="la-extras-act-limits" style="margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-                        <label style="font-size:0.82em;display:flex;align-items:center;gap:4px;"><input type="checkbox" class="la-extras-act-loading"> Loading</label>
-                        <label style="font-size:0.82em;display:flex;align-items:center;gap:4px;">Limited <input type="number" class="la-extras-act-uses" placeholder="—" min="1" max="99" style="width:46px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.82em;display:flex;align-items:center;gap:4px;">Recharge <input type="number" class="la-extras-act-recharge" placeholder="—" min="2" max="6" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.82em;display:flex;align-items:center;gap:4px;">Per Turn <input type="number" class="la-extras-act-perturn" placeholder="—" min="1" max="9" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        <label style="font-size:0.82em;display:flex;align-items:center;gap:4px;">Per Round <input type="number" class="la-extras-act-perround" placeholder="—" min="1" max="9" style="width:42px;height:22px;font-size:0.85em;"></label>
-                        ${showTier ? tierGateControl(null, 'data-role="act-add"') : ''}
-                    </div>
-                    </div>
-                    <div class="la-extras-overlay-note" style="display:none;margin-top:2px;padding:6px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 4%);font-size:0.8em;color:var(--la-ink-dim);">Attack or damage attached to this action. The action itself is untouched.</div>
-                    <div class="la-extras-combat" style="margin-top:6px;padding:6px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 4%);font-size:0.8em;">
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            <span style="color:var(--la-ink-dim);text-transform:uppercase;letter-spacing:0.5px;">Combat</span>
-                            <div class="la-extras-combat-seg" style="display:flex;flex:1;border:1px solid var(--la-edge);background:var(--la-plate);">
-                                ${COMBAT_MODES.map(([value, label], idx) => `<label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;padding:2px 0;cursor:pointer;${idx < COMBAT_MODES.length - 1 ? 'border-right:1px solid var(--la-edge);' : ''}"><input type="radio" name="la-extras-combat-mode" value="${value}"${value ? '' : ' checked'} style="position:absolute;opacity:0;pointer-events:none;">${label}</label>`).join('')}
-                            </div>
-                        </div>
-                        <div class="la-extras-combat-fields">
-                            <div class="la-extras-combat-attack" style="margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;">
-                                <label style="display:flex;align-items:center;gap:3px;">Acc<input type="number" class="la-extras-act-acc" value="0" style="width:38px;height:22px;"></label>
-                                <label style="display:flex;align-items:center;gap:3px;">Diff<input type="number" class="la-extras-act-diff" value="0" style="width:38px;height:22px;"></label>
-                                <label style="display:flex;align-items:center;gap:3px;">Bonus<input type="number" class="la-extras-act-atkbonus" value="0" style="width:38px;height:22px;"></label>
-                                <label style="margin-left:auto;display:flex;align-items:center;gap:3px;"><input type="checkbox" class="la-extras-act-melee"> Melee</label>
-                            </div>
-                            <div style="margin-top:5px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 6px;">
-                                ${COMBAT_TAGS.map(([lid, label, modes]) => `<label data-modes="${modes}" style="display:flex;align-items:center;gap:3px;"><input type="checkbox" class="la-extras-wtag" value="${lid}"> ${label}</label>`).join('')}
-                            </div>
-                            <div style="margin-top:5px;">
-                                <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--la-ink-dim);">Dmg</span><span class="la-extras-dmg-add" title="Add damage" style="cursor:pointer;color:var(--primary-color);"><i class="fas fa-plus"></i></span></div>
-                                <div class="la-extras-dmg-rows" style="margin-top:3px;display:flex;flex-direction:column;gap:3px;">${dmgRowHtml()}</div>
-                            </div>
-                            <div style="margin-top:5px;">
-                                <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--la-ink-dim);">Range</span><span class="la-extras-range-add" title="Add range" style="cursor:pointer;color:var(--primary-color);"><i class="fas fa-plus"></i></span></div>
-                                <div class="la-extras-range-rows" style="margin-top:3px;display:flex;flex-direction:column;gap:3px;">${rangeRowHtml()}</div>
-                            </div>
-                        </div>
-                    </div>
-                    </div>
-                    <div style="flex:0 0 auto;margin-top:8px;text-align:right;">
-                        <button class="la-extras-act-add" style="background:var(--primary-color);color:#fff;border:none;padding:4px 14px;cursor:pointer;font-size:0.85em;font-weight:bold;">Add Action</button>
-                    </div>
-                </div>
-                <div class="la-extras-editor-dep" style="display:none;flex:1 1 auto;min-height:0;flex-direction:column;">
-                    <input type="text" class="la-extras-dep-search" placeholder="${localize('LA.common.searchActors')}" style="flex:0 0 auto;width:100%;height:26px;padding:2px 8px;font-size:0.9em;box-sizing:border-box;">
-                    <div class="la-extras-dep-pick-list lancer-scroll" style="flex:1 1 auto;min-height:0;margin-top:6px;overflow-y:auto;display:flex;flex-direction:column;gap:1px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${depActorRows}</div>
-                    <button class="la-extras-dep-find-lid" type="button" style="flex:0 0 auto;margin-top:8px;width:100%;height:28px;padding:2px 10px;font-size:0.85em;background:var(--primary-color);color:#fff;border:none;cursor:pointer;"><i class="fas fa-rocket"></i> Add by LID</button>
-                    <button class="la-extras-dep-new-spec" type="button" style="flex:0 0 auto;margin-top:6px;width:100%;height:28px;padding:2px 10px;font-size:0.85em;background:var(--primary-color);color:#fff;border:none;cursor:pointer;"><i class="fas fa-plus"></i> ${localize('LA.extras.newDeployable')}</button>
-                </div>
-                <div class="la-extras-editor-depspec" style="display:none;flex:1 1 auto;min-height:0;flex-direction:column;">
-                    <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:2px;">
-                        <div style="display:grid;grid-template-columns:34px 1fr 1fr;gap:6px;align-items:center;">
-                            <span class="la-extras-spec-icon" title="Click to change icon" style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--la-edge);background:color-mix(in srgb, var(--la-plate), var(--la-ink) 6%);">${iconHtml('icons/svg/dice-target.svg', 22)}</span>
-                            <input type="text" class="la-extras-spec-name" placeholder="${localize('LA.common.name')}" style="height:26px;padding:2px 6px;font-size:0.9em;">
-                            <select class="la-extras-spec-type" style="height:26px;padding:2px 6px;font-size:0.9em;">${DEPLOYABLE_TYPES.map(type => `<option value="${type}">${type}</option>`).join('')}</select>
-                        </div>
-                        <input type="text" class="la-extras-spec-lid" placeholder="${localize('LA.extras.specLidPlaceholder')}" style="margin-top:4px;width:100%;height:22px;padding:2px 6px;font-size:0.78em;box-sizing:border-box;">
-                        <div style="${SPEC_BOX}">
-                            <div style="color:var(--la-ink-dim);text-transform:uppercase;letter-spacing:0.5px;">${localize('LA.extras.specStats')}</div>
-                            <div style="margin-top:5px;display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;">
-                                ${SPEC_STATS.map(([key, label, placeholder]) => `<label style="display:flex;align-items:center;justify-content:space-between;gap:3px;">${label}<input type="text" class="la-extras-spec-stat" data-key="${key}" placeholder="${placeholder}" style="width:${key === 'hp' ? 52 : 38}px;height:22px;"></label>`).join('')}
-                            </div>
-                        </div>
-                        <div style="${SPEC_BOX}">
-                            <div style="color:var(--la-ink-dim);text-transform:uppercase;letter-spacing:0.5px;">${localize('LA.extras.specActivation')}</div>
-                            <div style="margin-top:5px;display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;">
-                                ${SPEC_ACTIVATIONS.map(([key, label]) => `<span>${label}</span><select class="la-extras-spec-act" data-key="${key}" style="height:22px;">${key === 'activation' ? '' : '<option value="">—</option>'}${actOptions}</select>`).join('')}
-                            </div>
-                        </div>
-                        <textarea class="la-extras-spec-detail" placeholder="${localize('LA.extras.detailOptional')}" rows="3" style="margin-top:6px;width:100%;font-size:0.85em;padding:4px;box-sizing:border-box;"></textarea>
-                        <input type="text" class="la-extras-spec-tags" placeholder="${localize('LA.extras.specTags')}" style="margin-top:4px;width:100%;height:22px;padding:2px 6px;font-size:0.82em;box-sizing:border-box;">
-                        <div style="${SPEC_BOX}">
-                            <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--la-ink-dim);">${localize('LA.extras.specActions')}</span><span class="la-extras-spec-action-add" title="${localize('LA.extras.addAction')}" style="cursor:pointer;color:var(--primary-color);"><i class="fas fa-plus"></i></span></div>
-                            <div class="la-extras-spec-actions" style="margin-top:3px;display:flex;flex-direction:column;gap:3px;"></div>
-                        </div>
-                        <div class="la-extras-spec-own" style="margin-top:6px;"></div>
-                        ${showTier ? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;font-size:0.82em;"><span style="color:var(--la-ink-dim);">${localize('LA.extras.specTier')}</span><span class="la-extras-spec-tier">${tierGateControl(null, 'data-role="spec-add"')}</span></div>` : ''}
-                    </div>
-                    <div class="la-extras-spec-paste-box" style="display:none;flex:0 0 auto;margin-top:6px;">
-                        <textarea class="la-extras-spec-paste" rows="5" placeholder="${localize('LA.extras.pastePlaceholder')}" style="width:100%;font-size:0.78em;padding:4px;box-sizing:border-box;"></textarea>
-                        <div class="la-extras-spec-paste-warn" style="display:none;margin-top:4px;padding:6px 8px;background:rgba(200,120,40,0.1);border-left:2px solid #c87828;font-size:0.78em;color:var(--la-ink-dim);"></div>
-                        <div style="margin-top:4px;text-align:right;"><button type="button" class="la-extras-spec-fill" style="${SPEC_BUTTON}">${localize('LA.extras.fillForm')}</button></div>
-                    </div>
-                    <div style="flex:0 0 auto;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                        <button type="button" class="la-extras-spec-paste-open" style="${SPEC_SMALL_BUTTON}"><i class="fas fa-paste"></i> ${localize('LA.extras.pasteJson')}</button>
-                        <button type="button" class="la-extras-spec-copy" style="${SPEC_SMALL_BUTTON}"><i class="fas fa-copy"></i> ${localize('LA.extras.copyJson')}</button>
-                    </div>
-                    <div style="flex:0 0 auto;margin-top:8px;text-align:right;"><button type="button" class="la-extras-spec-save" style="${SPEC_BUTTON}">${localize('LA.extras.addDeployable')}</button></div>
-                </div>
-                <div class="la-extras-editor-bar" style="display:none;flex:0 0 auto;">
-                    <div style="display:grid;grid-template-columns:1fr 34px;gap:6px;align-items:center;">
-                        <input type="text" class="la-extras-bar-label" placeholder="${localize('LA.common.label')}" maxlength="14" style="height:26px;padding:2px 6px;font-size:0.9em;">
-                        <input type="color" class="la-extras-bar-color" value="#66cc66" style="width:32px;height:26px;padding:0;cursor:pointer;">
-                    </div>
-                    <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                        <input type="number" class="la-extras-bar-val" placeholder="${localize('LA.common.value')}" value="1" style="height:26px;padding:2px 6px;font-size:0.9em;">
-                        <input type="number" class="la-extras-bar-max" placeholder="Max" value="3" style="height:26px;padding:2px 6px;font-size:0.9em;">
-                    </div>
-                    <button class="la-extras-bar-add" style="margin-top:8px;width:100%;background:var(--primary-color);color:#fff;border:none;padding:4px 12px;cursor:pointer;font-size:0.85em;font-weight:bold;">Add Bar</button>
-                </div>
-            </div>
-        `;
+        const lists = renderLATemplateSync('extras/lists.html', {
+            targetName: target.name,
+            isItem,
+            actions,
+            combat,
+            depActors,
+            depLids,
+            hasDeps: depActors.length + depLids.length > 0,
+            customLabel: localize('LA.extras.custom'),
+            bars: renderExtraBarsSection(target),
+        });
+
+        return lists + renderLATemplateSync('extras/drawer.html', {
+            labels: drawerLabels,
+            actIcon: iconHtml(actIcon, 22),
+            specIcon: iconHtml('icons/svg/dice-target.svg', 22),
+            activations: ACTIVATIONS,
+            showTier,
+            tierAct: showTier ? tierGateControl(null, 'data-role="act-add"') : '',
+            tierSpec: showTier ? tierGateControl(null, 'data-role="spec-add"') : '',
+            combatModes: COMBAT_MODES.map(([value, label]) => ({ value, label })),
+            combatTags: COMBAT_TAGS.map(([lid, label, modes]) => ({ lid, label, modes })),
+            dmgRow: dmgRowHtml(),
+            rangeRow: rangeRowHtml(),
+            depActors: depPickActors.map((/** @type {any} */ actor) => ({ uuid: actor.uuid, name: actor.name, type: actor.type, icon: iconHtml(actor.img, 20) })),
+            deployableTypes: DEPLOYABLE_TYPES,
+            specStats: SPEC_STATS.map(([key, label, placeholder]) => ({ key, label, placeholder, wide: key === 'hp' })),
+            specActivations: SPEC_ACTIVATIONS.map(([key, label]) => ({ key, label, first: key === 'activation' })),
+        });
     };
 
     const encodeKey = (key) => String(key).replace(/\./g, '$DOT$');
@@ -521,9 +350,9 @@ export function openExtrasDialog(target)
     /** @type {any} */
     const dialogOpts = { width: 480, height: 'auto', top: 450, left: 150, classes: ['lancer-dialog-base', 'lancer-no-title'] };
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.extras'),
-        content: `<div class="la-extras-body" style="position:relative;overflow:visible;">${renderContent()}</div>`,
+        content: `<div class="la-extras-body">${renderContent()}</div>`,
         buttons: {
             save: {
                 label: localize('LA.common.save'),
@@ -555,9 +384,7 @@ export function openExtrasDialog(target)
                     const mode = String(drawerFind('input[name="la-extras-combat-mode"]:checked').val() ?? '');
                     drawerFind('.la-extras-combat-seg label').each((/** @type {number} */ _i, /** @type {any} */ el) =>
                     {
-                        const on = !!el.querySelector('input')?.checked;
-                        el.style.background = on ? 'var(--primary-color)' : '';
-                        el.style.color = on ? '#fff' : '';
+                        el.classList.toggle('la-extras-seg-on', !!el.querySelector('input')?.checked);
                     });
                     // Restore the real display value, not '': these rows carry an inline display:flex.
                     drawerFind('.la-extras-combat-fields').css('display', mode ? 'block' : 'none');
@@ -725,23 +552,23 @@ export function openExtrasDialog(target)
 
                 const specTitle = () => localize(specEditingLid ? 'LA.extras.editDeployableTitle' : 'LA.extras.newDeployableTitle');
 
-                const specActionRow = (/** @type {any} */ action, /** @type {number} */ index, /** @type {string} */ kind, /** @type {string} */ mark) => `
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            ${kind === 'extra' ? iconHtml(action.icon || 'icons/svg/dice-target.svg', 16) : ''}
-                            <span style="flex:1;color:var(--la-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escAttr(action.name ?? '')} <span style="color:var(--la-ink-dim);">[${escAttr(action.activation ?? '')}]</span></span>
-                            ${mark ? `<span style="color:var(--primary-color);text-transform:uppercase;">${escAttr(mark)}</span>` : ''}
-                            <span class="la-extras-spec-action-edit" data-kind="${kind}" data-index="${index}" title="Modify" style="cursor:pointer;color:var(--la-ink-dim);padding:0 4px;"><i class="fas fa-pen"></i></span>
-                            <span class="la-extras-spec-action-del" data-kind="${kind}" data-index="${index}" title="Remove" style="cursor:pointer;color:#a33;padding:0 4px;"><i class="fas fa-times"></i></span>
-                        </div>`;
+                const specActionRow = (/** @type {any} */ action, /** @type {number} */ index, /** @type {string} */ kind, /** @type {string} */ mark) => ({
+                    icon: kind === 'extra' ? iconHtml(action.icon || 'icons/svg/dice-target.svg', 16) : '',
+                    name: action.name ?? '',
+                    activation: action.activation ?? '',
+                    mark,
+                    kind,
+                    index,
+                });
 
                 const renderSpecActions = () =>
                 {
                     const rows = [
                         ...specActions.map((/** @type {any} */ action, index) => specActionRow(action, index, 'native', 'lcp')),
                         ...specExtraActions.map((/** @type {any} */ action, index) => specActionRow(action, index, 'extra', action.laCombat ?? '')),
-                    ].join('');
+                    ];
 
-                    drawerFind('.la-extras-spec-actions').html(rows || `<div style="color:var(--la-ink-dim);font-style:italic;">${localize('LA.extras.specNoActions')}</div>`);
+                    drawerFind('.la-extras-spec-actions').html(renderLATemplateSync('extras/spec-actions.html', { rows, empty: localize('LA.extras.specNoActions') }));
                 };
 
                 const fillSpecForm = (/** @type {any} */ spec, /** @type {string|null} */ editLid) =>
@@ -1013,7 +840,7 @@ export function openExtrasDialog(target)
                     rerender();
                 });
                 html.find('.la-extras-dep-new').on('click', () => openDrawer('dep', 'Add Deployable'));
-                html.find('.la-extras-bar-new').on('click', () => openDrawer('bar', 'Add Bar'));
+                html.find('.la-extras-bar-new').on('click', () => openDrawer('bar', 'Add Resource'));
                 drawerFind('.la-extras-dep-search').on('input', (/** @type {any} */ ev) =>
                 {
                     const query = String($(ev.currentTarget).val() ?? '').toLowerCase().trim();
@@ -1397,13 +1224,13 @@ export function openExtrasDialog(target)
                 const drop = html.find('.la-extras-dep-drop');
                 drop.on('dragover', (ev) =>
                 {
-                    ev.preventDefault(); drop.css('border-color', 'var(--primary-color)');
+                    ev.preventDefault(); drop.addClass('la-extras-drop-over');
                 });
-                drop.on('dragleave', () => drop.css('border-color', '#888'));
+                drop.on('dragleave', () => drop.removeClass('la-extras-drop-over'));
                 drop.on('drop', async (ev) =>
                 {
                     ev.preventDefault();
-                    drop.css('border-color', '#888');
+                    drop.removeClass('la-extras-drop-over');
 
                     try
                     {

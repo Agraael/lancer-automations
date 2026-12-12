@@ -48,3 +48,4 @@ tools/i18n_audit/
 tools/typecheck_ratchet.py
 tools/typecheck_baseline.txt
 tools/movement_harness/
+tools/area_harness/

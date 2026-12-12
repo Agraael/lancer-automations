@@ -298,6 +298,56 @@
   opacity: 1;
 }
 
+@keyframes la-distort {
+  25% {
+    text-shadow: none;
+  }
+
+  26% {
+    text-shadow: 2px -1px red, -2px 3px #0ff;
+  }
+
+  27% {
+    text-shadow: -2px -3px red, 2px 1px #0ff;
+  }
+
+  28% {
+    text-shadow: 2px 1px red, -4px 1px #0ff;
+  }
+
+  29% {
+    text-shadow: -4px 1px red, -2px -1px #0ff;
+  }
+
+  30% {
+    text-shadow: none;
+  }
+
+  75% {
+    text-shadow: none;
+  }
+
+  76% {
+    text-shadow: -4px 1px red, -2px -1px #0ff;
+  }
+
+  77% {
+    text-shadow: -2px -3px red, 2px 1px #0ff;
+  }
+
+  78% {
+    text-shadow: 2px -1px red, -2px 3px #0ff;
+  }
+
+  79% {
+    text-shadow: 2px 1px red, -4px 1px #0ff;
+  }
+
+  80% {
+    text-shadow: none;
+  }
+}
+
 @keyframes la-bg-scroll {
   to {
     background-position: -3000px -3000px;
@@ -339,6 +389,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 
+  .la-banner,
   .md-content,
   .md-main__inner::before,
   .md-main__inner::after {
@@ -847,6 +898,7 @@
   background: none;
   border: none;
   box-shadow: none;
+  animation: 5s infinite la-distort;
 }
 
 .md-typeset .la-banner {

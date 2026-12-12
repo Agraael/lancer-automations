@@ -1,0 +1,24 @@
+{{#*inline "value"}}{{#if empty}}<em>{{text}}</em>{{else if code}}<code>{{text}}</code>{{else}}{{text}}{{/if}}{{/inline}}
+<div class="la-io-intro">
+    File from {{exportDate}}. Uncheck anything you don't want to apply.
+</div>
+{{> "modules/lancer-automations/templates/import-export/select-all-bar.html" prefix="la-imp"}}
+<div class="lancer-scroll io-scroll">
+    {{#each sections}}
+    {{#> "modules/lancer-automations/templates/import-export/pick-section.html"}}
+    <label class="la-io-row{{#if values}} is-setting{{/if}}{{#if same}} is-dim{{/if}}">
+        <input type="checkbox" class="la-imp-pick" data-section="{{section}}" data-key="{{key}}" {{#unless same}}checked{{/unless}}>
+        {{#if values}}
+        <code class="la-io-key">{{key}}</code>
+        <span class="la-io-values">{{> value values.current}} → {{> value values.imported}}</span>
+        {{else if names}}
+        <code>{{key}}</code> <span class="la-io-dim">— {{names}}</span>
+        {{else if code}}
+        <code>{{key}}</code>
+        {{else}}
+        <span>{{label}}</span>
+        {{/if}}
+    </label>
+    {{/"modules/lancer-automations/templates/import-export/pick-section.html"}}
+    {{/each}}
+</div>

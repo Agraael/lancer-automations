@@ -17,7 +17,10 @@ export const BONUS_FILTER_FIELDS = {
     reroll: { itemLids: true, itemId: true, condition: true },
     resistance:    { rollTypes: 'damage', itemLids: true, condition: true, applyToCondition: true },
     vulnerability: { rollTypes: 'damage', itemLids: true, condition: true, applyToCondition: true },
+    action_cost: { condition: true },
 };
+const ACTION_COST_WEAPON_TYPES = { melee: ['melee'], ranged: ['cqb', 'rifle', 'launcher', 'cannon', 'nexus'] };
+export const ACTION_COST_WEAPON_ACTIONS = new Set(['Skirmish', 'Barrage']);
 
 export function gatherBonusFormData(html, type)
 {
@@ -47,7 +50,8 @@ export function gatherBonusFormData(html, type)
 
     const applyToStr = String(html.find('#bonus-applyTo').val());
     const applyTo = applyToStr ? applyToStr.split(',').map(id => id.trim()).filter(id => id) : undefined;
-    const applyToTargetter = html.find('#bonus-applyToTargetter').is(':checked');
+    const targetterValue = String(html.find('#bonus-applyToTargetter').val() ?? 'false');
+    const applyToTargetter = targetterValue === 'both' ? 'both' : targetterValue === 'true';
     const itemId = String(html.find('#bonus-itemId').val())?.trim() || undefined;
 
     const bonusData = {
@@ -182,12 +186,37 @@ export function gatherBonusFormData(html, type)
     else if (type === 'movement_extra')
     {
         bonusData.subtype = html.find('#bonus-movement-extra-subtype').val() || 'boost';
-        bonusData.val = html.find('#bonus-movement-extra-val').val() || "1";
+        bonusData.val = html.find('#bonus-movement-extra-amount').val() === 'speed' ? 'speed' : (html.find('#bonus-movement-extra-val').val() || "1");
+        if (bonusData.subtype === 'boost' && html.find('#bonus-movement-extra-optin').prop('checked'))
+        {
+            bonusData.defaultOff = true;
+            const boostItem = String(html.find('#bonus-movement-extra-item').val() ?? '').trim();
+            if (boostItem)
+                bonusData.boostItem = boostItem;
+        }
     }
     else if (type === 'action_extra')
     {
         bonusData.subtype = html.find('#bonus-action-extra-subtype').val() || 'reaction';
         bonusData.val = html.find('#bonus-action-extra-val').val() || "1";
+    }
+    else if (type === 'action_cost')
+    {
+        const pick = String(html.find('#bonus-action-cost-pick').val() || 'Boost');
+        if (pick.startsWith('kind:'))
+            bonusData.actionKind = pick.slice('kind:'.length);
+        else
+            bonusData.action = (pick === 'custom' ? String(html.find('#bonus-action-cost-action').val() || '').trim() : pick) || 'Boost';
+        bonusData.cost = String(html.find('#bonus-action-cost-cost').val() || 'Free');
+        bonusData.mode = String(html.find('#bonus-action-cost-mode').val() || 'add');
+
+        const heat = String(html.find('#bonus-action-cost-heat').val() || '').trim();
+        if (heat && heat !== '0')
+            bonusData.heat = heat;
+
+        const weaponTypes = ACTION_COST_WEAPON_ACTIONS.has(bonusData.action) ? ACTION_COST_WEAPON_TYPES[String(html.find('#bonus-action-cost-weapons').val() || '')] : null;
+        if (weaponTypes)
+            bonusData.weaponTypes = weaponTypes;
     }
     else if (type === 'reroll')
     {

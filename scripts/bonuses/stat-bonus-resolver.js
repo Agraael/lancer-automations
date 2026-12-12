@@ -3,6 +3,7 @@ import { MODULE_ID } from "../tools/constants.js";
 import { isExecutorGM } from "../tools/misc-tools.js";
 import { v3ConditionMet, evaluateV3Expression } from "../tools/v3-condition.js";
 import { linkTierGate } from "../interactive/deployables.js";
+import { NPC_IMPORT_ID } from "../tools/v3-data.js";
 import { CURRENT_RESOURCE_STATS, getV3DataBonuses, withoutSwitchedOff } from "./genericBonuses.js";
 
 // Constant and token stat bonuses are resolved once per stat in derived data, with the spec's replace and overwrite rules.
@@ -10,7 +11,77 @@ import { CURRENT_RESOURCE_STATS, getV3DataBonuses, withoutSwitchedOff } from "./
 const STAT_MODES = new Set(['add', 'replace', 'replace_base', 'overwrite']);
 const STAT_TIER_VALUE = /^[^/]+\/[^/]+\/[^/]+$/;
 
-function statBonusValue(bonus, actor)
+const NPC_CLASS_STATS = {
+    'system.hp.max': 'hp',
+    'system.armor': 'armor',
+    'system.evasion': 'evasion',
+    'system.edef': 'edef',
+    'system.heat.max': 'heatcap',
+    'system.speed': 'speed',
+    'system.sensor_range': 'sensor_range',
+    'system.save': 'save',
+    'system.size': 'size',
+    'system.structure.max': 'structure',
+    'system.stress.max': 'stress',
+    'system.hull': 'hull',
+    'system.agi': 'agi',
+    'system.sys': 'sys',
+    'system.eng': 'eng',
+    'system.activations': 'activations'
+};
+
+const NPC_STAT_TOKENS = { hp: 'hp', heatcap: 'heatcap', sensor_range: 'sensors', speed: 'speed', evasion: 'evasion', edef: 'edef', save: 'save', size: 'size', hull: 'hull', agi: 'agi', sys: 'sys', eng: 'eng' };
+
+function npcStatSources(actor, stat)
+{
+    const key = NPC_CLASS_STATS[stat];
+    const npcClass = actor.type === 'npc' && key ? actor.items.find((/** @type {any} */ item) => item.type === 'npc_class') : null;
+
+    if (!npcClass)
+        return null;
+
+    const tier = Math.min(3, Math.max(1, Number(actor.system?.tier) || 1));
+    const entries = [];
+
+    for (const item of actor.items)
+    {
+        if (item.type !== 'npc_feature')
+            continue;
+
+        for (const [field, mode] of [['bonus', 'add'], ['override', 'replace']])
+        {
+            const value = item.system?.[field]?.[key];
+            if (value !== null && value !== undefined && Number.isFinite(Number(value)))
+                entries.push({ mode, value: Number(value) });
+        }
+
+        for (const effect of item.effects)
+        {
+            if (!effect.active || !effect.flags?.[NPC_IMPORT_ID]?.v3Replace)
+                continue;
+
+            for (const change of effect.changes)
+            {
+                if (change.key === stat)
+                    entries.push({ mode: 'replace_base', value: Number(change.value) || 0 });
+            }
+        }
+    }
+
+    return { base: Number(npcClass.system?.base_stats?.[tier - 1]?.[key]) || 0, entries, token: NPC_STAT_TOKENS[key] ?? null };
+}
+
+function lancerAppliedValue(base, entries)
+{
+    const last = (/** @type {string} */ mode) => entries.findLast(entry => entry.mode === mode)?.value;
+    const final = last('replace');
+
+    if (final !== undefined)
+        return final;
+    return (last('replace_base') ?? base) + entries.filter(entry => entry.mode === 'add').reduce((sum, entry) => sum + entry.value, 0);
+}
+
+function statBonusValue(bonus, actor, overrides = null)
 {
     let value = bonus.val;
 
@@ -21,7 +92,7 @@ function statBonusValue(bonus, actor)
         value = tiers[Math.min(tiers.length, Math.max(1, tier)) - 1];
     }
 
-    return evaluateV3Expression(typeof value === 'number' ? value : String(value ?? ''), actor);
+    return evaluateV3Expression(typeof value === 'number' ? value : String(value ?? ''), actor, overrides);
 }
 
 export function resolveStatValue(base, entries)
@@ -135,13 +206,21 @@ export function initConstantStatHooks()
             const byStat = new Map();
 
             for (const bonus of bonuses)
-            {
-                const entries = byStat.get(bonus.stat) ?? [];
-                entries.push({ mode: STAT_MODES.has(bonus.statMode) ? bonus.statMode : 'add', value: statBonusValue(bonus, this) });
-                byStat.set(bonus.stat, entries);
-            }
+                byStat.set(bonus.stat, [...(byStat.get(bonus.stat) ?? []), bonus]);
 
-            for (const [stat, entries] of byStat)
-                foundry.utils.setProperty(this, stat, resolveStatValue(Number(foundry.utils.getProperty(this, stat)) || 0, entries));
+            const resolved = [...byStat].map(([stat, statBonuses]) =>
+            {
+                const current = Number(foundry.utils.getProperty(this, stat)) || 0;
+                const npc = npcStatSources(this, stat);
+                const overrides = npc?.token ? { [npc.token]: npc.base } : null;
+                const entries = statBonuses.map(bonus => ({ mode: STAT_MODES.has(bonus.statMode) ? bonus.statMode : 'add', value: statBonusValue(bonus, this, overrides) }));
+
+                if (!npc)
+                    return [stat, resolveStatValue(current, entries)];
+                return [stat, resolveStatValue(npc.base, [...npc.entries, ...entries]) + current - lancerAppliedValue(npc.base, npc.entries)];
+            });
+
+            for (const [stat, value] of resolved)
+                foundry.utils.setProperty(this, stat, value);
         }, 'WRAPPER');
 }

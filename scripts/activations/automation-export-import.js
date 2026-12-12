@@ -1,59 +1,35 @@
-/*global FormApplication, Dialog, $, game, ui, saveDataToFile */
+/*global $, game, ui, saveDataToFile */
 
 import { AutomationManager, clearScriptCache } from "./automation-manager.js";
 import { getModuleSetting, getExternalSetting } from "../tools/settings-utils.js";
 import { escapeHtml as esc, localize, localizeFormat } from "../tools/string-utils.js";
 import { cancelButton } from "../tools/dialog-utils.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplate } from "../tools/template-utils.js";
 
-export class AutomationExport extends FormApplication
+const { ApplicationV2 } = foundry.applications.api;
+
+function renderIo(name, context)
 {
-    static get defaultOptions()
-    {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            id: "reaction-checker-export",
-            title: localize('LA.dialogTitle.exportConfiguration'),
-            width: 400,
-            height: "auto"
-        });
-    }
+    return renderLATemplate(`import-export/${name}.html`, context, ['pick-section', 'select-all-bar', 'pack-row'].map(partial => `import-export/${partial}.html`));
+}
 
-    async _updateObject(_event, _formData)
-    {}
-
-    render(force = false, options = {})
+export class AutomationExport extends ApplicationV2
+{
+    async render()
     {
         AutomationManager.exportAutomations();
         return this;
     }
 }
 
-export class AutomationImport extends FormApplication
+export class AutomationImport extends ApplicationV2
 {
-    static get defaultOptions()
+    async render()
     {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            id: "reaction-checker-import",
+        new LADialog({
             title: localize('LA.dialogTitle.importConfiguration'),
-            width: 400,
-            height: "auto"
-        });
-    }
-
-    async _updateObject(_event, _formData)
-    {}
-
-    render(force = false, options = {})
-    {
-        new Dialog({
-            title: localize('LA.dialogTitle.importConfiguration'),
-            content: `
-                <form>
-                    <div class="form-group">
-                        <label>${localize('LA.reactionImport.selectJsonFile')}</label>
-                        <input type="file" name="importFile" accept=".json" style="width: 100%;">
-                    </div>
-                </form>
-            `,
+            content: await renderIo('file-form', { label: localize('LA.reactionImport.selectJsonFile'), name: 'importFile' }),
             buttons: {
                 next: {
                     icon: '<i class="fas fa-file-import"></i>',
@@ -73,7 +49,7 @@ export class AutomationImport extends FormApplication
                             const text = await fileInput.files[0].text();
                             const data = JSON.parse(text);
                             await AutomationManager.dropWorldStateSettings(data);
-                            openImportSummary(data);
+                            await openImportSummary(data);
                         }
                         catch (e)
                         {
@@ -92,13 +68,13 @@ export class AutomationImport extends FormApplication
 function formatValue(value)
 {
     if (value === null || value === undefined)
-        return '<em>—</em>';
+        return { empty: true, text: '—' };
     if (typeof value === 'object')
-        return `<code>${esc(JSON.stringify(value))}</code>`;
-    return `<code>${esc(String(value))}</code>`;
+        return { code: true, text: JSON.stringify(value) };
+    return { code: true, text: String(value) };
 }
 
-function openImportSummary(data)
+async function openImportSummary(data)
 {
     const itemReactions = data.itemReactions ?? {};
     const generalReactions = data.generalReactions ?? {};
@@ -106,51 +82,29 @@ function openImportSummary(data)
     const settings = data.settings ?? {};
     const externalSettings = data.externalSettings ?? {};
 
-    const section = (id, label, rows) => `
-        <details class="la-imp-sec" data-section="${id}" open>
-            <summary style="cursor:pointer;font-weight:bold;padding:6px 8px;background:color-mix(in srgb, var(--primary-color), transparent 85%);border-radius:4px;margin-top:8px;display:flex;align-items:center;gap:6px;">
-                <input type="checkbox" class="la-imp-section-all" data-section="${id}" checked>
-                <span>${label} (${rows.length})</span>
-            </summary>
-            <div style="padding:4px 0 0 18px;display:flex;flex-direction:column;gap:2px;">${rows.join('') || '<div style="font-style:italic;color:#888;font-size:0.85em;">empty</div>'}</div>
-        </details>
-    `;
+    const section = (id, label, rows) => ({ sectionClass: 'la-imp-sec', attr: 'section', id, allClass: 'la-imp-section-all', label, count: rows.length, rows: rows.filter(Boolean) });
 
     const itemRows = Object.entries(itemReactions).map(([lid, group]) =>
     {
-        const automations = (group?.reactions || []).filter(r => Object.keys(r).length !== 1 || r.enabled === undefined);
-        const names = automations.map(r => r.name).filter(Boolean).join(', ');
-        return `<label style="display:flex;align-items:center;gap:6px;font-size:0.88em;">
-            <input type="checkbox" class="la-imp-pick" data-section="itemReactions" data-key="${esc(lid)}" checked>
-            <code>${esc(lid)}</code>${names ? ` <span style="color:#888;">— ${esc(names)}</span>` : ''}
-        </label>`;
+        const automations = (group?.reactions || []).filter(reaction => Object.keys(reaction).length !== 1 || reaction.enabled === undefined);
+        const names = automations.map(reaction => reaction.name).filter(Boolean).join(', ');
+        return { section: 'itemReactions', key: lid, code: true, names };
     });
 
-    const generalRows = Object.keys(generalReactions).map(name => `
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.88em;">
-            <input type="checkbox" class="la-imp-pick" data-section="generalReactions" data-key="${esc(name)}" checked>
-            <span>${esc(name)}</span>
-        </label>`);
+    const generalRows = Object.keys(generalReactions).map(name => ({ section: 'generalReactions', key: name, label: name }));
 
     const startupRows = startupScripts.map((script, index) =>
     {
         const key = script?.id ?? script?.name ?? String(index);
-        const label = script?.name ?? key;
-        return `<label style="display:flex;align-items:center;gap:6px;font-size:0.88em;">
-            <input type="checkbox" class="la-imp-pick" data-section="startupScripts" data-key="${esc(key)}" checked>
-            <span>${esc(label)}</span>
-        </label>`;
+        return { section: 'startupScripts', key, label: script?.name ?? key };
     });
 
-    const settingRow = (sec, key, current, imported) =>
-    {
-        const same = JSON.stringify(current) === JSON.stringify(imported);
-        return `<label style="display:flex;align-items:center;gap:6px;font-size:0.85em;${same ? 'opacity:0.55;' : ''}">
-            <input type="checkbox" class="la-imp-pick" data-section="${sec}" data-key="${esc(key)}" ${same ? '' : 'checked'}>
-            <code style="font-size:0.95em;">${esc(key)}</code>
-            <span style="margin-left:auto;color:#888;">${formatValue(current)} → ${formatValue(imported)}</span>
-        </label>`;
-    };
+    const settingRow = (sec, key, current, imported) => ({
+        section: sec,
+        key,
+        same: JSON.stringify(current) === JSON.stringify(imported),
+        values: { current: formatValue(current), imported: formatValue(imported) },
+    });
 
     const settingRows = Object.keys(settings).sort().map(k =>
     {
@@ -166,7 +120,7 @@ function openImportSummary(data)
     {
         const dot = composite.indexOf('.');
         if (dot < 0)
-            return '';
+            return null;
 
         const mod = composite.slice(0, dot);
         const key = composite.slice(dot + 1);
@@ -179,41 +133,35 @@ function openImportSummary(data)
     const fmtBindings = (bindings) =>
     {
         if (!Array.isArray(bindings) || !bindings.length)
-            return '<em>none</em>';
-        return bindings.map(binding => esc([...(binding.modifiers ?? []), binding.key].join('+'))).join(', ');
+            return { empty: true, text: 'none' };
+        return { text: bindings.map(binding => [...(binding.modifiers ?? []), binding.key].join('+')).join(', ') };
     };
 
     const keybindingRows = Object.keys(keybindings).sort().map(composite =>
     {
         const current = game.keybindings.bindings.get(composite) ?? [];
         const imported = keybindings[composite];
-        const same = JSON.stringify(current) === JSON.stringify(imported);
-        return `<label style="display:flex;align-items:center;gap:6px;font-size:0.85em;${same ? 'opacity:0.55;' : ''}">
-            <input type="checkbox" class="la-imp-pick" data-section="keybindings" data-key="${esc(composite)}" ${same ? '' : 'checked'}>
-            <code style="font-size:0.95em;">${esc(composite)}</code>
-            <span style="margin-left:auto;color:#888;">${fmtBindings(current)} → ${fmtBindings(imported)}</span>
-        </label>`;
+        return {
+            section: 'keybindings',
+            key: composite,
+            same: JSON.stringify(current) === JSON.stringify(imported),
+            values: { current: fmtBindings(current), imported: fmtBindings(imported) },
+        };
     });
 
-    const body = `
-        <div style="margin-bottom:8px;font-size:0.85em;color:#666;">
-            File from ${esc(data.exportDate ?? 'unknown')}. Uncheck anything you don't want to apply.
-        </div>
-        <div style="display:flex;gap:6px;margin-bottom:4px;">
-            <button type="button" class="la-imp-all-on" style="font-size:0.85em;padding:2px 8px;cursor:pointer;">Select all</button>
-            <button type="button" class="la-imp-all-off" style="font-size:0.85em;padding:2px 8px;cursor:pointer;">Deselect all</button>
-        </div>
-        <div class="lancer-scroll" style="max-height:60vh;overflow-y:auto;padding-right:6px;">
-            ${section('itemReactions', 'Item Automations', itemRows)}
-            ${section('generalReactions', 'General Automations', generalRows)}
-            ${section('startupScripts', 'Startup Scripts', startupRows)}
-            ${section('settings', 'Lancer Automations Settings', settingRows)}
-            ${section('externalSettings', 'External Settings', externalRows)}
-            ${section('keybindings', 'Keybindings', keybindingRows)}
-        </div>
-    `;
+    const body = await renderIo('import-review', {
+        exportDate: data.exportDate ?? 'unknown',
+        sections: [
+            section('itemReactions', 'Item Automations', itemRows),
+            section('generalReactions', 'General Automations', generalRows),
+            section('startupScripts', 'Startup Scripts', startupRows),
+            section('settings', 'Lancer Automations Settings', settingRows),
+            section('externalSettings', 'External Settings', externalRows),
+            section('keybindings', 'Keybindings', keybindingRows),
+        ],
+    });
 
-    const dlg = new Dialog({
+    const dlg = new LADialog({
         title: localize('LA.dialogTitle.reviewImport'),
         content: body,
         buttons: {
@@ -291,43 +239,20 @@ function _serializeFunctions(value)
     return value;
 }
 
-export function packSection(id, label, rows)
+function packSection(id, label, rows)
 {
-    return `
-        <details class="la-pack-sec" data-section="${id}" open>
-            <summary style="cursor:pointer;font-weight:bold;padding:6px 8px;background:color-mix(in srgb, var(--primary-color), transparent 85%);border-radius:4px;margin-top:8px;display:flex;align-items:center;gap:6px;">
-                <input type="checkbox" class="la-pack-section-all" data-section="${id}" checked>
-                <span>${label} (${rows.length})</span>
-            </summary>
-            <div style="padding:4px 0 0 18px;display:flex;flex-direction:column;gap:2px;">${rows.join('') || '<div style="font-style:italic;color:#888;font-size:0.85em;">empty</div>'}</div>
-        </details>`;
+    return { sectionClass: 'la-pack-sec', attr: 'section', id, allClass: 'la-pack-section-all', label, count: rows.length, rows };
 }
 
-export function packGroup(groupId, label, count, rows)
+function packGroup(groupId, label, rows)
 {
-    return `
-        <details class="la-pack-sec" data-group="${groupId}" open>
-            <summary style="cursor:pointer;font-weight:bold;padding:6px 8px;background:color-mix(in srgb, var(--primary-color), transparent 85%);border-radius:4px;margin-top:8px;display:flex;align-items:center;gap:6px;">
-                <input type="checkbox" class="la-pack-group-all" data-group="${groupId}" checked>
-                <span>${esc(label)} (${count})</span>
-            </summary>
-            <div style="padding:4px 0 0 18px;display:flex;flex-direction:column;gap:2px;">${rows.join('') || '<div style="font-style:italic;color:#888;font-size:0.85em;">empty</div>'}</div>
-        </details>`;
+    return { sectionClass: 'la-pack-sec', attr: 'group', id: groupId, allClass: 'la-pack-group-all', label, count: rows.length, rows };
 }
 
-export function packPick(section, key, label, { disabled = false, note = '', group = '' } = {})
+function packPick(section, key, label, { disabled = false, note = '', group = '' } = {})
 {
-    return `<label style="display:flex;align-items:center;gap:6px;font-size:0.88em;${disabled ? 'opacity:0.55;' : ''}">
-        <input type="checkbox" class="la-pack-pick" data-section="${section}" data-key="${esc(key)}" data-group="${esc(group)}" ${disabled ? 'disabled' : 'checked'}>
-        <span>${esc(label)}${note ? ` <em style="color:#888;">${esc(note)}</em>` : ''}</span>
-    </label>`;
+    return { section, key, label, disabled, note, group };
 }
-
-export const packSelectAllBar = `
-    <div style="display:flex;gap:6px;margin-bottom:4px;">
-        <button type="button" class="la-pack-all-on" style="font-size:0.85em;padding:2px 8px;cursor:pointer;">Select all</button>
-        <button type="button" class="la-pack-all-off" style="font-size:0.85em;padding:2px 8px;cursor:pointer;">Deselect all</button>
-    </div>`;
 
 export function wirePackSelectAll(html)
 {
@@ -399,7 +324,7 @@ function _collectPackSelection(html, itemReactions, generalReactions, startupScr
     return { items, generals, startups };
 }
 
-export function openPackExport()
+export async function openPackExport()
 {
     const itemReactions = AutomationManager.getAllAutomations() || {};
     const generalReactions = AutomationManager.getGeneralAutomations() || {};
@@ -452,27 +377,18 @@ export function openPackExport()
     order.push('Unfiled');
 
     const groupSections = order
-        .filter(g => entries.some(e => e.group === g))
-        .map((groupName, i) =>
+        .filter(groupName => entries.some(entry => entry.group === groupName))
+        .map((groupName, index) =>
         {
-            const rows = entries.filter(entry => entry.group === groupName).map(entry => packPick(entry.section, entry.dataKey, entry.label, { group: `g${i}` }));
-            return packGroup(`g${i}`, groupName, rows.length, rows);
+            const rows = entries.filter(entry => entry.group === groupName).map(entry => packPick(entry.section, entry.dataKey, entry.label, { group: `g${index}` }));
+            return packGroup(`g${index}`, groupName, rows);
         });
 
-    const startupRows = startupScripts.map((s, i) => packPick('startupScripts', s.id ?? s.name ?? String(i), s.name ?? s.id ?? `Script ${i + 1}`, { group: 'startups' }));
+    const startupRows = startupScripts.map((script, index) => packPick('startupScripts', script.id ?? script.name ?? String(index), script.name ?? script.id ?? `Script ${index + 1}`, { group: 'startups' }));
 
-    const body = `
-        <div class="form-group" style="margin-bottom:8px;">
-            <label style="font-weight:bold;">Pack name</label>
-            <input type="text" class="la-pack-name" value="My Activation Pack" style="width:100%;">
-        </div>
-        ${packSelectAllBar}
-        <div class="lancer-scroll" style="max-height:55vh;overflow-y:auto;padding-right:6px;">
-            ${groupSections.join('')}
-            ${packGroup('startups', 'Startup Scripts', startupRows.length, startupRows)}
-        </div>`;
+    const body = await renderIo('pack-export', { groups: [...groupSections, packGroup('startups', 'Startup Scripts', startupRows)] });
 
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.exportPack'),
         content: body,
         buttons: {
@@ -512,17 +428,11 @@ export function openPackExport()
     }, { width: 560, classes: ['lancer-automations-dialog', 'lancer-dialog-base'] }).render(true);
 }
 
-export function openPackImport(onDone)
+export async function openPackImport(onDone)
 {
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.importPack'),
-        content: `
-            <form>
-                <div class="form-group">
-                    <label>${localize('LA.reactionImport.selectPackFile')}</label>
-                    <input type="file" name="packFile" accept=".json" style="width:100%;">
-                </div>
-            </form>`,
+        content: await renderIo('file-form', { label: localize('LA.reactionImport.selectPackFile'), name: 'packFile' }),
         buttons: {
             next: {
                 icon: '<i class="fas fa-file-import"></i>',
@@ -547,7 +457,7 @@ export function openPackImport(onDone)
                             return;
                         }
 
-                        openPackImportSummary(data, onDone);
+                        await openPackImportSummary(data, onDone);
                     }
                     catch (e)
                     {
@@ -561,7 +471,7 @@ export function openPackImport(onDone)
     }, { width: 400, classes: ['lancer-automations-dialog', 'lancer-dialog-base'] }).render(true);
 }
 
-function openPackImportSummary(data, onDone)
+async function openPackImportSummary(data, onDone)
 {
     const itemReactions = data.itemReactions ?? {};
     const generalReactions = data.generalReactions ?? {};
@@ -582,19 +492,17 @@ function openPackImportSummary(data, onDone)
         return packPick('startupScripts', key, s.name ?? key, { disabled: dup, note: dup ? '(already present)' : '' });
     });
 
-    const body = `
-        <div style="margin-bottom:8px;font-size:0.9em;">
-            Pack <b>${esc(packName)}</b>${data.exportDate ? ` <span style="color:#888;">(${esc(data.exportDate)})</span>` : ''}.
-            Activations import into a folder named <b>${esc(packName)}</b>.
-        </div>
-        ${packSelectAllBar}
-        <div class="lancer-scroll" style="max-height:55vh;overflow-y:auto;padding-right:6px;">
-            ${packSection('itemReactions', 'Item Automations', itemRows)}
-            ${packSection('generalReactions', 'General Automations', generalRows)}
-            ${packSection('startupScripts', 'Startup Scripts', startupRows)}
-        </div>`;
+    const body = await renderIo('pack-import-review', {
+        name: packName,
+        exportDate: data.exportDate,
+        sections: [
+            packSection('itemReactions', 'Item Automations', itemRows),
+            packSection('generalReactions', 'General Automations', generalRows),
+            packSection('startupScripts', 'Startup Scripts', startupRows),
+        ],
+    });
 
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.importPack'),
         content: body,
         buttons: {
@@ -635,7 +543,7 @@ async function _resolveFolderName(name)
         return name;
     return await new Promise(resolve =>
     {
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.folderAlreadyExists'),
             content: localizeFormat('LA.reactionImport.folderExists', { name: esc(name) }),
             buttons: {

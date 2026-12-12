@@ -38,13 +38,14 @@ A system's ammo is set up on its item sheet. The **Apply Fixes (LCP Data)** tool
 
 <img align="right" src="../img/sa-statuses.png" width="45%"/>
 
-None of these are there by default. The **Extra Lancer Statuses** toggle (**`additionalStatuses`**, Statuses & FX tab) adds **Guardian**, **Bulwark** and **Phasing**, plus 19 more on top of Lancer's own, like Immovable, Throttled, Climber, Brace, Dazed, Resist All, and Aided. **Infection** comes with the [Infection Damage Type](./INFECTION.md) setting instead.
+None of these are there by default. The **Extra Lancer Statuses** toggle (**`additionalStatuses`**, Statuses & FX tab) adds **Guardian**, **Bulwark** and **Phasing**, plus 21 more on top of Lancer's own, like Immovable, Throttled, Climber, Straight Line, Brace, Dazed, Resist All Damage, and Aided. **Infection** and **Resist Infection** come with the [Infection Damage Type](./INFECTION.md) setting instead.
 
 Safe to leave off, automations that use them just skip.
 
 Some carry mechanics:
 
-- **Resist All** sets every resistance
+- **Resist All Damage** sets every damage resistance. Heat isn't damage, so it's not included, and neither is infection
+- **Resist Infection** halves infection
 - **Throttled** pre-checks Half Damage on the damage card
 - **Phasing** moves through other characters in pathfinding and knockback, but can't end its movement on them
 
@@ -90,4 +91,4 @@ With **Heat as Energy on heatless targets** (**`convertHeatToEnergyOnHeatless`**
 
 | Option | What it does |
 |:--|:--|
-| **Apply Token Heights to All Actors** | Writes the token height onto every world actor and every placed token in every scene, using the [token height](./VISION.md#token-height-wall-height) rules. |
+| **Reapply Automatic Heights** | Updates every existing token to the [token height](./VISION.md#token-height-wall-height) rules. Heights set by hand stay. |

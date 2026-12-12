@@ -3,7 +3,6 @@ import { getModuleSetting } from "../../tools/settings-utils.js";
 import { MODULE_ID } from "../../tools/constants.js";
 import { playUiSound } from "../../tah/sound.js";
 import { isTypingTarget } from "../keybindings.js";
-import { injectStyles } from "./measureStyles.js";
 
 // Screen-space cursor that follows the mouse, showing the matching scene-control tool's icon.
 let _toolCursorEl = null;
@@ -14,7 +13,7 @@ function ensureToolCursorEl()
 {
     if (_toolCursorEl)
         return _toolCursorEl;
-    injectStyles();
+
     const el = document.createElement('div');
     el.className = 'la-mt-distance-cursor';
     document.body.appendChild(el);
@@ -75,7 +74,8 @@ export function setPickerTargetCursor(on)
     if (on === _pickerCursorOn)
         return;
     _pickerCursorOn = on;
-    const icon = on ? 'target' : desiredToolCursorIcon();
+    const icon = desiredToolCursorIcon();
+    _gDecoratedIcon = icon;
     setCanvasCursorHidden(!!icon);
     showToolCursor(!!icon, icon ?? 'ruler');
 }
@@ -138,7 +138,7 @@ function desiredToolCursorIcon()
 {
     if (game.activeTool === 'ruler' && rulerCursorOn())
         return sightlineModeActive() ? 'eye' : 'ruler';
-    if (game.activeTool === 'target' && targetCursorOn())
+    if (_pickerCursorOn || (game.activeTool === 'target' && targetCursorOn()))
         return 'target';
     return null;
 }
@@ -229,7 +229,6 @@ export function initGlobalCtrlRuler()
     if (_globalRulerInited)
         return;
     _globalRulerInited = true;
-    injectStyles();
     document.addEventListener('keydown', onGlobalCtrlKey, true);
     document.addEventListener('keyup', onGlobalCtrlKey, true);
     document.addEventListener('pointermove', onGlobalMove, true);

@@ -1,0 +1,21 @@
+<div class="battelog-pcol-gearlost{{#if hasLost}} has-lost{{/if}}" data-count="{{count}}">
+    <i class="fas fa-triangle-exclamation"></i>
+    <span class="battelog-pcol-gearlost-label">EQUIPMENT DESTROYED</span>
+    <span class="battelog-pcol-gearlost-count">{{count}}</span>
+    {{{tip}}}
+    {{#if hasLost}}
+    <div class="battelog-pcol-gearlost-tip">
+        {{#each groups}}{{> "modules/lancer-automations/templates/battelog/recap-gear-group.html"}}{{/each}}
+    </div>
+    {{/if}}
+</div>
+{{#if cascading}}
+<div class="battelog-pcol-gearlost battelog-pcol-gearlost--cascading has-lost" data-count="{{cascading.items.length}}">
+    <i class="la-cascading-icon"></i>
+    <span class="battelog-pcol-gearlost-label">AI CASCADING</span>
+    <span class="battelog-pcol-gearlost-count">{{cascading.items.length}}</span>
+    <div class="battelog-pcol-gearlost-tip">
+        {{> "modules/lancer-automations/templates/battelog/recap-gear-group.html" cascading}}
+    </div>
+</div>
+{{/if}}

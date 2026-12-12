@@ -4,13 +4,15 @@
 import {
     isSingleTargetPickerActive, cancelSingleTargetPicker,
     isAreaPickerActive, cancelAreaPicker,
-    beginTargetSession, isTargetSessionActive, createTokenMark, getPlacedBlastCenters,
+    beginTargetSession, isTargetSessionActive, createTokenMark, getPlacedBlastCenters, seedPlacedAreas,
 } from '../interactive/canvas.js';
 import { buildTargetingUI, aoeRanges, clearAllAttackShapes, injectWhenReady, targetInfoAllowed } from './targeting-ui.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { hoverSightlines, clearHoverSightlines } from '../vision/sightlines.js';
 import { laInstallRollCardHeader } from './roll-card-header.js';
+import { laInstallHiddenWarnings } from '../bonuses/roll-card-rows.js';
 import { formulaBounds } from '../tools/roll-utils.js';
 
 // Damage min-max label on targets (the damage counterpart of the attack hit-%). Lazy: for
@@ -93,6 +95,13 @@ function seedTargetsFromHitResults(state)
         token.setTarget(true, { releaseOthers: index === 0, groupSelection: true });
 }
 
+function seedApiTargets(state)
+{
+    const ids = (state.la_extraData?.seedTargetIds ?? []).filter(id => canvas.tokens.get(id));
+    if (ids.length)
+        /** @type {any} */ (canvas.tokens).setTargets(ids);
+}
+
 function damageForm()
 {
     const $form = $(document.querySelector('form#damage-hud'));
@@ -110,9 +119,7 @@ async function injectButton(state, $form)
     const headerCls = $form.find('h4.damage-hud-section').first().attr('class')
         || 'damage-hud-section lancer-border-primary';
 
-    const $section = $(htmlToElement(`<div class="accdiff-grid__section la-targeting-section la-damage-targeting" style="border-top:1px solid var(--primary-color,#991e2a);margin-top:6px;padding-top:2px;">
-        <h4 class="${headerCls}" style="justify-content: center;">Targeting</h4>
-        <div class="accdiff-ranges flexrow svelte-13q4b2q"></div></div>`));
+    const $section = $(htmlToElement(renderLATemplateSync('activations/target-section-damage.html', { headerClass: headerCls })));
 
     const $targets = $form.find('.damage-hud-targets').first();
     const $footer = $form.find('.lancer-hud-buttons').first();
@@ -142,6 +149,7 @@ async function injectButton(state, $form)
 
     const targeting = state.la_extraData?.laTargeting ?? null;
     const seedShape = targeting ?? state.la_extraData?.attackShape ?? null;
+    const seededAreas = targeting ? [] : (state.la_extraData?.attackShape?.placedAreas ?? []);
 
     if (seedShape && !state.__laAttackShape)
     {
@@ -152,12 +160,15 @@ async function injectButton(state, $form)
         };
     }
 
+    if (seededAreas.length)
+        seedPlacedAreas(state.actor?.token ? canvas.tokens.get(state.actor.token.id) : state.actor?.getActiveTokens?.()?.[0], seededAreas);
+
     // Targeting is an optional tool here: never auto-engage on weapon damage (targets come from
     // the attack); bare rolls with no target start with it on; API-requested targeting always starts.
     let autoStart = 'never';
     if (targeting)
         autoStart = 'force';
-    else if (!weapon)
+    else if (!weapon && !seededAreas.length)
         autoStart = 'ifEmpty';
 
     return buildTargetingUI(state, $form, $row, {
@@ -186,7 +197,9 @@ export function registerDamageTargetButton()
             })();
 
             let attackerMark = null;
+            seedApiTargets(state);
             injectWhenReady(state, damageForm, laInstallRollCardHeader, 'roll card header');
+            injectWhenReady(state, damageForm, laInstallHiddenWarnings, 'hidden warnings');
 
             if (active)
             {

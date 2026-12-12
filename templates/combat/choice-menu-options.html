@@ -1,0 +1,7 @@
+{{#each options}}
+            <div class="form-group la-choice-row" data-idx="{{@index}}">
+                <span class="la-choice-num">{{number}}.</span>
+                <input type="text" class="la-choice-text" value="{{{text}}}" placeholder="{{{@root.placeholder}}}" />
+                <button type="button" class="la-choice-remove"><i class="fas fa-times"></i></button>
+            </div>
+        {{/each}}

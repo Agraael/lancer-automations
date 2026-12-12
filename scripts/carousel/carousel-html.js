@@ -1,32 +1,28 @@
 import { escapeHtml, localize, localizeFormat } from '../tools/string-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { isReinforcementBarOpen } from '../combat/reinforcement-bar.js';
 import { VISIBILITY_ICONS, teamHiddenIcon, teamLabelKey } from '../combat/reinforcements.js';
 import { LEAVING_ICON } from '../combat/leave-battlefield.js';
 
-const SPENT_GLYPH = '#555555';
 const PIP_STEP_MS = 140;
 const PIP_PENDING = '#2b2b2b';
 const AMBIENT_BREATH_MS = 1600;
 
 const percent = (value, max) => (max > 0 ? Math.max(0, Math.min(1, value / max)) * 100 : 0);
 const ambientDelay = () => `animation-delay:-${Math.round(performance.now() % AMBIENT_BREATH_MS)}ms`;
-
-function tooltip(key)
-{
-    return escapeHtml(localize(key));
-}
+const repeated = (count, value) => Array.from({ length: count }, () => value);
 
 function flashChunk(oldValue, newValue, max, kind = '')
 {
     if (oldValue === undefined || oldValue === newValue || max <= 0)
-        return '';
+        return [];
 
     const from = percent(Math.min(oldValue, newValue), max);
     const to = percent(Math.max(oldValue, newValue), max);
 
     if (to - from <= 0)
-        return '';
-    return `<div class="lac-flash${kind ? ` k-${kind}` : ''}" style="left:${from}%;width:${to - from}%;transform-origin:${newValue < oldValue ? 'left' : 'right'}"></div>`;
+        return [];
+    return [{ className: `lac-flash${kind ? ` k-${kind}` : ''}`, style: `left:${from}%;width:${to - from}%;transform-origin:${newValue < oldValue ? 'left' : 'right'}` }];
 }
 
 function pipDots(pips, oldValue)
@@ -34,7 +30,7 @@ function pipDots(pips, oldValue)
     const low = oldValue === undefined ? pips.value : Math.min(oldValue, pips.value);
     const high = oldValue === undefined ? pips.value : Math.max(oldValue, pips.value);
     const loss = oldValue !== undefined && pips.value < oldValue;
-    let html = '';
+    const dots = [];
 
     for (let slot = 0; slot < pips.max; slot++)
     {
@@ -49,78 +45,78 @@ function pipDots(pips, oldValue)
         }
 
         const flashClass = loss ? ' fx-flash' : ' fx-flash fx-gain';
-        html += `<i class="${lit ? 'on' : ''}${flashed ? flashClass : ''}"${style ? ` style="${style}"` : ''}></i>`;
+        dots.push({ className: `${lit ? 'on' : ''}${flashed ? flashClass : ''}`, style });
     }
 
     const gained = oldValue !== undefined && pips.value > oldValue;
     if (gained)
-        return `<span class="lac-dots fx-mend" style="--gc:${escapeHtml(pips.color)}">${html}</span>`;
-    return `<span class="lac-dots${loss ? ' fx-hit' : ''}">${html}</span>`;
+        return { className: 'lac-dots fx-mend', style: `--gc:${escapeHtml(pips.color)}`, dots };
+    return { className: `lac-dots${loss ? ' fx-hit' : ''}`, style: '', dots };
 }
 
 function hpOverlays(model, bar, old)
 {
     const max = Math.max(bar.max, 1);
     const fill = percent(bar.value, max);
-    let html = '';
+    const overlays = [];
 
     if (model.overshield > 0)
-        html += `<div class="lac-os" style="width:${percent(model.overshield, max)}%"></div>`;
+        overlays.push({ className: 'lac-os', style: `width:${percent(model.overshield, max)}%` });
 
     if (model.burn > 0)
     {
         const width = Math.min(percent(model.burn, max), fill);
         if (width > 0)
-            html += `<div class="lac-burn" style="left:${fill - width}%;width:${width}%;${ambientDelay()}"></div>`;
+            overlays.push({ className: 'lac-burn', style: `left:${fill - width}%;width:${width}%;${ambientDelay()}` });
     }
 
     const hpKind = old.hp !== undefined && bar.value < old.hp ? 'hpLoss' : 'hpGain';
     const osKind = old.overshield !== undefined && model.overshield < old.overshield ? 'osLoss' : 'osGain';
-    return html + flashChunk(old.hp, bar.value, max, hpKind) + flashChunk(old.overshield, model.overshield, max, osKind);
+    return [...overlays, ...flashChunk(old.hp, bar.value, max, hpKind), ...flashChunk(old.overshield, model.overshield, max, osKind)];
 }
 
 function heatOverlays(model, bar, old)
 {
     const max = Math.max(bar.max, 1);
     const fill = percent(bar.value, max);
-    let html = bar.id === 'heat' && model.danger ? '<div class="lac-danger"></div>' : '';
+    const overlays = bar.id === 'heat' && model.danger ? [{ className: 'lac-danger', style: '' }] : [];
 
     if (bar.id === 'heat' && model.infection > 0)
     {
         const width = Math.min(percent(model.infection, max), 100 - fill);
         if (width > 0)
-            html += `<div class="lac-inf" style="left:${fill}%;width:${width}%;${ambientDelay()}"></div>`;
+            overlays.push({ className: 'lac-inf', style: `left:${fill}%;width:${width}%;${ambientDelay()}` });
     }
 
     let heatKind = '';
     if (bar.id === 'heat')
         heatKind = old.heat !== undefined && bar.value > old.heat ? 'heatUp' : 'heatDown';
-    return html + flashChunk(old[bar.id], bar.value, max, heatKind);
+    return [...overlays, ...flashChunk(old[bar.id], bar.value, max, heatKind)];
 }
 
 function barLine(bar, overlays, className, style = '')
 {
-    return `<div class="lac-line ${className}"${style ? ` style="${style}"` : ''}><div class="lac-fill" style="width:${percent(bar.value, Math.max(bar.max, 1))}%;background:${escapeHtml(bar.color)}"></div>${overlays}</div>`;
+    return { className, style, fill: percent(bar.value, Math.max(bar.max, 1)), color: bar.color, overlays };
 }
 
 function extraEntry(entry, old)
 {
     const previous = old[`extra:${entry.id}`];
     if (!entry.segmented)
-        return barLine(entry, flashChunk(previous, entry.value, Math.max(entry.max, 1)), 'lac-extra', `flex-basis:${entry.width}%`);
+        return { line: barLine(entry, flashChunk(previous, entry.value, Math.max(entry.max, 1)), 'lac-extra', `flex-basis:${entry.width}%`) };
 
     const low = previous === undefined ? entry.value : Math.min(previous, entry.value);
     const high = previous === undefined ? entry.value : Math.max(previous, entry.value);
-    let cells = '';
+    const cells = [];
 
     for (let slot = 0; slot < entry.max; slot++)
     {
         const lit = slot < entry.value;
         const flashed = slot >= low && slot < high;
-        cells += `<i class="${lit ? 'on' : ''}${flashed ? ' fx-flash' : ''}"${lit ? ` style="background:${escapeHtml(entry.color)}"` : ''}></i>`;
+        cells.push({ className: `${lit ? 'on' : ''}${flashed ? ' fx-flash' : ''}`, style: lit ? `background:${escapeHtml(entry.color)}` : '' });
     }
 
-    return `<span class="lac-segs" style="flex-basis:${entry.width}%">${cells}</span>`;
+    return { segs: true, width: entry.width, cells };
 }
 
 export function barHtml(card, old)
@@ -133,58 +129,54 @@ export function barHtml(card, old)
     const gainedArmor = Math.max(0, model.armor - (old.armor ?? model.armor));
     const armorSlots = model.armor + lostArmor;
 
-    const rows = model.rows.map((row, index) =>
+    const rows = model.rows.map(row =>
     {
-        const pips = row.pips ? pipDots(row.pips, old[row.pips.id]) : (model.pipSlots ? '<span class="lac-dots"></span>' : '');
+        const pips = row.pips ? pipDots(row.pips, old[row.pips.id]) : (model.pipSlots ? { className: 'lac-dots', style: '', dots: [] } : null);
         if (!row.bar)
-            return `<div class="lac-bar-row">${pips}</div>`;
+            return { pips };
 
         const isHp = row.bar.id === 'hp';
         const line = barLine(row.bar, isHp ? hpOverlays(model, row.bar, old) : heatOverlays(model, row.bar, old), isHp ? 'lac-hp' : 'lac-heat');
-        let armor = '';
+        let armor = null;
 
         if (isHp && armorSlots > 0)
-            armor = `<div class="lac-armor">${'<i></i>'.repeat(model.armor - gainedArmor)}${'<i class="fx-gain"></i>'.repeat(gainedArmor)}${'<i class="fx-crack"></i>'.repeat(lostArmor)}</div>`;
+            armor = { className: 'lac-armor', cells: [...repeated(model.armor - gainedArmor, ''), ...repeated(gainedArmor, 'fx-gain'), ...repeated(lostArmor, 'fx-crack')] };
         else if (armorSlots > 0)
-            armor = `<div class="lac-armor is-spacer">${'<i></i>'.repeat(armorSlots)}</div>`;
-        return `<div class="lac-bar-row" data-row="${index}">${pips}${line}${armor}</div>`;
-    }).join('');
+            armor = { className: 'lac-armor is-spacer', cells: repeated(armorSlots, '') };
+        return { pips, line, armor };
+    });
 
-    const extras = model.extras.map(line => `<div class="lac-bar-row lac-extras">${line.map(entry => extraEntry(entry, old)).join('')}</div>`).join('');
-    return `<div class="lac-bar${card.flashOnly ? ' flash-only' : ''}" style="--pipcols:${model.pipSlots || 0}">${rows}${extras}</div>`;
+    const extras = model.extras.map(line => line.map(entry => extraEntry(entry, old)));
+    return renderLATemplateSync('carousel/bar.html', { flashOnly: card.flashOnly, pipcols: model.pipSlots || 0, rows, extras });
 }
 
 function activationGlyphs(card, laneColor, started)
 {
-    const color = escapeHtml(laneColor);
-    let html = '';
+    const glyphs = [];
 
     for (let index = 0; index < card.actsMax; index++)
     {
         if (card.active && index === card.actsValue)
         {
-            const click = card.owner;
-            html += `<i class="cci cci-deactivate lac-act${click ? ' is-click' : ''}" style="color:${color}"${click ? ` data-end="${card.id}" data-tooltip="${tooltip('LANCERINITIATIVE.COMBAT.deactivateCombatantTurn')}" role="button" tabindex="0"` : ''}></i>`;
+            glyphs.push({ kind: 'deactivate', click: card.owner, color: laneColor, dataKey: 'end', id: card.id, tooltip: localize('LANCERINITIATIVE.COMBAT.deactivateCombatantTurn') });
             continue;
         }
 
         const filled = index < card.actsValue;
-        const click = filled && started && !card.defeated;
-        html += `<i class="cci cci-activate lac-act${filled ? '' : ' is-used'}${click ? ' is-click' : ''}" style="color:${filled ? color : SPENT_GLYPH}"${click ? ` data-act="${card.id}" data-tooltip="${tooltip('LANCERINITIATIVE.COMBAT.activateCombatantTurn')}" role="button" tabindex="0"` : ''}></i>`;
+        glyphs.push({ kind: 'activate', used: !filled, click: filled && started && !card.defeated, color: filled ? laneColor : null, dataKey: 'act', id: card.id, tooltip: localize('LANCERINITIATIVE.COMBAT.activateCombatantTurn') });
     }
 
-    return html;
+    return glyphs;
 }
 
 function reactionBolt(card, previous)
 {
     if (card.reaction === null)
-        return '';
+        return null;
 
     const fx = previous === undefined || previous === card.reaction ? '' : (card.reaction ? ' fx-refresh' : ' fx-spend');
     const label = card.reaction ? 'LA.carousel.reaction.available' : 'LA.carousel.reaction.used';
-    const glyph = `<i class="cci cci-reaction lac-react ${card.reaction ? 'is-up' : 'is-spent'}${fx}${card.flashOnly ? ' flash-only' : ''}" data-tooltip="${tooltip(label)}"></i>`;
-    return fx === ' fx-spend' ? `<span class="lac-fxwrap">${glyph}<b class="lac-ring"></b></span>` : glyph;
+    return { className: `cci cci-reaction lac-react ${card.reaction ? 'is-up' : 'is-spent'}${fx}${card.flashOnly ? ' flash-only' : ''}`, tooltip: localize(label), ring: fx === ' fx-spend' };
 }
 
 function shakeClass(model, old)
@@ -211,15 +203,6 @@ function shakeClass(model, old)
     return dropped('hp') || heatUp || shieldLost ? 'fx-shake-s' : '';
 }
 
-function statusTile(status, index)
-{
-    const badge = status.badge
-        ? `<b class="lac-st-n" style="color:${status.badge.color}">${status.badge.count}${status.badge.uses ? `<small style="color:${status.badge.usesColor}">${status.badge.uses}</small>` : ''}</b>`
-        : '';
-
-    return `<span class="lac-st" data-st="${index}"><img src="${escapeHtml(status.img)}" alt=""/>${badge}</span>`;
-}
-
 function statusCap(size, active)
 {
     const tile = size * 0.16 + 2;
@@ -231,70 +214,81 @@ function statusRow(card, size)
 {
     const cap = statusCap(size, card.active);
     if (card.statuses.length <= cap)
-        return card.statuses.map(statusTile).join('');
-
-    const shown = card.statuses.slice(0, cap - 1).map(statusTile).join('');
-    return `${shown}<span class="lac-st lac-st-more" data-more="${cap - 1}">+${card.statuses.length - cap + 1}</span>`;
+        return { statuses: card.statuses, moreStatuses: null };
+    return { statuses: card.statuses.slice(0, cap - 1), moreStatuses: { index: cap - 1, count: card.statuses.length - cap + 1 } };
 }
 
 function depChip(group)
 {
     const count = group.tokenIds.length;
     const down = group.state === 'down';
-    const classes = ['lac-dep', group.state === 'used' ? 'is-used' : '', down ? 'is-down' : '', group.hidden ? 'is-hidden' : ''].filter(Boolean).join(' ');
-    const label = count > 1 ? `${group.name} ×${count}` : group.name;
-    const hp = group.hpShown && !down ? `<span class="lac-dep-hp"><i style="width:${percent(group.hp, group.hpMax)}%"></i></span>` : '';
 
-    return `<span class="${classes}" data-dep-tokens="${group.tokenIds.join(',')}" data-token-id="${group.tokenIds[0]}" data-tooltip="${escapeHtml(label)}">`
-        + `<i class="lac-dep-art" style="background-image:url(&quot;${escapeHtml(group.art)}&quot;)"></i>`
-        + `${down ? '<i class="fa-solid fa-skull"></i>' : ''}${count > 1 ? `<b class="lac-dep-n">${count}</b>` : ''}${hp}</span>`;
+    return {
+        classes: ['lac-dep', group.state === 'used' ? 'is-used' : '', down ? 'is-down' : '', group.hidden ? 'is-hidden' : ''].filter(Boolean).join(' '),
+        tokens: group.tokenIds.join(','),
+        first: group.tokenIds[0],
+        label: count > 1 ? `${group.name} ×${count}` : group.name,
+        art: group.art,
+        down,
+        count: count > 1 ? count : 0,
+        hpShown: group.hpShown && !down,
+        hp: percent(group.hp, group.hpMax),
+    };
+}
+
+function depsSummary(deps)
+{
+    const tokens = deps.flatMap(group => group.tokenIds);
+    const lead = depChip(deps[0]);
+
+    return {
+        classes: `${lead.classes} lac-dep-sum`,
+        tokens: tokens.join(','),
+        first: tokens[0],
+        label: deps.map(group => depChip(group).label).join(', '),
+        art: lead.art,
+        down: lead.down,
+        count: tokens.length > 1 ? tokens.length : 0,
+    };
 }
 
 function depsRow(card, size)
 {
     if (!card.deps?.length)
-        return '';
+        return null;
 
+    const summary = depsSummary(card.deps);
     const chip = size * 0.3;
     const cap = Math.max(1, Math.floor((size * (card.active ? 1.45 : 1.25) + 3) / (chip + 3)));
+
     if (card.deps.length <= cap)
-        return `<div class="lac-deps">${card.deps.map(depChip).join('')}</div>`;
+        return { chips: card.deps.map(depChip), more: null, summary };
 
     const rest = card.deps.slice(cap - 1).flatMap(group => group.tokenIds);
-    const more = `<span class="lac-dep lac-dep-more" data-dep-tokens="${rest.join(',')}" data-token-id="${rest[0]}">+${rest.length}</span>`;
-    return `<div class="lac-deps">${card.deps.slice(0, cap - 1).map(depChip).join('')}${more}</div>`;
-}
-
-function nameHtml(card)
-{
-    const text = escapeHtml(card.name.text);
-    return card.name.unknown ? `<s class="horus--subtle lac-unknown">${text}</s>` : text;
+    return { chips: card.deps.slice(0, cap - 1).map(depChip), more: { tokens: rest.join(','), first: rest[0], count: rest.length }, summary };
 }
 
 function cardButtons(card)
 {
-    let html = '';
+    const buttons = [];
 
     if (game.user.isGM)
     {
-        html += `<i class="fa-solid fa-eye-slash" data-card-action="toggleHidden" data-tooltip="${tooltip('COMBAT.ToggleVis')}"></i>`;
-        html += `<i class="fa-solid fa-skull" data-card-action="toggleDefeated" data-tooltip="${tooltip('COMBAT.ToggleDead')}"></i>`;
+        buttons.push(
+            { icon: 'fa-eye-slash', action: 'toggleHidden', tooltip: localize('COMBAT.ToggleVis') },
+            { icon: 'fa-skull', action: 'toggleDefeated', tooltip: localize('COMBAT.ToggleDead') },
+        );
     }
 
     if (card.canPing)
-        html += `<i class="fa-solid fa-bullseye-arrow" data-card-action="ping" data-tooltip="${tooltip('COMBAT.PingCombatant')}"></i>`;
-    return html ? `<div class="lac-btns">${html}</div>` : '';
+        buttons.push({ icon: 'fa-bullseye-arrow', action: 'ping', tooltip: localize('COMBAT.PingCombatant') });
+    return buttons;
 }
 
 export function slotHtml(card, lane, { size, started, old, oldReaction, justActivated })
 {
     const cols = card.actsMax >= 3 ? Math.ceil(Math.sqrt(card.actsMax)) : 0;
-
-    const corner = card.event
-        ? (card.roundsLeft === null ? '' : `<span class="lac-rounds" data-tooltip="${escapeHtml(localizeFormat('LA.carousel.event.roundsLeft', { rounds: card.roundsLeft }))}"><i class="fa-solid fa-hourglass-half"></i>${card.roundsLeft}</span>`)
-        : `<span class="lac-acts${cols ? ' is-grid' : ''}"${cols ? ` style="--cols:${cols}"` : ''}>${activationGlyphs(card, lane.color, started)}</span>${reactionBolt(card, oldReaction)}`;
-
-    const status = card.event ? '' : `<div class="lac-status">${statusRow(card, size)}</div>`;
+    const event = !!card.event;
 
     const slotClasses = [
         'lac-slot',
@@ -307,15 +301,30 @@ export function slotHtml(card, lane, { size, started, old, oldReaction, justActi
     ].filter(Boolean).join(' ');
 
     const cardClasses = ['lac-card', card.active ? 'is-active' : '', card.defeated ? 'is-defeated' : ''].filter(Boolean).join(' ');
-    return `<div class="${slotClasses}" data-id="${card.id}" data-combatant-id="${card.id}"${card.tokenId ? ` data-token-id="${card.tokenId}"` : ''} data-flip>`
-        + `<article class="${cardClasses}"><div class="lac-art" style="background-image:url(&quot;${escapeHtml(card.img)}&quot;)">`
-        + `${card.active ? '<div class="lac-scan"></div>' : ''}${cardButtons(card)}<div class="lac-pips">${corner}</div>`
-        + `${card.leaving ? `<span class="lac-leave-chip"><img src="${LEAVING_ICON}" alt=""></span>` : ''}`
-        + `<div class="lac-shade"><div class="lac-name"><span class="lac-name-clip"><span class="lac-name-text">${nameHtml(card)}</span></span></div>${status}</div>`
-        + `</div></article>${barHtml(card, old)}${depsRow(card, size)}</div>`;
+
+    return renderLATemplateSync('carousel/slot.html', {
+        slotClasses,
+        cardClasses,
+        id: card.id,
+        tokenId: card.tokenId,
+        img: card.img,
+        active: card.active,
+        buttons: cardButtons(card),
+        event,
+        rounds: event && card.roundsLeft !== null ? { value: card.roundsLeft, tooltip: localizeFormat('LA.carousel.event.roundsLeft', { rounds: card.roundsLeft }) } : null,
+        cols,
+        glyphs: event ? [] : activationGlyphs(card, lane.color, started),
+        reaction: event ? null : reactionBolt(card, oldReaction),
+        leaving: card.leaving,
+        leavingIcon: LEAVING_ICON,
+        name: card.name,
+        ...(event ? {} : statusRow(card, size)),
+        bar: barHtml(card, old),
+        deps: depsRow(card, size),
+    });
 }
 
-function clockArcsSvg(clock)
+function clockArcs(clock)
 {
     const step = 360 / clock.max;
     const gap = Math.min(10, step * 0.22);
@@ -325,99 +334,92 @@ function clockArcsSvg(clock)
         return `${(6 + 4.4 * Math.cos(radians)).toFixed(2)} ${(6 + 4.4 * Math.sin(radians)).toFixed(2)}`;
     };
 
-    let paths = '';
+    const arcs = [];
     for (let segment = 1; segment <= clock.max; segment++)
     {
         const start = (segment - 1) * step + gap / 2;
         const end = start + step - gap;
-        const stroke = segment <= clock.value ? escapeHtml(clock.color) : 'rgba(255,255,255,0.22)';
-        paths += `<path d="M${point(start)}A4.4 4.4 0 ${end - start > 180 ? 1 : 0} 1 ${point(end)}" stroke="${stroke}"/>`;
+        arcs.push({ d: `M${point(start)}A4.4 4.4 0 ${end - start > 180 ? 1 : 0} 1 ${point(end)}`, stroke: segment <= clock.value ? clock.color : 'rgba(255,255,255,0.22)' });
     }
-    return `<svg viewBox="0 0 12 12">${paths}</svg>`;
+    return arcs;
 }
 
 function incomingCorner(card)
 {
     if (card.roundsLeft <= 0)
-        return `<span class="lac-rounds lac-rf-due"><i class="fa-solid fa-arrow-down"></i>${escapeHtml(localize('LA.reinforcement.now'))}</span>`;
+        return { due: true, nowLabel: localize('LA.reinforcement.now') };
     if (!card.byClock)
-        return `<span class="lac-rounds"><i class="fa-solid fa-hourglass-half"></i>${card.roundsLeft}</span>`;
+        return { roundsLeft: card.roundsLeft };
     if (!card.clock)
-        return '<span class="lac-rounds"><i class="fa-solid fa-clock"></i>?</span>';
-    return `<span class="lac-rounds lac-rf-clock">${clockArcsSvg(card.clock)}${card.clock.value}/${card.clock.max}</span>`;
+        return { clockUnknown: true };
+    return { clock: { arcs: clockArcs(card.clock), value: card.clock.value, max: card.clock.max } };
 }
 
 export function incomingSlotHtml(card)
 {
-    const art = card.known
-        ? `<span class="lac-rf-art" style="background-image:url(&quot;${escapeHtml(card.img)}&quot;)"></span>`
-        : '<i class="fa-solid fa-question lac-rf-q"></i>';
+    const vis = game.user.isGM && card.visibility !== 'exact'
+        ? { state: card.visibility, icon: VISIBILITY_ICONS[card.visibility], tooltip: localize(`LA.reinforcement.visibility.${card.visibility}`) }
+        : null;
 
-    const corner = incomingCorner(card);
-
-    const vis = (game.user.isGM && card.visibility !== 'exact'
-        ? `<span class="lac-rf-vis is-${card.visibility}" data-tooltip="${tooltip(`LA.reinforcement.visibility.${card.visibility}`)}"><i class="fa-solid ${VISIBILITY_ICONS[card.visibility]}"></i></span>`
-        : '')
-        + (card.edited ? `<span class="lac-rf-edit" data-tooltip="${tooltip('LA.reinforcement.edited')}"><i class="fa-solid fa-pen"></i></span>` : '')
-        + (card.teamHidden ? `<span class="lac-rf-team" data-tooltip="${tooltip(teamLabelKey('badge'))}">${teamHiddenIcon()}</span>` : '');
-
-    const step = game.user.isGM && !card.byClock
-        ? `<span class="lac-rf-step">${card.canSooner ? '<b data-rf-step="-1">−</b>' : ''}<b data-rf-step="1">+</b></span>`
-        : '';
-
-    const slotClasses = ['lac-slot', 'lac-rf-in', card.roundsLeft <= 0 ? 'is-due' : ''].filter(Boolean).join(' ');
-    return `<div class="${slotClasses}" data-id="${card.id}" data-rf-entry="${card.id}" data-flip>`
-        + `<article class="lac-card"><div class="lac-art">${art}<span class="lac-rf-tint"></span><span class="lac-rf-scan"></span>`
-        + `<div class="lac-pips">${corner}</div>${vis}${step}`
-        + `<div class="lac-shade"><div class="lac-name"><span class="lac-name-clip"><span class="lac-name-text">${nameHtml(card)}</span></span></div></div>`
-        + '</div></article></div>';
+    return renderLATemplateSync('carousel/incoming-slot.html', {
+        slotClasses: ['lac-slot', 'lac-rf-in', card.roundsLeft <= 0 ? 'is-due' : ''].filter(Boolean).join(' '),
+        id: card.id,
+        known: card.known,
+        img: card.img,
+        ...incomingCorner(card),
+        vis,
+        editedTooltip: card.edited ? localize('LA.reinforcement.edited') : '',
+        team: card.teamHidden ? { tooltip: localize(teamLabelKey('badge')), icon: teamHiddenIcon() } : null,
+        step: game.user.isGM && !card.byClock ? { sooner: card.canSooner } : null,
+        name: card.name,
+    });
 }
 
 export function headHtml(lane, burnIndex, sweep)
 {
-    let glyphs = '';
+    const glyphs = [];
     for (let index = 0; index < lane.actsMax; index++)
-        glyphs += `<i class="cci cci-activate${index < lane.actsLeft ? '' : ' is-used'}${index === burnIndex ? ' fx-burn' : ''}"></i>`;
-
-    const acts = lane.events ? '' : `<span class="lac-head-acts">${glyphs}</span>`;
-    return `<div class="lac-head${sweep ? ' fx-sweep' : ''}" data-id="lane-${escapeHtml(lane.key)}" data-flip><span class="lac-head-name">${escapeHtml(lane.name)}</span>${acts}</div>`;
+        glyphs.push({ used: index >= lane.actsLeft, burn: index === burnIndex });
+    return renderLATemplateSync('carousel/head.html', { sweep, key: lane.key, name: lane.name, events: lane.events, glyphs });
 }
 
 function controlButton(action, icon, label, pressed = null)
 {
-    const text = tooltip(label);
-    const state = pressed === null ? '' : ` aria-pressed="${pressed}"`;
-    return `<button type="button" class="ui-control icon ${icon}" data-combat-action="${action}" data-tooltip="${text}" aria-label="${text}"${state}></button>`;
+    return { action, icon, label: localize(label), hasPressed: pressed !== null, pressed };
 }
 
 function reinforceButton(planned)
 {
-    const count = planned ? `<span class="lac-rf-count">${planned}</span>` : '';
-    return `<span class="lac-rf-wrap">${controlButton('reinforce', 'fa-solid fa-parachute-box', 'LA.reinforcement.title', isReinforcementBarOpen())}${count}</span>`;
+    return { ...controlButton('reinforce', 'fa-solid fa-parachute-box', 'LA.reinforcement.title', isReinforcementBarOpen()), wrap: true, count: planned };
+}
+
+function controlButtonsHtml(buttons)
+{
+    return renderLATemplateSync('carousel/control-buttons.html', { buttons });
 }
 
 export function foldButtonHtml(folded)
 {
-    return folded
+    return controlButtonsHtml([folded
         ? controlButton('fold', 'fa-solid fa-caret-down', 'LA.carousel.unfold')
-        : controlButton('fold', 'fa-solid fa-caret-up', 'LA.carousel.fold');
+        : controlButton('fold', 'fa-solid fa-caret-up', 'LA.carousel.fold')]);
 }
 export function sideButtonsHtml(started, planned = 0)
 {
-    const left = [
+    const left = controlButtonsHtml([
         controlButton('delete', 'fa-solid fa-trash', 'COMBAT.Delete'),
         controlButton('reset', 'fa-solid fa-undo', 'COMBAT.InitiativeReset'),
         controlButton('previousTurn', 'fa-solid fa-chevron-left', 'COMBAT.TurnPrev'),
         controlButton('previousRound', 'fa-solid fa-chevrons-left', 'COMBAT.RoundPrev'),
-    ].join('');
+    ]);
 
-    const right = [
+    const right = controlButtonsHtml([
         controlButton('addEvent', 'fa-solid fa-globe', 'LA.carousel.addEvent.title'),
         reinforceButton(planned),
         started ? controlButton('end', 'fa-solid fa-ban', 'COMBAT.End') : controlButton('begin', 'fa-solid fa-play', 'COMBAT.Begin'),
         controlButton('settings', 'fa-solid fa-cog', 'COMBAT.Settings'),
         controlButton('nextRound', 'fa-solid fa-chevrons-right', 'COMBAT.RoundNext'),
-    ].join('');
+    ]);
 
     return { left, right };
 }

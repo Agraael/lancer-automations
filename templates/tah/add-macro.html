@@ -1,0 +1,21 @@
+<div class="lancer-dialog-header">
+    <div class="lancer-dialog-title">ADD MACRO</div>
+    <div class="lancer-dialog-subtitle">Pick from the list. Customize the icon and name before adding.</div>
+</div>
+<input type="text" class="la-tah-search" placeholder="Search...">
+<div class="la-tah-pick-list lancer-scroll">
+    {{#each macros}}<div class="la-tah-pick" data-id="{{id}}">
+        {{{icon}}}
+        <span class="la-tah-pick-name">{{name}}</span>
+    </div>{{else}}<div class="la-tah-pick-empty">No macros available.</div>{{/each}}
+</div>
+<div class="la-tah-edit la-tah-edit-locked">
+    <span class="la-tah-edit-icon" title="Click to change icon"></span>
+    <input type="text" class="la-tah-edit-name" placeholder="{{namePlaceholder}}">
+    <label class="la-tah-edit-invert-label la-tah-invert-off" title="Invert SVG (white → black)">
+        <input type="checkbox" class="la-tah-edit-invert" disabled>Invert
+    </label>
+</div>
+<div class="la-tah-macro-drop">
+    Drop a macro here to add it.
+</div>

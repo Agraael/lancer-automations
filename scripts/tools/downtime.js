@@ -1,5 +1,7 @@
 import { DOWNTIME_TYPE, DOWNTIME_PACK, importDowntimeActionsJson, openDowntimeImportDialog } from './downtime-item.js';
 import { localize, localizeFormat } from './string-utils.js';
+import { LADialog } from './la-dialog.js';
+import { renderLATemplateSync } from './template-utils.js';
 
 function generateId(length)
 {
@@ -402,8 +404,6 @@ export async function executeDowntime()
 
     const Activities = await getDowntimeActivities();
 
-    let activityOptions = Activities.map(activity => `<option>${activity.Name}</option>`).join('');
-
     let pilotData = {};
 
     let pilots = game.actors.filter(actor => actor.type === "pilot" && (game.user.isGM || actor.isOwner));
@@ -417,23 +417,13 @@ export async function executeDowntime()
     const connectedOwner = (actor) => game.users.find(user =>
         user.active && !user.isGM && actor.testUserPermission(user, 'OWNER'));
 
-    const online = pilots.filter(pilot => connectedOwner(pilot));
-    const offline = pilots.filter(pilot => !connectedOwner(pilot));
-    const option = (pilot) => `<option value="${pilot.id}">${pilot.name}</option>`;
+    const option = (pilot) => ({ id: pilot.id, name: pilot.name });
+    const online = pilots.filter(pilot => connectedOwner(pilot)).map(option);
+    const offline = pilots.filter(pilot => !connectedOwner(pilot)).map(option);
 
-    let pilotNames = online.length
-        ? `<optgroup label="Connected Players">${online.map(option).join("")}</optgroup>`
-            + (offline.length ? `<optgroup label="Others">${offline.map(option).join("")}</optgroup>` : "")
-        : pilots.map(option).join("");
+    let dialogContent = renderLATemplateSync('downtime/pilot.html', { online, offline, pilots: pilots.map(option) });
 
-    let dialogContent = `
-    <div class="la-downtime" style="margin-bottom:1rem; font-family: monospace;">
-        <h2 class="lancer-border-primary" style="color:var(--la-ink);">Choose Pilot for Downtime Activity</h2>
-            <img style="height:35px; border: none; top:1rem; position:relative" src="systems/lancer/assets/icons/license.svg">
-            <select id="pilotpicker">${pilotNames}</select>
-    </div>`;
-
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.downtimePilotSelection'),
         content: dialogContent,
         buttons: {
@@ -467,110 +457,23 @@ export async function executeDowntime()
                             return skillData;
                         });
 
-                    let pilotSkillsHtml = `<option value="Generic">Generic (No Rank)</option>`;
+                    let dialogContent = renderLATemplateSync('downtime/activity.html', {
+                        pilotName: pilotData.name,
+                        activities: Activities,
+                        activitiesJson: JSON.stringify(Activities),
+                        skills: pilotData.skills,
+                        placeholders: {
+                            campaign: localize('LA.downtime.ph.campaign'),
+                            location: localize('LA.downtime.ph.location'),
+                            aim: localize('LA.downtime.ph.aim'),
+                            anyInt: localize('LA.downtime.ph.anyInt'),
+                            coefficients: localize('LA.downtime.ph.coefficients'),
+                            coefficientsAdjusted: localize('LA.downtime.ph.coefficientsAdjusted'),
+                            fullOverride: localize('LA.downtime.ph.fullOverride'),
+                        },
+                    });
 
-                    pilotSkillsHtml += pilotData.skills.map(skill => `<option value="${skill.name}">${skill.description}</option>`).join("");
-
-                    let dialogContent = `<div class="la-downtime" style="margin:1rem; font-family: monospace; max-height: calc(85vh - 120px); overflow-y: auto; padding-right: 0.5rem;">
-                        <h2 class="lancer-border-primary" style="color:var(--la-ink);"><img style="height:35px; border: none; top:.5rem; position:relative" src="systems/lancer/assets/icons/campaign.svg">Campaign or Mission</h2>
-                        <div style="margin-bottom:1rem; border-left: 2px; border-left-style: dotted; border-color:var(--primary-color, fuschia); padding-left: .5rem;">
-                            <p style="text-align: right; font-style:italic;">#UAD.OP-DATA</p>
-                            <label><b>Mission/Campaign Name</b></label>
-                            <input style="display:inline; width:100%" placeholder="${localize('LA.downtime.ph.campaign')}" type="text" id="campaign"></input>
-                            <label><b>Downtime Location</b></label>
-                            <input type="text" style="display:inline; width:100%" id="location" placeholder="${localize('LA.downtime.ph.location')}"></location>
-                            </div>
-                        <h2 class="lancer-border-primary" style="color:var(--la-ink);"><img style="height:35px; border: none; top:.5rem; position:relative" src="systems/lancer/assets/icons/downtime.svg">Downtime Activity</h2>
-                        <div style="margin-bottom:1rem; border-left: 2px; border-left-style: dotted; border-color:var(--primary-color, fuschia); padding-left: .5rem; margin-bottom:1rem;">
-                            <div style="margin-bottom:1rem">
-                                <p style="text-align: right;font-style: italic">Choose a downtime activity for ${pilotData.name}</p>
-                                <select id="activity" style="width:100%; margin-bottom:.5rem;">${activityOptions}</select>
-                                <div id="activityDescription" style="padding: 0.75rem; margin-bottom: 1rem; background-color: rgba(95, 158, 160, 0.2); border-left: 3px solid var(--primary-color, fuschia); font-style: italic; white-space: pre-line;"></div>
-                                <h3 class="lancer-border-primary" style="text-align: right; margin-bottom:1rem; border-bottom: none;">Downtime Objective<img style="height:35px; border: none; top:.5rem; position:relative" src="systems/lancer/assets/icons/deployable.svg"></h3>
-                                <p style="text-align: right; font-style:italic;">Describe what ${pilotData.name} is trying to achieve</p>
-                                <textarea placeholder="${localize('LA.downtime.ph.aim')}" style="display:inline; width: 100%; height: 100px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;" type="text" id="objective"></textarea>
-                                <h3 class="lancer-border-primary" style="text-align: right; margin-bottom:1rem; border-bottom: none;">Apply your skills<img style="height:35px; border: none; top:.5rem; position:relative" src="systems/lancer/assets/icons/skill.svg"></h3>
-                                <p style="text-align: right; font-style:italic;">Choose a relevant trigger for downtime activity</p>
-                                <select id='triggers' style="width:100%">${pilotSkillsHtml}</select>
-
-                                <div style="margin-top: 1rem; padding: 0.5rem; background-color: rgba(255, 200, 100, 0.2); border-left: 3px solid orange;">
-                                    <label style="display: flex; align-items: center; cursor: pointer;">
-                                        <input type="checkbox" id="manualRoll" style="margin-right: 0.5rem; width: 18px; height: 18px;">
-                                        <span><b>Manual Roll Mode</b> - Enter physical dice result instead of automatic roll</span>
-                                    </label>
-                                    <div id="manualRollInput" style="display: none; margin-top: 0.5rem;">
-                                        <label for="manualRollValue"><b>Physical Dice Result (1d20 + modifiers):</b></label>
-                                        <input type="number" id="manualRollValue" style="width: 100px; margin-left: 0.5rem;" placeholder="1-100" min="1" max="100">
-                                        <p style="font-size: 0.85em; font-style: italic; margin-top: 0.25rem;">Enter the total result from your physical dice roll (including all modifiers)</p>
-                                    </div>
-                                </div>
-
-                                <div style="min-height: 100px; border: 5px dashed cadetblue; background-color: #5f9ea070; padding:.5rem; margin-top: .5rem;">
-                                    <h3 style="text-align: right; border-bottom:none;">Probability Overrides<img style="height:35px; border: none; top:.5rem; position:relative" src="systems/lancer/assets/icons/tech_quick.svg"></h3>
-                                    <p><sub style="text-align: right;">For Administrative use only: leave blank unless otherwise instructed</sub></p>
-                                    <div style="text-align: right;">
-                                        <label for="flat_mod">Flat Modifier Value: </label><input id="flatMod" style="width:60px;" placeholder="${localize('LA.downtime.ph.anyInt')}" name="flat_mod" type="number" min="-20" max="20">
-                                        <textarea placeholder="${localize('LA.downtime.ph.coefficients')}" style="display:inline; width: 100%; height: 50px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;margin-top:5px;" type="text" id="flatOverrideNote"></textarea>
-                                        <p>Accuracy/Difficulty Modifier</p>
-                                        <button style="width:45px; height: 45px;" id="plusAcc"><img style="height:35px; border: none; top:.25rem; position:relative" src="systems/lancer/assets/icons/accuracy.svg"></button>
-                                        <button style="width:45px; height: 45px;" id="plusDiff"><img style="height:35px; border: none; top:.25rem; position:relative" src="systems/lancer/assets/icons/difficulty.svg"></button>
-                                        <input type="number" name="modifier" id="modifierAcc" value=0 style="height:45px;margin-left:1rem;width:60px; position:relative; top:-10px;"></input><br/>
-                                        <textarea placeholder="${localize('LA.downtime.ph.coefficientsAdjusted')}" style="display:inline; width: 100%; height: 50px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;" type="text" id="modifierNote"></textarea>
-                                        <p style="text-align:center; padding-top:.5rem;"> --- OR --- </p>
-                                        <label for="default_override">Static Override Value: </label><input id="staticOverride" style="width:60px;" name="default_override" placeholder="1-100" type="number" min="1" max="100">
-                                        <textarea placeholder="${localize('LA.downtime.ph.fullOverride')}" style="display:inline; width: 100%; height: 50px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;margin-top:5px;" type="text" id="staticOverrideNote"></textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <script>
-                        var activitiesData = ${JSON.stringify(Activities)};
-
-                        function updateActivityDescription() {
-                          const activitySelect = document.getElementById('activity');
-                          const descriptionDiv = document.getElementById('activityDescription');
-                          const selectedActivityName = activitySelect.value;
-
-                          const selectedActivity = activitiesData.find(activity => activity.Name === selectedActivityName);
-
-                          if (selectedActivity && selectedActivity.Description) {
-                            descriptionDiv.textContent = selectedActivity.Description;
-                            descriptionDiv.style.display = 'block';
-                          } else {
-                            descriptionDiv.textContent = '';
-                            descriptionDiv.style.display = 'none';
-                          }
-                        }
-
-                        updateActivityDescription();
-
-                        document.getElementById('activity').addEventListener('change', updateActivityDescription);
-
-                        document.getElementById('manualRoll').addEventListener('change', function() {
-                          const manualRollInput = document.getElementById('manualRollInput');
-                          if (this.checked) {
-                            manualRollInput.style.display = 'block';
-                          } else {
-                            manualRollInput.style.display = 'none';
-                          }
-                        });
-
-                        document.getElementById('plusAcc').addEventListener('click', () => {
-                          let currentValue = Number.parseInt(document.getElementById('modifierAcc').value, 10);
-                          if (isNaN(currentValue)) currentValue = 0;
-                          document.getElementById('modifierAcc').value = currentValue + 1;
-                        });
-
-                        document.getElementById('plusDiff').addEventListener('click', () => {
-                          let currentValue = Number.parseInt(document.getElementById('modifierAcc').value, 10);
-                          if (isNaN(currentValue)) currentValue = 0;
-                          document.getElementById('modifierAcc').value = currentValue - 1;
-                        });
-                      </script>`;
-
-                    new Dialog({
+                    new LADialog({
                         title: localize('LA.dialogTitle.downtimeObjectiveAndActivity'),
                         content: dialogContent,
                         buttons: {
@@ -694,47 +597,32 @@ export async function executeDowntime()
                                         ChatMessage.create(chatMessage);
                                     }
 
-                                    let dialogContent = `
-                                    <div style="margin: 1rem 0; padding: 1rem 1rem 0; background: var(--la-plate); color: var(--la-ink); border: 3px dashed var(--la-ink); font-family: monospace; max-height: calc(85vh - 120px); overflow-y: auto;">
-                                        ${terms === 'diegetic' ? `<p style="margin-bottom: .5rem; margin-top: -10px; font-style:italic; font-size: 10px">Omninet session id: ${sessionId} <span style="color:color-mix(in srgb, green, var(--la-ink) 30%)">(OPEN)</span></p>` : ''}
-                                        <h2 class="lancer-border-primary" style="color:var(--la-ink);">${pilotData.name}: Downtime Report</h2>
-                                        ${terms === 'diegetic' ? '<p style="text-align:right; font-style:italic; font-size: 10px">All data indexed and analyzed by UAD ARGUS class NHP</p>' : ''}
-                                        <br />
-                                        <h3 class="lancer-border-primary" style="margin-bottom:1rem;color:var(--la-ink);">${missionTermName}: <b>${campaign || 'UNLISTED'}</b></h3>
-                                        <div>
-                                            <div style="border-left: 2px; border-left-style: dotted; border-color:var(--primary-color, fuschia); padding-left: .5rem;">
-                                                <p style="margin-bottom:1rem"><b>${locationTermName}</b>: ${location || '<i>unknown</i>'}</p>
-
-                                                <p style="margin-bottom:1rem"><b>${activityTermName}</b>: ${activity}</p>
-
-                                                <p style="margin-bottom:1rem"><b>${objectiveTermName}</b>: ${objective || '<i>null</i>'}</p>
-
-                                                <p style="margin-bottom:1rem"><b>${skillTermName}</b>: ${selectedTrigger}</p>
-                                                ${overrideRoll ? '<p class = "horus--subtle" style="color:color-mix(in srgb, red, var(--la-ink) 20%)"><b>**ALERT:</b> OVERRIDE ENABLED<b>**</b></p>' : ''}
-                                                <p style="margin-bottom:1rem"><b>${rollTermName}</b>: <span class="horus--subtle">${rollResult || 'NaN'}</span></p>
-                                            </div>
-                                            <p><b>${pilotNoteTermName}</b>: <i>${activeOutcome["LongDesc"]}</i></p>
-                                            <div style="font-style: italic; margin-left: 1rem; border-left: 2px; border-left-style: dotted; border-color:var(--primary-color, fuschia); padding-left: .5rem;">
-                                                ${activeOutcome["Info"] ? activeOutcome["Info"] : '<br/>'}
-                                            </div>
-                                            <div id="overrideNotes">
-                                                    ${manualRollEnabled && manualRollValue ? '<p style="border: 3px solid orange; background-color: rgba(255, 200, 100, 0.3); padding:.5rem; margin-top: .5rem;"><b>MANUAL ROLL MODE:</b> Physical dice result entered by player (' + manualRollValue + ')</p>' : ''}
-                                                    ${flatOverrideNote && overrideRoll ? '<p style="border: 3px dashed cadetblue; background-color: #5f9ea070; padding:.5rem; margin-top: .5rem;"><b>Override Note:</b>' + flatOverrideNote + '</p>' : ''}
-                                                    ${modifierNote && overrideRoll ? '<p style="border: 3px dashed cadetblue; background-color: #5f9ea070; padding:.5rem; margin-top: .5rem;"><b>Override Note:</b>' + modifierNote + '</p>' : ''}
-                                                    ${staticOverrideNote && overrideRoll ? '<p style="border: 3px dashed cadetblue; background-color: #5f9ea070; padding:.5rem; margin-top: .5rem;"><b>Override Note:</b>' + staticOverrideNote + '</p>' : ''}
-                                            </div>
-                                            <br />
-                                            <h3 class="lancer-border-primary" style="color:var(--la-ink);">Downtime Activity Complete.</h3>
-                                            <div style="margin-bottom:1rem">
-                                                <p><i>Record any resultant outcomes or consequences, if applicable.</i></p>
-                                                <textarea placeholder="${localize('LA.downtime.ph.summary')}" style="display:inline; width: 100%; height: 100px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;" id="pilotEvaluate"></textarea>
-                                            </div>
-                                            <p style="text-align:center; padding-top:.5rem;"> --- OR --- </p>
-                                            <label for="default_override">Static Override Value: </label><input id="staticOverride" style="width:60px;" name="default_override" placeholder="1-100" type="number" min="1" max="100">
-                                            <textarea placeholder="${localize('LA.downtime.ph.fullOverride')}" style="display:inline; width: 100%; height: 50px; background-color: transparent; border: 1px var(--la-edge) solid; border-radius: 3px;margin-top:5px;" type="text" id="staticOverrideNote"></textarea>
-                                        </div>
-                                    </div>
-                                `;
+                                    let dialogContent = renderLATemplateSync('downtime/summary.html', {
+                                        diegetic: terms === 'diegetic',
+                                        sessionId,
+                                        pilotName: pilotData.name,
+                                        terms: {
+                                            mission: missionTermName,
+                                            location: locationTermName,
+                                            activity: activityTermName,
+                                            objective: objectiveTermName,
+                                            skill: skillTermName,
+                                            roll: rollTermName,
+                                            pilotNote: pilotNoteTermName,
+                                        },
+                                        campaign: campaign || 'UNLISTED',
+                                        location: location || '<i>unknown</i>',
+                                        activity,
+                                        objective: objective || '<i>null</i>',
+                                        trigger: selectedTrigger,
+                                        overrideRoll,
+                                        rollResult: rollResult || 'NaN',
+                                        longDesc: `${activeOutcome["LongDesc"]}`,
+                                        info: activeOutcome["Info"] ? activeOutcome["Info"] : '<br/>',
+                                        manualRoll: manualRollEnabled && manualRollValue ? manualRollValue : '',
+                                        notes: overrideRoll ? [flatOverrideNote, modifierNote, staticOverrideNote].filter(Boolean) : [],
+                                        placeholders: { summary: localize('LA.downtime.ph.summary'), fullOverride: localize('LA.downtime.ph.fullOverride') },
+                                    });
 
                                     let journalTemplate = `
                                                         <div style="margin: 1rem 0; padding: 1rem 1rem 0; background: var(--la-plate); color: var(--la-ink); border: 3px dashed var(--la-ink); font-family: monospace; max-width: 800px;">
@@ -790,9 +678,9 @@ export async function executeDowntime()
                                             action: 'showDowntimeSummary',
                                             payload: { pilotName: pilotData.name, summaryContent: dialogContent, journalTemplate, requestingUserId: game.user.id }
                                         });
-                                        new Dialog({
+                                        new LADialog({
                                             title: localize('LA.dialogTitle.downtimeSubmitted'),
-                                            content: `<div class="lancer-dialog-header"><div class="lancer-dialog-title">${localize('LA.downtime.submittedTitle')}</div><div class="lancer-dialog-subtitle">${pilotData.name}</div></div><p style="padding:0.5rem 0.25rem;">${localize('LA.downtime.submittedBody')}</p>`,
+                                            content: renderLATemplateSync('downtime/notice.html', { title: localize('LA.downtime.submittedTitle'), subtitle: pilotData.name, body: localize('LA.downtime.submittedBody') }),
                                             buttons: { ok: { label: localize("LA.common.ok") } },
                                             default: "ok"
                                         }, { classes: ['lancer-dialog-base', 'lancer-no-title'] }).render(true);
@@ -810,7 +698,7 @@ export async function executeDowntime()
 
 export function openDowntimeSummary(pilotName, summaryContent, journalTemplate, requestingUserId = null)
 {
-    new Dialog({
+    new LADialog({
         title: localize('LA.dialogTitle.downtimeSummary'),
         content: summaryContent,
         buttons: {
@@ -890,9 +778,9 @@ export async function createDowntimeJournalEntry(pilotName, pageContent, request
 
 export function showDowntimeJournalPopup(pageUuid, pageName)
 {
-    const dialog = new Dialog({
+    const dialog = new LADialog({
         title: localize('LA.dialogTitle.downtimeFiled'),
-        content: `<div class="lancer-dialog-header"><div class="lancer-dialog-title">DOWNTIME FILED</div></div><p style="padding:0.5rem 0.25rem;">Your downtime report has been logged.</p><p style="padding:0.25rem;"><a class="la-dt-journal-link" style="cursor:pointer;font-weight:bold;">${pageName}</a></p>`,
+        content: renderLATemplateSync('downtime/notice.html', { title: 'DOWNTIME FILED', body: 'Your downtime report has been logged.', link: pageName }),
         buttons: { close: { label: localize("LA.common.close") } },
         default: "close",
         render: (html) =>

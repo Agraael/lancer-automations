@@ -8,6 +8,8 @@ import { normalizeBonusShape } from '../bonuses/genericBonuses.js';
 import { isTokenHeightAuto, TOKEN_HEIGHT_AUTO_FLAG } from '../tools/token-height.js';
 import { isLancerActor } from '../utils/lancer-token.js';
 import { isFreshWorld } from './settings-onboarding.js';
+import { FLAG_EXTRAS } from '../tah/statbar/config.js';
+import { INTEL_ROWS, INTEL_COLUMNS, INTEL_PRESET_KEY, INTEL_FRIENDLY_KEY, intelCellKey, intelPresetFor, legacyIntelTable, legacyFriendlyUnits } from '../tools/intel.js';
 
 const SETTING_INSTALL_STATE = 'installState_v1';
 
@@ -195,7 +197,7 @@ async function _markTokenHeightModes()
     }
 
     if (protoUpdates.length)
-        await Actor.updateDocuments(protoUpdates);
+        await Actor.updateDocuments(/** @type {any[]} */ (protoUpdates));
 
     for (const scene of game.scenes)
     {
@@ -211,7 +213,7 @@ async function _markTokenHeightModes()
         }
 
         if (updates.length)
-            await scene.updateEmbeddedDocuments('Token', updates);
+            await scene.updateEmbeddedDocuments('Token', /** @type {any[]} */ (updates));
     }
 }
 
@@ -562,6 +564,93 @@ const MIGRATIONS = [
             const reviewed = getModuleSetting('reviewedDefaultKeys') ?? [];
             if (reviewed.includes('tah.portrait.mode') || reviewed.includes('tah.portrait.scope'))
                 await game.settings.set(MODULE_ID, 'reviewedDefaultKeys', [...new Set([...reviewed, ...Object.keys(values).map(type => `tah.portrait.${type}`)])]);
+        },
+    },
+    {
+        id: 'bondXpStrip_v1',
+        async run()
+        {
+            const isOldBondXp = extra => extra?.autoKey === 'bondXp' && extra.layoutMode === 'newLine';
+
+            const restrip = (extras) =>
+            {
+                if (!Array.isArray(extras) || !extras.some(isOldBondXp))
+                    return null;
+                return extras.map(extra => (isOldBondXp(extra) ? { ...extra, layoutMode: 'strip' } : extra));
+            };
+
+            for (const scene of game.scenes)
+            {
+                const updates = [];
+
+                for (const tokenDoc of scene.tokens)
+                {
+                    const next = restrip(getLAFlag(tokenDoc, FLAG_EXTRAS));
+                    if (next)
+                        updates.push({ _id: tokenDoc.id, [`flags.${MODULE_ID}.${FLAG_EXTRAS}`]: next });
+                }
+
+                if (updates.length)
+                    await scene.updateEmbeddedDocuments('Token', updates);
+            }
+
+            for (const actor of game.actors)
+            {
+                const next = restrip(actor.prototypeToken?.flags?.[MODULE_ID]?.[FLAG_EXTRAS]);
+                if (next)
+                    await actor.update(/** @type {any} */ ({ [`prototypeToken.flags.${MODULE_ID}.${FLAG_EXTRAS}`]: next }));
+            }
+        },
+    },
+    {
+        id: 'resistAllDamageName_v1',
+        async run()
+        {
+            const rename = async (actor) =>
+            {
+                const updates = [...actor.effects]
+                    .filter(effect => effect.name === 'Resist All' && (effect.statuses?.has('resistance_all') || getLAFlag(effect, 'effect') === 'Resist All'))
+                    .map(effect => ({
+                        _id: effect.id,
+                        name: 'Resist All Damage',
+                        ...(getLAFlag(effect, 'effect') === 'Resist All' ? { [`flags.${MODULE_ID}.effect`]: 'Resist All Damage' } : {}),
+                    }));
+
+                if (updates.length)
+                    await actor.updateEmbeddedDocuments('ActiveEffect', updates);
+            };
+
+            for (const actor of game.actors)
+                await rename(actor);
+
+            for (const scene of game.scenes)
+            {
+                for (const tokenDoc of scene.tokens)
+                {
+                    if (!tokenDoc.actorLink && tokenDoc.actor)
+                        await rename(tokenDoc.actor);
+                }
+            }
+        },
+    },
+    {
+        id: 'intelTable_v1',
+        async run()
+        {
+            if (!_priorInstall())
+                return;
+
+            const read = (key) => getModuleSetting(key);
+            const table = legacyIntelTable(read);
+
+            for (const row of INTEL_ROWS)
+            {
+                for (const [index, column] of INTEL_COLUMNS.entries())
+                    await game.settings.set(MODULE_ID, intelCellKey(row.id, column), table[row.id][index]);
+            }
+
+            await game.settings.set(MODULE_ID, INTEL_PRESET_KEY, intelPresetFor(table));
+            await game.settings.set(MODULE_ID, INTEL_FRIENDLY_KEY, legacyFriendlyUnits(read));
         },
     },
 ];

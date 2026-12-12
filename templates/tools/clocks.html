@@ -1,0 +1,13 @@
+<div class="lancer-dialog-header la-tool-header">
+    <h1 class="lancer-dialog-title la-tool-title">{{{heading}}}</h1>
+    <p class="lancer-dialog-subtitle la-tool-subtitle">{{subtitle}}</p>
+</div>
+{{#if tabs}}<nav class="la-ctab-nav">{{#each tabs}}<a class="la-ctab{{#if active}} active{{/if}}{{#unless enabled}} is-disabled{{/unless}}" data-kind="{{{kind}}}">{{{label}}}</a>{{/each}}</nav>{{/if}}
+<div id="la-clock-list">{{{list}}}</div>
+<div class="la-clock-add-row">
+    <input type="text" id="la-clock-new" placeholder="{{{namePlaceholder}}}">
+    <input type="number" id="la-clock-seg" value="{{{segments}}}" min="{{{minSegments}}}" max="{{{maxSegments}}}">
+    {{{addFields}}}
+    <button type="button" id="la-clock-add"><i class="fas fa-plus"></i> {{{addLabel}}}</button>
+</div>
+{{#if note}}<p class="la-clock-note">{{{note}}}</p>{{/if}}

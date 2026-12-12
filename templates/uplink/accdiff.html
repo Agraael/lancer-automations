@@ -1,0 +1,19 @@
+<div class="lau-cols">
+        <div class="lau-col">{{> "modules/lancer-automations/templates/uplink/section.html" icon="cci cci-accuracy" label="Accuracy"}}{{#each acc}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>
+        <div class="lau-col">{{> "modules/lancer-automations/templates/uplink/section.html" icon="cci cci-difficulty" label="Difficulty"}}{{#each diff}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>
+    </div><label class="lau-flatlabel lancer-border-primary">Flat Modifier</label><div class="lau-flat">
+        <span><b>{{baseLabel}}</b> {{grit}}</span>
+        <span><b>Flat</b> {{flat}}</span>
+        <span><b>Total</b> {{sum}}</span>
+        <span><b>Adj</b> {{adjust}}</span>
+        {{#if baseTotal}}<span>{{> "modules/lancer-automations/templates/uplink/total.html" baseTotal}}</span>{{/if}}
+    </div>{{#if mods.length}}<div class="lau-larows lau-lamods">{{#each mods}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>{{/if}}{{#if cards.length}}<div class="lau-tgrid">{{#each cards}}<div class="lau-tcard">
+                {{> "modules/lancer-automations/templates/uplink/mini-header.html" header}}
+                {{#if cover}}{{> "modules/lancer-automations/templates/uplink/radio.html" cover}}{{/if}}
+                {{{states}}}
+                {{#if rows.length}}<div class="lau-larows">{{#each rows}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>{{/if}}
+                <div class="lau-trow">
+                    {{#if mods}}<span class="lau-tmods">{{{mods}}}</span>{{/if}}
+                    <span class="lau-tot"><span class="lau-totlabel">Total</span>{{> "modules/lancer-automations/templates/uplink/total.html" total}}</span>
+                </div>
+            </div>{{/each}}</div>{{/if}}{{#if contest}}<div class="lau-flat"><span><b>vs</b> {{contest.name}} · {{contest.stat}}</span></div>{{else if check}}<div class="lau-flat"><span>{{#if check.targetName}}<b>vs</b> {{check.targetName}} · {{/if}}<b>DC</b> {{check.dc}}</span></div>{{/if}}

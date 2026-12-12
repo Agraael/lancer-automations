@@ -2,8 +2,9 @@ import { accDiffTargetToken } from '../combat/grid-helpers.js';
 import { hasStatus, removeEffectsByNameFromTokens } from './flagged-effects.js';
 import { isWeaponItem } from '../utils/lancer-token.js';
 import { isAoeDamage } from '../tools/weapon-bonus-utils.js';
-import { localize, localizeFormat, escapeHtml } from '../tools/string-utils.js';
-import { htmlToElement } from '../tools/dom-utils.js';
+import { localize, localizeFormat } from '../tools/string-utils.js';
+import { htmlToElement, setGridAreaRow } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { formulaBounds } from '../tools/roll-utils.js';
 import { _detectSvelteScope } from './bonus-roll-hud.js';
 import { watchDamageHud } from './damage-hud-watch.js';
@@ -110,27 +111,13 @@ export function vulnerableRowHtml({ checked, partial, type, die, cycles, scope, 
     const hint = localizeFormat('LA.bonus.vulnerableHint', { die, type });
     const typeHint = cycles ? localizeFormat('LA.bonus.damageTypeCycle', { type }) : type;
 
-    return `<div class="flexrow la-vulnerable-row" style="grid-area: vulnerable;">`
-        + `<label class="container ${scope}" data-tooltip="${escapeHtml(hint)}"><input type="checkbox" class="la-vulnerable-checkbox ${scope}${partial ? ' partial' : ''}"${checked ? ' checked' : ''}> <i class="la-vulnerable-icon i--2 ${scope}"></i> <span style="text-wrap: nowrap;">${escapeHtml(localize('LA.bonus.vulnerable'))}</span></label>`
-        + `<i class="cci i--2 cci-${lower} damage--${lower} la-vulnerable-type ${hudScope}${cycles ? ' la-cycles' : ''}" data-tooltip="${escapeHtml(typeHint)}"></i>`
-        + `<span class="la-vulnerable-die">${escapeHtml(die)}</span></div>`;
+    return renderLATemplateSync('damage-hud/vulnerable-row.html', { checked, partial, lower, die, cycles, scope, hudScope, hint, typeHint, label: localize('LA.bonus.vulnerable') });
 }
 
 export function vulnerableBoxHtml({ checked, name, type, die, scope })
 {
     const hint = localizeFormat('LA.bonus.vulnerableTargetHint', { name, die, type });
-    return `<label class="container ${scope} la-vulnerable-box" data-tooltip="${escapeHtml(hint)}"><input type="checkbox" class="la-vulnerable-box-checkbox ${scope}"${checked ? ' checked' : ''}> <i class="la-vulnerable-icon i--2 ${scope}"></i> <span style="text-wrap: nowrap;" class="${scope}"></span></label>`;
-}
-
-function setGridRow($grid, shown)
-{
-    const areas = $grid.css('grid-template-areas') || '';
-    const has = areas.includes('vulnerable');
-
-    if (shown && !has)
-        $grid.css('grid-template-areas', `${areas} ${AREA_ROW}`);
-    else if (!shown && has)
-        $grid.css('grid-template-areas', areas.replace(AREA_ROW, '').trim());
+    return renderLATemplateSync('damage-hud/vulnerable-box.html', { checked, scope, hint });
 }
 
 export function injectVulnerableToggle(state)
@@ -162,7 +149,7 @@ export function injectVulnerableToggle(state)
 
         $form.find('.la-vulnerable-row, .la-vulnerable-box').remove();
         $form.find('.damage-target-config.la-four').removeClass('la-four');
-        setGridRow($grid, current.targets.length > 0);
+        setGridAreaRow($grid, AREA_ROW, current.targets.length > 0);
 
         if (current.targets.length === 0)
             return;

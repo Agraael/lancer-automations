@@ -192,7 +192,7 @@ export function applyFavMark(row, wheel = 1)
     row.append(favMarkHtml(wheel));
     // Striped rows are dark, the default dark star vanishes on them.
     if (row.data('restingBg') && !row.hasClass('la-hud-spent'))
-        row.find('.la-hud-fav-mark').css('color', '#fff');
+        row.find('.la-hud-fav-mark').addClass('la-hud-fav-mark--on-dark');
 }
 
 export function clearFavMark(row)

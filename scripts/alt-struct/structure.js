@@ -11,6 +11,8 @@ import { weaponTypeIcon } from "../tah/item-helpers.js";
 import { mountLabel } from "../utils/lancer-token.js";
 import { getWeaponProfiles_WithBonus } from "../tools/misc-tools.js";
 import { altStructButton, pushEmbedButton, destroyMech, getRollCount } from "./alt-struct-helpers.js";
+import { LADialog } from "../tools/la-dialog.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
 
 const structTableTitles = [
     'LA.altStruct.crushingHit',
@@ -742,20 +744,13 @@ function traumaPickSetup(actor, traumaType)
         let title = '', popupSubtitle = '', bodyHtml = '', theme = 'weapon';
         if (item.type === "mount" && item.detail.weaponDetails?.length)
         {
-            bodyHtml = item.detail.weaponDetails.map(weaponDetail =>
-            {
-                const wName = item.detail.weaponDetails.length > 1
-                    ? `<div style="font-size:0.8em;font-weight:bold;color:#ff6400;margin-bottom:6px;border-bottom:1px solid #333;padding-bottom:4px;">${weaponDetail.name}</div>`
-                    : '';
-
-                const showProfileNames = weaponDetail.profiles.length > 1;
-
-                const profilesHtml = weaponDetail.profiles
-                    .map(profile => laRenderWeaponProfile(profile, showProfileNames))
-                    .join('<div style="border-top:1px dashed #333;margin:5px 0;"></div>');
-
-                return `${wName}${profilesHtml}`;
-            }).join('<hr style="border:0;border-top:1px solid #333;margin:6px 0;">');
+            bodyHtml = renderLATemplateSync('alt-struct/trauma-weapons.html', {
+                multi: item.detail.weaponDetails.length > 1,
+                weapons: item.detail.weaponDetails.map(weaponDetail => ({
+                    name: weaponDetail.name,
+                    profiles: weaponDetail.profiles.map(profile => laRenderWeaponProfile(profile, weaponDetail.profiles.length > 1)),
+                })),
+            });
             title = item.detail.weaponDetails.length > 1 ? item.sublabel : (item.detail.weaponDetails[0]?.name ?? '');
             popupSubtitle = item.detail.weaponDetails.length > 1
                 ? item.detail.weaponDetails.map(weaponDetail => weaponDetail.name).join(' / ')
@@ -970,35 +965,13 @@ async function handleTearOffChoice(state, isSystemTrauma)
 
         const confirmed = await new Promise((resolve) =>
         {
-            new Dialog({
+            new LADialog({
                 title: localize('LA.dialogTitle.systemTraumaNoEquipmentAvailable'),
-                content: `
-          <style>
-            .no-equipment-dialog {
-              text-align: center;
-              padding: 20px;
-            }
-            .no-equipment-dialog h2 {
-              color: var(--primary-color);
-              margin-bottom: 15px;
-            }
-            .no-equipment-dialog p {
-              margin-bottom: 20px;
-              font-size: 14px;
-            }
-            .no-equipment-dialog .warning-icon {
-              font-size: 48px;
-              color: var(--primary-color);
-              margin-bottom: 10px;
-            }
-          </style>
-          <div class="no-equipment-dialog">
-            <div class="warning-icon"><i class="fas fa-exclamation-triangle"></i></div>
-            <h2>${localize('LA.altStruct.noEquipmentTitle')}</h2>
-            <p>${hitDescription}</p>
-            <p>${localizeFormat('LA.altStruct.proceedWithRoll', { hit: hitType })}</p>
-          </div>
-        `,
+                content: renderLATemplateSync('alt-struct/no-equipment.html', {
+                    title: localize('LA.altStruct.noEquipmentTitle'),
+                    description: hitDescription,
+                    proceed: localizeFormat('LA.altStruct.proceedWithRoll', { hit: hitType }),
+                }),
                 buttons: {
                     proceed: {
                         icon: '<i class="cci cci-structure"></i>',
@@ -1076,35 +1049,13 @@ export async function tearOffDirectHitFlow(state)
 
     const confirmed = await new Promise((resolve) =>
     {
-        new Dialog({
+        new LADialog({
             title: localize("LA.dialogTitle.systemTraumaNoEquipmentAvailable"),
-            content: `
-              <style>
-                .no-equipment-dialog {
-                  text-align: center;
-                  padding: 20px;
-                }
-                .no-equipment-dialog h2 {
-                  color: var(--primary-color);
-                  margin-bottom: 15px;
-                }
-                .no-equipment-dialog p {
-                  margin-bottom: 20px;
-                  font-size: 14px;
-                }
-                .no-equipment-dialog .warning-icon {
-                  font-size: 48px;
-                  color: var(--primary-color);
-                  margin-bottom: 10px;
-                }
-              </style>
-              <div class="no-equipment-dialog">
-                <div class="warning-icon"><i class="fas fa-exclamation-triangle"></i></div>
-                <h2>No Equipment Available</h2>
-                <p>No weapons or systems available! This triggers a <strong>Direct Hit</strong>.</p>
-                <p>Click the button below to proceed with the Direct Hit roll.</p>
-              </div>
-            `,
+            content: renderLATemplateSync('alt-struct/no-equipment.html', {
+                title: 'No Equipment Available',
+                description: 'No weapons or systems available! This triggers a <strong>Direct Hit</strong>.',
+                proceed: 'Click the button below to proceed with the Direct Hit roll.',
+            }),
             buttons: {
                 proceed: {
                     icon: '<i class="cci cci-structure"></i>',
@@ -1164,35 +1115,13 @@ export async function tearOffCrushingHitFlow(state)
 
     const confirmed = await new Promise((resolve) =>
     {
-        new Dialog({
+        new LADialog({
             title: localize('LA.dialogTitle.directHitNoEquipmentAvailable'),
-            content: `
-              <style>
-                .no-equipment-dialog {
-                  text-align: center;
-                  padding: 20px;
-                }
-                .no-equipment-dialog h2 {
-                  color: var(--primary-color);
-                  margin-bottom: 15px;
-                }
-                .no-equipment-dialog p {
-                  margin-bottom: 20px;
-                  font-size: 14px;
-                }
-                .no-equipment-dialog .warning-icon {
-                  font-size: 48px;
-                  color: var(--primary-color);
-                  margin-bottom: 10px;
-                }
-              </style>
-              <div class="no-equipment-dialog">
-                <div class="warning-icon"><i class="fas fa-exclamation-triangle"></i></div>
-                <h2>No Equipment Available</h2>
-                <p>No weapons or systems available! This triggers a <strong>Crushing Hit</strong>.</p>
-                <p>Click the button below to proceed with the Crushing Hit roll.</p>
-              </div>
-            `,
+            content: renderLATemplateSync('alt-struct/no-equipment.html', {
+                title: 'No Equipment Available',
+                description: 'No weapons or systems available! This triggers a <strong>Crushing Hit</strong>.',
+                proceed: 'Click the button below to proceed with the Crushing Hit roll.',
+            }),
             buttons: {
                 proceed: {
                     icon: '<i class="cci cci-structure"></i>',

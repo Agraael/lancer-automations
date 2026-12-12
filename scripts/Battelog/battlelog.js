@@ -26,17 +26,18 @@ function _mockAndLog()
     console.log('lancer-automations | Battle Log |CombatTelemetry:', telemetry);
     const battle = deriveDisplayBattle(telemetry);
     console.log('lancer-automations | Battle Log |Derived display battle:', battle);
-    return battle;
+    return { battle, telemetry };
 }
 
 export function openBattleLogGMCardTest()
 {
-    openBattleLogGMCard(_mockAndLog());
+    const { battle, telemetry } = _mockAndLog();
+    openBattleLogGMCard(battle, { telemetry, saveDefault: false });
 }
 
 export function openBattleLogRecapTest()
 {
-    const battle = _mockAndLog();
+    const { battle } = _mockAndLog();
     openBattleLogRecap(battle, { outcome: battle.mission.outcome, mvpId: battle.mvpId ?? null });
 }
 
@@ -55,5 +56,5 @@ Hooks.on('deleteCombat', (combat) =>
     console.log('lancer-automations | Battle Log |Real combat telemetry:', telemetry);
     const battle = deriveDisplayBattle(telemetry);
     console.log('lancer-automations | Battle Log |Derived battle:', battle);
-    openBattleLogGMCard(battle);
+    openBattleLogGMCard(battle, { telemetry, sceneName: combat.scene?.name ?? '' });
 });

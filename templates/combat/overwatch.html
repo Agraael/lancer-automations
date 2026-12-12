@@ -1,0 +1,24 @@
+
+    <div class="lancer-dialog-base">
+        <div class="lancer-dialog-header">
+             <div class="lancer-dialog-title">OVERWATCH OPPORTUNITY</div>
+             <div class="lancer-dialog-subtitle">Target: {{{target}}}</div>
+        </div>
+
+        <div class="lancer-list">
+            {{#each reactors}}
+        <div class="lancer-list-item" data-token-id="{{{id}}}">
+             <img class="la-overwatch-reactor-img" src="{{{src}}}" width="36" height="36">
+             <div class="lancer-item-content">
+                 <div class="lancer-item-name">{{{name}}}</div>
+                 <div class="lancer-item-details">Started in Threat Range</div>
+             </div>
+        </div>{{/each}}
+        </div>
+
+        <div class="lancer-info-box">
+             <i class="fas fa-crosshairs"></i>
+             <span>Click a reactor to select and pan. You may immediately <strong>SKIRMISH</strong>.</span>
+        </div>
+    </div>
+    

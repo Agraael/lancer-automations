@@ -1,5 +1,5 @@
-import { escapeHtml } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { weaponTypeIcon } from '../tah/item-helpers.js';
 import { getMaxItemRanges_WithBonus } from '../tools/weapon-bonus-utils.js';
 
@@ -80,17 +80,14 @@ export function laLiveLine(state, kind, nativeRanges)
 
 export function liveLineHtml(ranges, damage)
 {
-    const rangeHtml = ranges.map(entry => `<span><i class="cci cci-${escapeHtml(entry.type.toLowerCase())}"></i>${escapeHtml(entry.val)}</span>`).join('');
-
-    const damageHtml = damage.map(entry =>
-    {
-        const type = escapeHtml(String(entry.type).toLowerCase());
-        return `<span><i class="cci cci-${type} damage--${type}"></i>${escapeHtml(entry.val)}</span>`;
-    }).join('');
-
-    if (!rangeHtml && !damageHtml)
+    if (!ranges.length && !damage.length)
         return '';
-    return `${rangeHtml}${rangeHtml && damageHtml ? '<span class="b3-sep">//</span>' : ''}${damageHtml}`;
+
+    return renderLATemplateSync('activations/roll-card-live-line.html', {
+        ranges: ranges.map(entry => ({ type: entry.type.toLowerCase(), val: entry.val })),
+        damage: damage.map(entry => ({ type: String(entry.type).toLowerCase(), val: entry.val })),
+        separator: ranges.length > 0 && damage.length > 0,
+    }).trim();
 }
 
 function maskIcon($icon, iconPath)
@@ -126,7 +123,7 @@ function syncHeader(state, $form, kind, item)
     const name = tokenDoc?.name || actor?.name || '';
     const img = tokenDoc?.texture?.src || actor?.img || '';
     const title = kind === 'damage' ? (hudData?.title ?? state.data?.title) : (state.data?.title ?? hudData?.title);
-    const html = `<span class="b3-title">${escapeHtml(title ?? '')}</span><span class="b3-who">${img ? `<img src="${escapeHtml(img)}" alt="">` : ''}${escapeHtml(name)}</span>`;
+    const html = renderLATemplateSync('activations/roll-card-header-who.html', { title: title ?? '', img, name }).trim();
 
     if ($head.data('laSig') === html)
         return;

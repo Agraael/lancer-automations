@@ -1,4 +1,4 @@
-import { appendEvent, appendEventComputed, getTelemetry, findEntry, pushEvent } from './telemetry-store.js';
+import { appendEvent, appendEventComputed, getTelemetry, findEntry, pushEvent, logBattleEvent } from './telemetry-store.js';
 import { findActiveCombatForToken, findTelemetryCombatForToken, resolveEntryTokenId, numOr } from './battelog-utils.js';
 import { attributeKill, liveDestroyed } from './kill-attribution.js';
 import { getLAFlag } from '../tools/flag-utils.js';
@@ -115,14 +115,6 @@ export async function recordLeft(combat, tokenId, actor)
     await appendEvent(combat, tokenId, { type: 'left', round, turn, tokenId });
 }
 
-function _emitLoss(combat, tokenId, event)
-{
-    if (isExecutorGM())
-        appendEvent(combat, tokenId, event);
-    else
-        game.socket.emit('module.lancer-automations', { action: 'battleLogEvent', payload: { combatId: combat.id, entryId: tokenId, event } });
-}
-
 function _die(combat, tokenId, actor, cause = null)
 {
     const round = combat.round ?? 0;
@@ -165,20 +157,20 @@ function _onStateTrigger(triggerType, data)
 
     if (triggerType === 'onStructure')
     {
-        _emitLoss(combat, tokenId, { type: 'structure-loss', round, tokenId });
+        logBattleEvent(combat, tokenId, { type: 'structure-loss', round, tokenId });
         if (numOr(data.remainingStructure) <= 0)
             _die(combat, tokenId, actor);
     }
     else if (triggerType === 'onStress')
     {
-        _emitLoss(combat, tokenId, { type: 'stress-loss', round, tokenId });
+        logBattleEvent(combat, tokenId, { type: 'stress-loss', round, tokenId });
         if (numOr(data.remainingStress) <= 0)
             _die(combat, tokenId, actor);
     }
     else if (triggerType === 'onDestroyed')
         _die(combat, tokenId, actor, data.cause ?? null);
     else if (triggerType === 'onStatusApplied' && data.statusId === 'reactor_meltdown')
-        _emitLoss(combat, tokenId, { type: 'meltdown', round, turn: combat.turn ?? null, tokenId });
+        logBattleEvent(combat, tokenId, { type: 'meltdown', round, turn: combat.turn ?? null, tokenId });
 }
 
 async function _onUpdateItem(item, change)

@@ -1,0 +1,16 @@
+{{#each items}}
+<button type="button" class="battelog-telemetry-legend-item{{#if active}} is-active{{/if}}{{#if dim}} is-dim{{/if}}" data-series-id="{{id}}" style="--accent:{{accent}};">
+    <span class="battelog-telemetry-legend-swatch"></span>
+    <div class="battelog-telemetry-legend-text">
+        <div class="battelog-telemetry-legend-label">{{callsign}}</div>
+        <div class="battelog-telemetry-legend-sub">{{{../icon}}} {{sub}}</div>
+    </div>
+</button>
+{{/each}}
+<button type="button" class="battelog-telemetry-legend-total{{#if showTotal}} is-active{{/if}}" data-series-id="total">
+    <span class="battelog-telemetry-legend-swatch dashed"></span>
+    <div class="battelog-telemetry-legend-text">
+        <div class="battelog-telemetry-legend-label">SQUAD TOTAL</div>
+        <div class="battelog-telemetry-legend-sub">{{{icon}}} {{totalSub}}</div>
+    </div>
+</button>

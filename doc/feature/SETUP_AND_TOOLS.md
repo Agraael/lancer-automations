@@ -16,9 +16,11 @@ The **Tools** tab, with the tours in the **Tutorials** tab.
 
 ## Optional content packs
 
-**LaSossis's Items** (**`enableLaSossisItems`**) loads my prebuilt item automations. It's greyed out unless **Extra Lancer Statuses** (**`additionalStatuses`**, Statuses & FX tab) is on, since the automations use those statuses.
+**Item Automations** (**`enableLaSossisDefault`**, on by default) loads the built-in item automations: Custom Paint Job, Limitless, the GMS systems and the rest.
 
-**LaSossis's Personal Stuff** (**`enablePersonalStuff`**) loads my personal tweaks, probably not useful to anyone else. Toggling either needs a reload.
+**Extra Item Automations** (**`enableLaSossisItems`**) loads my larger set of item automations. It's greyed out unless **Extra Lancer Statuses** (**`additionalStatuses`**, Statuses & FX tab) is on, since the automations use those statuses.
+
+**LaSossis's Personal Stuff** (**`enablePersonalStuff`**) loads my personal tweaks, probably not useful to anyone else. Toggling any of them needs a reload.
 
 ---
 

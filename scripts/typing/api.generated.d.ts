@@ -7,7 +7,7 @@ interface LancerAutomationsAPI {
     RANGE_GLOW: typeof import("../interactive/canvas-palette.js").RANGE_GLOW;
     RANGE_PULSE_PRIORITY: typeof import("../interactive/range-pulse-manager.js").RANGE_PULSE_PRIORITY;
     TriggerUseAmmoFlow: typeof import("../setup/lancer-modif.js").TriggerUseAmmoFlow;
-    actionFX(caster: any, svg?: any, label?: any): any;
+    actionFX: typeof import("../fx/actionFX.js");
     activateGeneralAction: typeof import("../tools/misc-tools.js").activateGeneralAction;
     addActorFlags: typeof import("../interactive/document-flags.js").addActorFlags;
     addDeployableSpec: typeof import("../interactive/extra-deployables.js").addDeployableSpec;
@@ -45,6 +45,7 @@ interface LancerAutomationsAPI {
     choseMount: typeof import("../interactive/combat.js").choseMount;
     choseSystem: typeof import("../interactive/combat.js").choseSystem;
     choseTrait: typeof import("../interactive/combat.js").choseTrait;
+    claimCardEscape: typeof import("../interactive/cards.js").claimCardEscape;
     cleanupActorBonusesFromTokens: typeof import("../bonuses/genericBonuses.js").cleanupActorBonusesFromTokens;
     cleanupItemBonusesFromActor: typeof import("../bonuses/genericBonuses.js").cleanupItemBonusesFromActor;
     clearAreaTargetShape: typeof import("../interactive/tools/pickAreaTargetToggle.js").clearAreaTargetShape;
@@ -125,11 +126,14 @@ interface LancerAutomationsAPI {
     getUserHelper(name: any): any;
     getV3Data: typeof import("../tools/v3-data.js").getV3Data;
     getVulnerabilityBonuses: typeof import("../bonuses/genericBonuses.js").getVulnerabilityBonuses;
+    getWeaponSize: typeof import("../tah/item-helpers.js").getWeaponSize;
     getWorldClock: any;
     getWorldClocks: typeof import("../tools/world-clocks.js").getWorldClocks;
     gridLineWidth: typeof import("../interactive/canvas-primitives.js").gridLineWidth;
-    gridScale: typeof import("../tools/aura.js").gridScale;
+    gridScale: typeof import("../tools/canvas-utils.js").gridScale;
     handleManualDeployLink: typeof import("../interactive/deployables.js").handleManualDeployLink;
+    hardCoverTokenFlags: typeof import("../tools/template-actors.js").hardCoverTokenFlags;
+    hasBoostExtra: typeof import("../movement/move-tracking.js").hasBoostExtra;
     hasItem: typeof import("../interactive/actor-items.js").hasItem;
     hasLineOfSight: typeof import("../vision/losEngine.js").hasLineOfSight;
     hasMechStats: typeof import("../utils/lancer-token.js").hasMechStats;
@@ -139,6 +143,8 @@ interface LancerAutomationsAPI {
     hasTurnAvailable: typeof import("../utils/lancer-token.js").hasTurnAvailable;
     healCloudGraphics: typeof import("../setup/tmac-presets.js").healCloudGraphics;
     helpers: any;
+    hiddenFromActor: typeof import("../combat/hidden-targets.js").hiddenFromActor;
+    hideCheck: typeof import("../combat/hide-check.js").hideCheck;
     hitWith: typeof import("../tools/misc-tools.js").hitWith;
     importDowntimeActionsJson: typeof import("../tools/downtime-item.js").importDowntimeActionsJson;
     importTemplateMacroPresets: typeof import("../setup/tmac-presets.js").importTemplateMacroPresets;
@@ -147,8 +153,10 @@ interface LancerAutomationsAPI {
     initAdvancedMeasureAutoClose: typeof import("../interactive/tools/advancedMeasure.js").initAdvancedMeasureAutoClose;
     isAdvancedMeasureActive: typeof import("../interactive/tools/advancedMeasure.js").isAdvancedMeasureActive;
     isAreaPickerActive: typeof import("../interactive/tools/pickAreaTargetToggle.js").isAreaPickerActive;
+    isAutomationEnabled(target: any): any;
     isCardlessTokenPickerActive: typeof import("../interactive/tools/pickTokensCardless.js").isCardlessTokenPickerActive;
     isCombatant: typeof import("../utils/lancer-token.js").isCombatant;
+    isConditionStatus: typeof import("../tah/status-groups.js").isConditionStatus;
     isCurrentTurnActive: typeof import("../utils/lancer-token.js").isCurrentTurnActive;
     isGrantStale: typeof import("../interactive/extra-actions.js").isGrantStale;
     isHexUnderTerrain: typeof import("../combat/terrain-utils.js").isHexUnderTerrain;
@@ -174,12 +182,14 @@ interface LancerAutomationsAPI {
     linkEffectToActor: typeof import("../bonuses/flagged-effects.js").linkEffectToActor;
     linkEffectToItem: typeof import("../bonuses/flagged-effects.js").linkEffectToItem;
     lockActorActionTypes: typeof import("../interactive/action-locks.js").lockActorActionTypes;
+    loseHiddenLine: typeof import("../combat/lose-hidden.js").loseHiddenLine;
     modifyAction: typeof import("../tools/action-economy.js").modifyAction;
     mountPickChoices: typeof import("../interactive/combat.js").mountPickChoices;
     moveToken: typeof import("../interactive/tools/moveToken.js").moveToken;
     movementCap: any;
     name: any;
     openAdvancedMeasure: typeof import("../interactive/tools/advancedMeasure.js").openAdvancedMeasure;
+    openBattleArchive: typeof import("../Battelog/archive-window.js").openBattleArchive;
     openClocksDialog: typeof import("../tools/pilot-clocks.js").openClocksDialog;
     openDeployablePicker: typeof import("../interactive/document-pickers.js").openDeployablePicker;
     openDocumentPicker: typeof import("../interactive/document-pickers.js").openDocumentPicker;
@@ -192,7 +202,7 @@ interface LancerAutomationsAPI {
     pickAreaTargetToggle: typeof import("../interactive/tools/pickAreaTargetToggle.js").pickAreaTargetToggle;
     pickSingleTargetToggle: typeof import("../interactive/tools/pickSingleTargetToggle.js").pickSingleTargetToggle;
     pickTokensCardless: typeof import("../interactive/tools/pickTokensCardless.js").pickTokensCardless;
-    playBurstFX: typeof import("../fx/actionFX.js").playBurstFX;
+    playBurstFX: typeof import("../fx/shapes.js").playBurstFX;
     pointerToWorld: typeof import("../interactive/canvas-helpers.js").pointerToWorld;
     presets: typeof import("../activations/automation-presets.js").presets;
     processDurationEffects: typeof import("../bonuses/flagged-effects.js").processDurationEffects;
@@ -218,7 +228,10 @@ interface LancerAutomationsAPI {
     removeWorldClock: typeof import("../tools/world-clocks.js").removeWorldClock;
     repairLCPData: typeof import("../setup/lancer-modif.js").repairLCPData;
     replaceV3Data: typeof import("../tools/v3-data.js").replaceV3Data;
+    resetActorSetup: typeof import("../activations/setup-reset.js").resetActorSetup;
     resetAdvancedMeasureState: typeof import("../interactive/tools/advancedMeasure.js").resetAdvancedMeasureState;
+    resetChangedSetups: typeof import("../activations/setup-reset.js").resetChangedSetups;
+    resetItemSetup: typeof import("../activations/setup-reset.js").resetItemSetup;
     resetMovementCap: typeof import("../interactive/combat.js").resetMovementCap;
     resetPerRoundExtraActionsForActor: typeof import("../interactive/extra-actions.js").resetPerRoundExtraActionsForActor;
     resetPerTurnExtraActionsForActor: typeof import("../interactive/extra-actions.js").resetPerTurnExtraActionsForActor;
@@ -230,11 +243,15 @@ interface LancerAutomationsAPI {
     resolveGrant: typeof import("../interactive/extra-actions.js").resolveGrant;
     restoreItem: typeof import("../interactive/action-locks.js").restoreItem;
     restoreV3Data: typeof import("../tools/v3-data.js").restoreV3Data;
+    revealHidden: typeof import("../combat/lose-hidden.js").revealHidden;
     rollCard: typeof import("../interactive/tools/rollCard.js").rollCard;
+    rollHudOpen: typeof import("../interactive/cards.js").rollHudOpen;
     samePosition: typeof import("../tools/misc-tools.js").samePosition;
     scaleAuraStroke: typeof import("../tools/aura.js").scaleAuraStroke;
     scheduleReinforcement: typeof import("../combat/reinforcements.js").scheduleReinforcement;
+    seenByHostiles: typeof import("../combat/hide-check.js").seenByHostiles;
     segments(): any;
+    setAutomationEnabled(target: any, enabled: any): Promise<any>;
     setEffect: typeof import("../bonuses/flagged-effects.js").setEffect;
     setFlaggedEffect: typeof import("../bonuses/flagged-effects.js").setFlaggedEffect;
     setItemAsActivated: typeof import("../interactive/item-activation.js").setItemAsActivated;
@@ -243,6 +260,7 @@ interface LancerAutomationsAPI {
     setWorldClockTone: typeof import("../tools/world-clocks.js").setWorldClockTone;
     setWorldClockValue: typeof import("../tools/world-clocks.js").setWorldClockValue;
     setWorldClockVisibility: typeof import("../tools/world-clocks.js").setWorldClockVisibility;
+    showHideCard: typeof import("../combat/hide-check.js").showHideCard;
     showMultiUserControlledChoiceCard: typeof import("../interactive/network.js").showMultiUserControlledChoiceCard;
     showOverlapStackPicker: typeof import("../interactive/canvas-helpers.js").showOverlapStackPicker;
     showUserIdControlledChoiceCard: typeof import("../interactive/network.js").showUserIdControlledChoiceCard;
@@ -262,10 +280,11 @@ interface LancerAutomationsAPI {
     tickWorldClock: any;
     toggleAdvancedMeasure: typeof import("../interactive/tools/advancedMeasure.js").toggleAdvancedMeasure;
     toggleAura(actorOrToken: any, auraName: any, on: any): Promise<any>;
+    toggleAutomation(target: any): Promise<any>;
     toggleLeaving: typeof import("../combat/leave-battlefield.js").toggleLeaving;
     toggleReinforcementBar: typeof import("../combat/reinforcement-bar.js").toggleReinforcementBar;
     tokenSpeed: typeof import("../movement/move-tracking.js").tokenSpeed;
-    tone: any;
+    tone(): any;
     triggerDangerousZoneFlow: typeof import("../combat/terrain-utils.js").triggerDangerousZoneFlow;
     triggerFlaggedEffectImmunity: typeof import("../bonuses/flagged-effects.js").triggerFlaggedEffectImmunity;
     unlinkBonusFromActor: typeof import("../bonuses/genericBonuses.js").unlinkBonusFromActor;
@@ -287,5 +306,5 @@ interface LancerAutomationsAPI {
     usePrepared: typeof import("../activations/prepare-flow.js").usePrepared;
     v3ConditionLabel: typeof import("../tools/v3-condition.js").v3ConditionLabel;
     v3Limits: any;
-    visibility(state: any): any;
+    visibility: any;
 }

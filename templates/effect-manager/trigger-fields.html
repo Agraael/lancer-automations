@@ -1,0 +1,61 @@
+        <div class="form-group">
+            <label>Auto-consume on:</label>
+            <div class="la-multi-select" id="{{prefix}}-trigger">
+                <button type="button" class="la-multi-select-trigger">— Select —</button>
+                <div class="la-multi-select-panel" id="{{prefix}}-trigger-panel">
+                    {{#each @root.consumptionTriggers}}<label><input type="checkbox" value="{{value}}"> {{localize label}}</label>{{/each}}
+                </div>
+            </div>
+        </div>
+        <div id="{{prefix}}-trigger-fields" style="display:none;">
+            <div class="form-group">
+                <label>Origin:</label>
+                <div class="te-field-row">
+                    <select id="{{prefix}}-trigger-origin" class="te-grow">
+                        <option value="">Same as Target</option>
+                        {{> "modules/lancer-automations/templates/effect-manager/options.html" @root.tokenOptions}}
+                    </select>
+                    <button type="button" class="token-picker-btn te-icon-btn" data-target="{{prefix}}-trigger-origin" title="Pick Token"><i class="fas fa-crosshairs"></i></button>
+                </div>
+            </div>
+            <div class="te-row-2col">
+                <div class="form-group cfilter-itemLid" style="display:none;">
+                    <label data-tooltip="{{localize "LA.effectManager.tip.consumeItemLid"}}">Item:</label>
+                    <div class="te-field-row">
+                        <input type="text" id="{{prefix}}-filter-itemLid" placeholder="{{localize "LA.effectManager.ph.itemLidEg"}}" class="te-grow">
+                        <button type="button" class="find-lid-btn te-icon-btn" data-target="{{prefix}}-filter-itemLid" title="Find Item"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                <div class="form-group cfilter-itemId" style="display:none;">
+                    <label data-tooltip="{{localize "LA.effectManager.tip.consumeItemId"}}">Item ID:</label>
+                    <div class="te-field-row">
+                        <input type="text" id="{{prefix}}-filter-itemId" placeholder="{{localize "LA.common.itemId"}}" class="te-grow">
+                        <button type="button" class="item-picker-btn te-icon-btn" data-target="{{prefix}}-filter-itemId" data-token-source="{{prefix}}-target" title="Select Item on Token"><i class="fas fa-box"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group cfilter-actionName" style="display:none;">
+                <label data-tooltip="{{localize "LA.effectManager.tip.consumeActionEg"}}">Consume on action:</label>
+                <input type="text" id="{{prefix}}-filter-actionName" placeholder="{{localize "LA.effectManager.ph.actionEg"}}">
+            </div>
+            <div class="form-group cfilter-check" style="display:none;">
+                <label>Check:</label>
+                <input type="text" id="{{prefix}}-filter-checkType" placeholder="hull" class="te-half">
+            </div>
+            <div class="form-group cfilter-statusId" style="display:none;">
+                <label data-tooltip="{{localize "LA.effectManager.tip.consumeStatus"}}">Status:</label>
+                <div class="te-field-row">
+                    <input type="text" id="{{prefix}}-filter-statusId" placeholder="{{localize "LA.effectManager.ph.statusEg"}}" class="te-grow">
+                    <button type="button" class="status-picker-btn te-icon-btn" data-target="{{prefix}}-filter-statusId" title="Pick Status"><i class="fas fa-shield-alt"></i></button>
+                </div>
+            </div>
+            <div class="form-group cfilter-role" style="display:none;">
+                <label data-tooltip="{{localize "LA.effectManager.tip.consumeRoleOrigin"}}">Consume as:</label>
+                <select id="{{prefix}}-filter-role" class="te-half">
+                    <option value="">Source</option>
+                    <option value="target">Target</option>
+                    <option value="any">Source or target</option>
+                </select>
+            </div>
+            {{> "modules/lancer-automations/templates/effect-manager/code-field.html" evaluate}}
+        </div>

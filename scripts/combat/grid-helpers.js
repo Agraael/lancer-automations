@@ -144,6 +144,45 @@ export function cubeDistance(cube1, cube2)
     );
 }
 
+export function offsetDistance(first, second)
+{
+    if (!isHexGrid())
+        return Math.max(Math.abs(first.col - second.col), Math.abs(first.row - second.row));
+    return cubeDistance(offsetToCube(first.col, first.row), offsetToCube(second.col, second.row));
+}
+
+export function verticallyInRange(elevationA, elevationB, range)
+{
+    const sceneDist = canvas.scene.grid.distance || 1;
+    return Math.round(Math.abs(elevationA - elevationB) / sceneDist) <= range;
+}
+
+export function _cellCorners(col, row)
+{
+    if (isHexGrid())
+        return getHexVertices(col, row);
+
+    const center = getHexCenter(col, row);
+    const half = canvas.grid.size / 2;
+    return [
+        { x: center.x - half, y: center.y - half },
+        { x: center.x + half, y: center.y - half },
+        { x: center.x + half, y: center.y + half },
+        { x: center.x - half, y: center.y + half },
+    ];
+}
+
+export function _cellColRow(cell)
+{
+    if (typeof cell === 'string')
+    {
+        const parts = cell.split(',');
+        return { col: Number(parts[0]), row: Number(parts[1]) };
+    }
+
+    return { col: cell.col, row: cell.row };
+}
+
 export function getHexesInRange(center, range)
 {
     const results = [];
@@ -648,9 +687,7 @@ export function isPositionInRange(origin, target, range)
         return true;
 
     // vertical: |Δelev| must be within range too
-    const sceneDist = canvas.scene.grid.distance || 1;
-    const vertDist = Math.round(Math.abs(getOriginElevation(target) - getOriginElevation(origin)) / sceneDist);
-    return vertDist <= range;
+    return verticallyInRange(getOriginElevation(target), getOriginElevation(origin), range);
 }
 
 /**

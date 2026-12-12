@@ -1,0 +1,6 @@
+{{#each choices}}<div class="la-choice-item la-card-vote-item{{#if mine}} is-mine{{/if}}{{#if ../locked}} is-locked{{/if}}" data-choice-index="{{@index}}">
+    {{#if icon}}<i class="{{{icon}}} la-pick-icon"></i>{{/if}}
+    <span class="la-choice-text la-card-grow">{{{text}}}</span>
+    {{#if showCount}}<span class="la-card-vote-count">{{{count}}}</span>{{else if mine}}<i class="fas fa-circle la-card-vote-dot"></i>{{/if}}
+    {{#if mine}}<span class="la-choice-status la-card-vote-check"><i class="fas fa-check"></i></span>{{/if}}
+</div>{{/each}}

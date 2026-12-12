@@ -1,0 +1,10 @@
+<div class="lau-cols">
+        <div class="lau-col">{{> "modules/lancer-automations/templates/uplink/section.html" label="Base Damage"}}{{> "modules/lancer-automations/templates/uplink/damage-line.html" entries=base fallback=true}}</div>
+        <div class="lau-col">{{> "modules/lancer-automations/templates/uplink/section.html" label="Bonus Damage"}}{{> "modules/lancer-automations/templates/uplink/damage-line.html" entries=bonus fallback=true}}</div>
+    </div>{{> "modules/lancer-automations/templates/uplink/section.html" label="Configuration"}}<div class="lau-chiprow">{{#each config}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>{{#if columns.length}}{{> "modules/lancer-automations/templates/uplink/section.html" label="Global Bonuses"}}<div class="lau-split">{{#each columns}}<div class="lau-larows">{{#each this}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>{{/each}}</div>{{/if}}{{#if cards.length}}<div class="lau-tgrid">{{#each cards}}<div class="lau-tcard">
+            {{> "modules/lancer-automations/templates/uplink/mini-header.html" header}}
+            {{> "modules/lancer-automations/templates/uplink/radio.html" quality}}
+            <div class="lau-chiprow">{{#each chips}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>
+            {{#if rows.length}}<div class="lau-larows">{{#each rows}}{{> "modules/lancer-automations/templates/uplink/item.html"}}{{/each}}</div>{{/if}}
+            {{> "modules/lancer-automations/templates/uplink/damage-line.html" entries=bonus}}
+        </div>{{/each}}</div>{{/if}}

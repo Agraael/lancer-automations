@@ -60,7 +60,7 @@ A lot of it is built right into the interface, so if you aren't deep in the Lanc
 >
 > **The default setup is more than enough for most Lancer GMs.** If you write your own automations and get stuck, ask me on Discord.
 >
-> **It does not (yet) provide full item and NPC automation.** Some items and simple NPC automations are built in, that's it for now. The optional personal automation set is what I made for my own games, shared as-is, not part of the core module.
+> **It does not (yet) provide full item and NPC automation.** Some items and simple NPC automations are built in, that's it for now. The optional extra automation set is what I made for my own games, shared as-is, not part of the core module.
 >
 > **Before asking questions**, explore and try stuff first. It's a lot easier on me if I don't have to answer the same obvious questions, and it may be that I just haven't documented it yet. Thanks.
 

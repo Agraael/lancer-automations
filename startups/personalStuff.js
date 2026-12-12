@@ -67,7 +67,7 @@ async function ensureZDAAura(tokenDoc)
 
 api.registerDefaultGeneralAutomations({
     "ZDA Aura": {
-        category: "General (LaSossis)",
+        category: "LaSossis Personal Stuff/General",
         comments: "Zone of Deadly Approach aura, created disabled on every mech/npc/pilot token",
         triggers: [],
         triggerSelf: false,
@@ -108,3 +108,159 @@ window.toggleLancerZDA = async function ()
         await token.document.setFlag('grid-aware-auras', 'auras', auras);
     }
 };
+
+const baserunnerDefenseAutomation = {
+    itemType: "npc_feature",
+    reactions: [{
+        ...api.presets.setup(),
+        onInit: async function (token, item, api)
+        {
+            await api.lockActorAction(item, item.name, "Fires only at the end of the turn");
+        }
+    }, {
+        triggers: ["onTurnEnd"],
+        triggerSelf: true,
+        triggerOther: false,
+        autoActivate: true,
+        ...api.presets.codeInstead(),
+        evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+        {
+            return !item.system?.destroyed && !item.system?.disabled;
+        },
+        activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+        {
+            const fire = await api.confirmCard({
+                title: item.name,
+                description: "Fire as a free action?",
+                icon: "mdi mdi-target",
+                relatedToken: reactorToken,
+                item,
+                confirmText: "Fire"
+            });
+
+            if (fire)
+                await item.beginWeaponAttackFlow();
+        }
+    }]
+};
+
+function _damageEntryFor(triggerData, target)
+{
+    return (triggerData.flowState?.data?.targets ?? []).find(candidate => candidate?.target?.id === target?.id) ?? null;
+}
+
+api.registerDefaultItemAutomations({
+    "Maneuver": {
+        category: "LaSossis Personal Stuff/Desert of Kharak/NPC/DoK",
+        itemType: "npc_feature",
+        reactions: [{
+            triggers: ["onDamage"],
+            triggerSelf: false,
+            triggerOther: true,
+            outOfCombat: false,
+            actionType: "Free Action",
+            frequency: "1/Round",
+            checkUsage: true,
+            autoActivate: true,
+            awaitActivationCompletion: true,
+            ...api.presets.codeInstead(),
+            evaluate: function (triggerType, triggerData, reactorToken, item, activationName)
+            {
+                if (triggerData.target?.id !== reactorToken.id)
+                    return false;
+                if (triggerData.isHit)
+                    return false;
+
+                const tags = triggerData.weapon?.system?.tags || [];
+                return tags.some(tag => tag.lid === 'tg_reliable');
+            },
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                const ask = await triggerData.askToActivate({
+                    title: "MANEUVER",
+                    description: `Ignore the Reliable damage from <b>${triggerData.weapon?.name ?? 'this attack'}</b>?`,
+                    yesText: "Ignore",
+                    noText: "Take it"
+                });
+
+                if (!ask.confirmed)
+                    return;
+
+                for (const damage of _damageEntryFor(triggerData, reactorToken)?.damage ?? [])
+                {
+                    if (damage.amount !== undefined)
+                        damage.amount = 0;
+                    if (damage.val !== undefined)
+                        damage.val = 0;
+                }
+            }
+        }],
+    },
+    "fast_vehicle": {
+        category: "LaSossis Personal Stuff/Desert of Kharak/NPC/DoK",
+        itemType: "npc_feature",
+        reactions: [{
+            ...api.presets.selfTrigger(["onCheck"]),
+            evaluate: function (triggerType, triggerData)
+            {
+                return triggerData.success === true && (triggerData.flowState?.la_extraData?.rollTypes ?? []).includes('save');
+            },
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                await api.addGlobalBonus(reactorToken.actor, {
+                    id: `fast-vehicle-save-${reactorToken.id}`,
+                    name: "Fast Vehicle",
+                    type: 'immunity',
+                    subtype: 'damage',
+                    damageTypes: ['all'],
+                    condition: (state, actor, data, context) =>
+                    {
+                        const entry = (data?.targets ?? []).find(target => target?.target?.id === context?.ownerTokenId);
+                        return !(entry?.hit || entry?.crit);
+                    },
+                    context: { ownerTokenId: reactorToken.id }
+                }, {
+                    duration: 'anyTurnEnd',
+                    origin: reactorToken,
+                    consumption: { trigger: 'onDamage', originId: reactorToken.id, role: 'target' }
+                });
+            }
+        }, {
+            ...api.presets.selfTrigger(["onActivation"]),
+            actionType: "Free Action",
+            frequency: "Unlimited",
+            evaluate: function (triggerType, triggerData, reactorToken, item, activationName)
+            {
+                return triggerData.actionName === "Boost";
+            },
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                if (api.findEffectsOnToken(reactorToken, "cover_soft", { extraFlags: { fastVehicleSource: reactorToken.id } }).length)
+                    return;
+                await api.applyEffectsToTokens({
+                    tokens: [reactorToken],
+                    effectNames: ["cover_soft"],
+                    note: "Fast Vehicle Boost",
+                    duration: { label: 'start', turns: 1, rounds: 0 }
+                }, { fastVehicleSource: reactorToken.id });
+            }
+        }],
+    },
+    "moving_building": {
+        category: "LaSossis Personal Stuff/Desert of Kharak/NPC/DoK",
+        itemType: "npc_feature",
+        reactions: [{
+            ...api.presets.setup(),
+            onInit: async function (token, item, api)
+            {
+                await api.ensureLinkedEffect({
+                    items: [item],
+                    effectNames: ['bulwark'],
+                    note: "Moving Building",
+                    duration: { label: 'permanent' }
+                });
+            }
+        }]
+    },
+    "baserunner_defense_system": { ...baserunnerDefenseAutomation, category: "LaSossis Personal Stuff/Desert of Kharak/NPC/DoK" },
+});

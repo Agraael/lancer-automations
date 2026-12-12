@@ -13,13 +13,16 @@ export { isPulseLosEnabled, withPulseFilterScope, makePulseCellFilter } from "./
 import { getIsoProvider } from "../setup/iso-settings.js";
 export { drawMovementTrace, cancelRulerDrag, applyKnockbackMoves } from "./move-helpers.js";
 import { destroyGraphics, gridLineWidth, drawDashedEdges, paintWithHalo, makeText } from "./canvas-primitives.js";
+import { renderLATemplateSync } from "../tools/template-utils.js";
+import { getModuleSetting } from "../tools/settings-utils.js";
 export {
     destroyGraphics, addGraphicsBelowTokens, addGraphicsAboveTokens, _paintCells, gridLineWidth,
-    drawDashedEdges, paintWithHalo, gridTextResolution, makeText,
+    drawDashedEdges, paintWithHalo, gridTextResolution, makeText, paintAreaOutline,
 } from "./canvas-primitives.js";
 export {
     teardownRangePulse, _groupCellsByDistance, _staticGridAlpha, _makeRangePulseTick,
     paintCellRegion, _perimeterEdges, paintPerimeterGlow, paintBlockedRangeContour, paintRangeHighlight,
+    moveReachLevels, _paintGroundPulse,
     drawRangeHighlight, createFadeInOut, createPulsingRangeHighlight, createMergedRangeHighlight,
 } from "./range-highlight.js";
 
@@ -193,11 +196,17 @@ export function createPickerSession(label, onCrash)
     return {
         safe,
         // clickFirst preserves moveToken's click-before-pointermove attach order.
-        bind({ move, click = null, key, wheel = null, rightClick = null, press = null, release = null, clickFirst = false })
+        bind({ move, click = null, key, keyUp = null, wheel = null, rightClick = null, press = null, release = null, clickFirst = false })
         {
             handlers = {
-                move: safe(move), click: click ? safe(click) : null, key: safe(key), wheel: wheel ? safe(wheel) : null,
-                rightClick: rightClick ? safe(rightClick) : null, press: press ? safe(press) : null, release: release ? safe(release) : null,
+                move: safe(move),
+                click: click ? safe(click) : null,
+                key: safe(key),
+                keyUp: keyUp ? safe(keyUp) : null,
+                wheel: wheel ? safe(wheel) : null,
+                rightClick: rightClick ? safe(rightClick) : null,
+                press: press ? safe(press) : null,
+                release: release ? safe(release) : null,
             };
 
             if (clickFirst)
@@ -216,6 +225,8 @@ export function createPickerSession(label, onCrash)
             if (handlers.rightClick)
                 unwatchRight = watchRightClick(handlers.rightClick);
             document.addEventListener('keydown', handlers.key, true);
+            if (handlers.keyUp)
+                document.addEventListener('keyup', handlers.keyUp, true);
             // Capture phase + non-passive so wheel handlers can preventDefault before Foundry's canvas zoom listener.
             if (handlers.wheel)
                 document.addEventListener('wheel', handlers.wheel, { capture: true, passive: false });
@@ -236,6 +247,8 @@ export function createPickerSession(label, onCrash)
             unwatchRight?.();
             unwatchRight = null;
             document.removeEventListener('keydown', handlers.key, true);
+            if (handlers.keyUp)
+                document.removeEventListener('keyup', handlers.keyUp, true);
             if (handlers.wheel)
                 document.removeEventListener('wheel', handlers.wheel, { capture: true });
             if (handlers.press)
@@ -255,7 +268,7 @@ export function createCursorPreview()
 
     const cursorPulse = () =>
     {
-        cursorPreview.alpha = 0.75 + 0.25 * Math.sin(performance.now() / 250);
+        cursorPreview.alpha = cursorPreview[ART_OUTLINE_KEY] ? 1 : 0.75 + 0.25 * Math.sin(performance.now() / 250);
     };
 
     canvas.app.ticker.add(cursorPulse);
@@ -497,8 +510,115 @@ export function footprintPerimeterEdges(cells)
     return edges;
 }
 
+export function tokenHitTest(token, worldX, worldY)
+{
+    const clickZone = token?._laHitArea;
+    if (clickZone && token.hitArea === clickZone)
+        return clickZone.contains(worldX - token.position.x, worldY - token.position.y);
+
+    const bounds = token.bounds;
+    return worldX >= bounds.left && worldX <= bounds.right && worldY >= bounds.top && worldY <= bounds.bottom;
+}
+
+const ART_OUTLINE_KEY = '_laArtOutline';
+
+export const usesArtOutline = () => getModuleSetting('tokenMarkStyle') === 'outline';
+
+function makeOutlineSprite(color, thickness)
+{
+    const sprite = new PIXI.Sprite();
+    const filter = foundry.canvas.rendering.filters.OutlineOverlayFilter.create({ outlineColor: [...foundry.utils.Color.from(color).rgb, 1], knockout: true });
+    filter.thickness = thickness;
+    filter.animated = false;
+    sprite.filters = [filter];
+    sprite.eventMode = 'none';
+    return sprite;
+}
+
+export function clearArtOutline(holder)
+{
+    const pairs = holder?.[ART_OUTLINE_KEY];
+    if (!pairs)
+        return;
+
+    for (const pair of pairs.values())
+    {
+        for (const sprite of pair)
+        {
+            if (!sprite.destroyed)
+                sprite.destroy();
+        }
+    }
+
+    delete holder[ART_OUTLINE_KEY];
+}
+
+export function paintArtOutlines(holder, tokens, color)
+{
+    const pairs = holder[ART_OUTLINE_KEY] ?? new Map();
+    const live = new Set();
+    const rgb = [...foundry.utils.Color.from(color).rgb, 1];
+
+    for (const token of tokens)
+    {
+        const mesh = token?.mesh;
+        if (!mesh || mesh.destroyed || !mesh.texture)
+            continue;
+
+        live.add(token.id);
+        let pair = pairs.get(token.id);
+
+        if (!pair)
+        {
+            pair = [makeOutlineSprite(0x000000, gridLineWidth(5)), makeOutlineSprite(color, gridLineWidth(3))];
+            holder.addChild(...pair);
+            pairs.set(token.id, pair);
+        }
+
+        const [halo, stroke] = pair;
+        stroke.filters[0].uniforms.outlineColor = rgb;
+        halo.alpha = 0.55;
+        stroke.alpha = 0.95;
+
+        for (const sprite of pair)
+        {
+            sprite.texture = mesh.texture;
+            sprite.anchor.copyFrom(mesh.anchor);
+            sprite.position.copyFrom(mesh.position);
+            sprite.scale.copyFrom(mesh.scale);
+            sprite.rotation = mesh.rotation;
+            sprite.skew.copyFrom(mesh.skew);
+            sprite.visible = mesh.visible;
+        }
+    }
+
+    for (const [id, pair] of pairs)
+    {
+        if (live.has(id))
+            continue;
+
+        for (const sprite of pair)
+        {
+            if (!sprite.destroyed)
+                sprite.destroy();
+        }
+
+        pairs.delete(id);
+    }
+
+    if (pairs.size)
+        holder[ART_OUTLINE_KEY] = pairs;
+    else
+        delete holder[ART_OUTLINE_KEY];
+}
+
+export function paintArtOutline(holder, token, color)
+{
+    paintArtOutlines(holder, token ? [token] : [], color);
+}
+
 // Light fill + marching dashed stroke on the outer perimeter only; cells = [[col,row], ...].
-export function paintDashedFootprint(graphic, cells, color, { halo = false } = {})
+export function paintDashedFootprint(graphic, cells, color)
 {
     if (!cells.length)
         return;
@@ -519,13 +639,8 @@ export function paintDashedFootprint(graphic, cells, color, { halo = false } = {
 
     graphic.endFill();
     const edges = footprintPerimeterEdges(cells);
-
-    if (halo)
-    {
-        graphic.lineStyle(gridLineWidth(6), 0x000000, 0.55);
-        drawDashedEdges(graphic, edges, dash, gap, phase);
-    }
-
+    graphic.lineStyle(gridLineWidth(6), 0x000000, 0.55);
+    drawDashedEdges(graphic, edges, dash, gap, phase);
     graphic.lineStyle(gridLineWidth(3), color, 0.95);
     drawDashedEdges(graphic, edges, dash, gap, phase);
 }
@@ -655,17 +770,21 @@ export function paintSingleMarkCursor(graphic, worldX, worldY, { caster = null, 
     graphic.clear();
     const candidates = tokens ?? canvas.tokens.placeables;
 
-    const hoveredToken = candidates.find(token =>
-    {
-        const bounds = token.bounds;
-        return worldX >= bounds.left && worldX <= bounds.right && worldY >= bounds.top && worldY <= bounds.bottom;
-    }) || null;
+    const hoveredToken = candidates.find(token => tokenHitTest(token, worldX, worldY)) || null;
 
     const cursorCell = pixelToOffset(worldX, worldY);
     const rangeTarget = hoveredToken ?? getHexCenter(cursorCell.col, cursorCell.row);
     const outOfRange = range !== null && caster && !isPositionInRange(caster, rangeTarget, range);
     const color = outOfRange ? TG.outOfRange : (hoveredToken ? TG.target : TG.inRange);
     const gridSize = canvas.grid.size;
+
+    if (hoveredToken && usesArtOutline())
+    {
+        paintArtOutline(graphic, hoveredToken, color);
+        return { hoveredToken, outOfRange };
+    }
+
+    clearArtOutline(graphic);
 
     const drawGeometry = (target) =>
     {
@@ -755,32 +874,21 @@ export function showOverlapStackPicker(tokens, screenX, screenY, { isSelected = 
 
     const el = document.createElement('div');
     el.className = 'la-stack-picker';
-    el.style.cssText = `position:fixed;left:${screenX}px;top:${screenY}px;z-index:10000;background:#1c1c1c;border:2px solid #ff6400;border-radius:4px;padding:4px;min-width:160px;max-height:300px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.5);font-family:Signika,sans-serif;`;
+    el.style.left = `${screenX}px`;
+    el.style.top = `${screenY}px`;
+    el.innerHTML = renderLATemplateSync('interactive/stack-picker-rows.html', {
+        rows: tokens.map(token => ({ src: token.document.texture.src, name: token.name, selected: !!isSelected(token) })),
+    });
 
-    for (const token of tokens)
+    for (const [index, row] of [...el.children].entries())
     {
-        const selected = !!isSelected(token);
-        const row = document.createElement('div');
-        row.style.cssText = `display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:pointer;border-radius:3px;${selected ? 'background:rgba(255,100,0,0.25);' : ''}`;
-        row.innerHTML = `
-            <img src="${token.document.texture.src}" style="width:24px;height:24px;object-fit:contain;border:1px solid #555;border-radius:2px;background:#000;">
-            <span style="color:#fff;font-size:0.9em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${token.name}</span>
-            ${selected ? '<i class="fas fa-check" style="color:#5cff5c;"></i>' : ''}`;
-        row.addEventListener('mouseenter', () =>
-        {
-            row.style.background = 'rgba(255,100,0,0.4)';
-        });
-        row.addEventListener('mouseleave', () =>
-        {
-            row.style.background = selected ? 'rgba(255,100,0,0.25)' : 'transparent';
-        });
+        const token = tokens[index];
         row.addEventListener('click', (event) =>
         {
             event.stopPropagation();
             onPick(token, event);
             close();
         });
-        el.appendChild(row);
     }
 
     document.body.appendChild(el);

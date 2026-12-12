@@ -1,12 +1,5 @@
 // Shared segmented T1|T2|T3 tier-gate control. Blank = Any. Reused across every LA link dialog.
-
-function _pillStyle(tier, active)
-{
-    const base = 'display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:17px;padding:0 4px;font-size:0.7em;font-weight:bold;border:1px solid #555;cursor:pointer;user-select:none;';
-    const radius = tier === 1 ? 'border-radius:3px 0 0 3px;' : tier === 3 ? 'border-radius:0 3px 3px 0;border-left:none;' : 'border-left:none;';
-    const skin = active ? 'background:#c8641e;border-color:#e0821e;color:#fff;' : 'background:rgba(255,255,255,0.05);color:#999;';
-    return base + radius + skin;
-}
+import { renderLATemplateSync } from '../tools/template-utils.js';
 
 // True where a tier can ever matter: NPC actor, NPC-owned item, or unowned item. Mech/pilot/deployable get no pills.
 export function tierGateApplies(target)
@@ -28,8 +21,8 @@ export function tierGateApplies(target)
 export function tierGateControl(currentTier = null, dataAttrs = '')
 {
     const cur = Number(currentTier) || 0;
-    const pill = (tier) => `<span class="la-tier-pill" data-tier="${tier}" title="Only on a Tier ${tier} NPC owner" style="${_pillStyle(tier, cur === tier)}">T${tier}</span>`;
-    return `<span class="la-tier-gate" data-tier="${cur || ''}" ${dataAttrs} title="Gate to an NPC tier (blank = any tier / non-NPC)" style="display:inline-flex;vertical-align:middle;">${pill(1)}${pill(2)}${pill(3)}</span>`;
+    const pills = [1, 2, 3].map(tier => ({ tier, active: cur === tier }));
+    return renderLATemplateSync('interactive/tier-gate.html', { tier: cur || '', dataAttrs, pills });
 }
 
 export function readTierGate(gate)
@@ -55,7 +48,7 @@ export function bindTierGate($root, onChange)
         gate.querySelectorAll('.la-tier-pill').forEach(node =>
         {
             const tier = Number(node.getAttribute('data-tier')) || 0;
-            node.setAttribute('style', _pillStyle(tier, tier === next));
+            node.classList.toggle('is-active', tier === next);
         });
         onChange?.(next > 0 ? next : null, gate);
     });

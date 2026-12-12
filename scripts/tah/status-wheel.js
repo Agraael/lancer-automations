@@ -7,7 +7,7 @@ import { remainingRounds } from '../bonuses/duration-clock.js';
 import { removeGlobalBonus, removeConstantBonus, getBonusIcon, isBonusRemovalPending, getV3DefenseRows, setItemBonusOff, isItemBonusOff, linkedBonusOf, itemAttachmentOrigin } from '../bonuses/genericBonuses.js';
 import { getBonusConditionLines, getBonusFrequencyLabel, hasLambdaGate } from '../bonuses/bonus-condition.js';
 import { isPermanentEffect, confirmPermanentRemoval, setEffectStack } from './status-panel.js';
-import { effectTooltipData, bonusText, showStatusTooltip, moveStatusTooltip, remainingTurns, sourceName, statusConfigText } from '../bonuses/status-tooltip.js';
+import { effectTooltipData, bonusText, bonusTooltipExtras, showStatusTooltip, moveStatusTooltip, remainingTurns, sourceName, statusConfigText } from '../bonuses/status-tooltip.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 import { localize } from '../tools/string-utils.js';
@@ -358,6 +358,7 @@ function tooltipData(entry, actor)
     if (isBonusEntry(entry))
     {
         return {
+            ...bonusTooltipExtras(actor, entry.bonus),
             name: entry.name,
             bonus: bonusText(entry.bonus, actor),
             source: sourceName(entry.bonus),

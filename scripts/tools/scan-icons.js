@@ -35,12 +35,19 @@ function _tierFile(tier)
 }
 
 /** @param {number|string|undefined} tier */
-export function getTierIcon(tier)
+export function tierIconPath(tier)
 {
     const file = _tierFile(tier);
-    if (!file)
+    return file ? `${BASE}/${file}` : '';
+}
+
+/** @param {number|string|undefined} tier */
+export function getTierIcon(tier)
+{
+    const path = tierIconPath(tier);
+    if (!path)
         return '';
-    return `<img class="la-stat-icon" src="${BASE}/${file}" alt="">`;
+    return `<img class="la-stat-icon" src="${path}" alt="">`;
 }
 
 /** @param {string} label */

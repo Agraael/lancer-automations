@@ -6,9 +6,12 @@ import { getLAFlag, getLAFlags } from '../tools/flag-utils.js';
 import { MODULE_ID } from '../tools/constants.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
+import { renderLATemplateSync } from '../tools/template-utils.js';
 import { SNAPSHOT_STEP, flowChanges } from '../tah/tape-changes.js';
 import { recordAction } from '../tah/action-tape.js';
 import { isLancerActor, isExecutorGM } from '../utils/lancer-token.js';
+import { LADialog } from '../tools/la-dialog.js';
+import { afterFirstRun } from './first-run-queue.js';
 
 // Lancer system patches applied at init/ready, without editing the system bundle.
 
@@ -77,7 +80,12 @@ export function isItemCascading(item)
 
 export function canMarkCascading(item)
 {
-    return item?.documentName === 'Item' && CASCADEABLE_TYPES.has(item.type) && (!!item.isAI?.() || isItemCascading(item));
+    if (item?.documentName !== 'Item' || !CASCADEABLE_TYPES.has(item.type))
+        return false;
+    if (isItemCascading(item))
+        return true;
+    const tags = item.system?.all_base_tags ?? item.system?.tags ?? [];
+    return !!item.isAI?.() && !(Array.isArray(tags) && tags.some(tag => tag?.lid === 'tg_no_cascade'));
 }
 
 export async function setItemCascading(item, cascading)
@@ -615,40 +623,7 @@ function _injectAmmoDisplay(jHtml, actor)
         const firstAction = item.system?.actions?.[0];
         const activation = firstAction?.activation || 'Free';
         const iconClass = _ammoActivationIcon(activation);
-
-        let entries = '';
-
-        for (let i = 0; i < ammoList.length; i++)
-        {
-            const ammo = ammoList[i];
-            if (!ammo.name)
-                continue;
-
-            const cost = ammo.cost ?? 1;
-            const typeSizeTags = _buildTypeSizeTags(ammo.allowed_types, ammo.allowed_sizes);
-
-            entries += `
-                <div class="la-ammo-entry" data-ammo-index="${i}" data-item-uuid="${uuid}"
-                     style="display:flex; gap:6px; padding:5px 0;${i > 0 ? ' border-top:1px solid rgba(255,255,255,0.12);' : ''}">
-                    <a class="la-ammo-use lancer-button" style="cursor:pointer; flex-shrink:0; align-self:flex-start;"
-                       data-ammo-index="${i}" data-item-uuid="${uuid}"
-                       title="Use ${ammo.name} (deducts ${cost} charge${cost > 1 ? 's' : ''})">
-                        <i class="${iconClass} i--sm"></i><span>${ammo.name}</span>
-                    </a>
-                    <div style="flex:1; min-width:0;">
-                        <span class="lancer-tag compact-tag">Cost: ${cost}</span>${typeSizeTags ? `<span style="color:#555; margin:0 3px;">|</span><span style="font-size:0.75em; opacity:0.6;">${typeSizeTags}</span>` : ''}
-                        ${ammo.description ? `<div style="margin-top:2px; font-size:0.9em;">${ammo.description}</div>` : ''}
-                    </div>
-                </div>`;
-        }
-
-        const ammoHtml = `
-            <div class="la-ammo-display effect-box">
-                <span class="effect-title clipped-bot">AMMO</span>
-                <div class="effect-text" style="padding: 0.3em 0.5em 0.5em 0.5em;">
-                    ${entries}
-                </div>
-            </div>`;
+        const ammoHtml = renderLATemplateSync('actor-sheet/ammo-display.html', { entries: _ammoEntries(ammoList, uuid, { icon: iconClass }) });
 
         const $ammo = $(ammoHtml);
 
@@ -721,39 +696,7 @@ function _injectAmmoDisplayAltSheet(jHtml, actor)
             'Invade': 'la-bckg-action--tech',
         }[activation] || 'la-bckg-action--free';
 
-        let entries = '';
-
-        for (let i = 0; i < ammoList.length; i++)
-        {
-            const ammo = ammoList[i];
-            if (!ammo.name)
-                continue;
-
-            const cost = ammo.cost ?? 1;
-            const typeSizeTags = _buildTypeSizeTags(ammo.allowed_types, ammo.allowed_sizes);
-
-            entries += `
-                <div class="la-flexcol -widthfull -alignstart" style="gap:2px;${i > 0 ? ' padding-top:4px; border-top:1px solid rgba(255,255,255,0.08);' : ''}">
-                    <div class="la-flexrow -widthfull -aligncenter -justifystart" style="gap:6px; flex-wrap:wrap;">
-                        <button type="button"
-                            class="la-ammo-use activation-free ${colorClass} clipped-bot-alt -padding1-r -padding0-tb -letterspacing0 la-text-header la-prmy-header"
-                            data-ammo-index="${i}" data-item-uuid="${uuid}"
-                            title="Use ${ammo.name} (deducts ${cost} charge${cost > 1 ? 's' : ''})">
-                            <span class="la-cmdline -fadein">&gt;://</span>${ammo.name}
-                        </button>
-                        <span class="lancer-tag compact-tag">Cost: ${cost}</span>${typeSizeTags ? `<span style="color:#555; margin:0 3px;">|</span><span style="font-size:0.75em; opacity:0.6;">${typeSizeTags}</span>` : ''}
-                    </div>
-                    ${ammo.description ? `<div class="-fontsizesmall" style="text-align:left;">${ammo.description}</div>` : ''}
-                </div>`;
-        }
-
-        const $ammo = $(htmlToElement(`
-            <div class="la-ammo-display la-effectbox la-bckg-card la-brdr-repcap -widthfull -fontsizemedium-bordersround-ltb">
-                <span class="la-effectbox__span clipped-bot la-bckg-primary la-text-header -fontsizesmall">AMMO</span>
-                <div class="la-flexcol -widthfull" style="padding:4px 8px;">
-                    ${entries}
-                </div>
-            </div>`));
+        const $ammo = $(htmlToElement(renderLATemplateSync('actor-sheet/ammo-display-alt.html', { colorClass, entries: _ammoEntries(ammoList, uuid) })));
 
         $ammo.find('.la-ammo-use').on('click', function (ev)
         {
@@ -894,6 +837,28 @@ async function deductAmmoCost(state)
 }
 
 /** Map activation type to CCI icon class. */
+function _ammoEntries(ammoList, uuid, extra = {})
+{
+    return ammoList.flatMap((ammo, index) =>
+    {
+        if (!ammo.name)
+            return [];
+
+        const cost = ammo.cost ?? 1;
+        return [{
+            ...extra,
+            index,
+            uuid,
+            after: index > 0,
+            name: ammo.name,
+            cost,
+            plural: cost > 1,
+            tags: _buildTypeSizeTags(ammo.allowed_types, ammo.allowed_sizes),
+            description: ammo.description,
+        }];
+    });
+}
+
 function _ammoActivationIcon(activation)
 {
     switch ((activation || '').toLowerCase())
@@ -995,64 +960,6 @@ export function registerUseAmmoFlow(flowSteps, flows)
     });
 }
 
-// 5. CSS injection
-
-export function injectDisabledCSS()
-{
-    if (document.getElementById('la-item-disabled-css'))
-        return;
-
-    const style = document.createElement('style');
-    style.id = 'la-item-disabled-css';
-    style.textContent = `
-        .lancer-header.la-disabled {
-            opacity: 0.5;
-            filter: grayscale(0.4);
-        }
-        .lancer-header.la-disabled:hover {
-            opacity: 0.7;
-        }
-        .lancer-header.la-cascading {
-            background-color: var(--weapon-color);
-        }
-        .lancer-header.la-cascading span {
-            color: #c084fc;
-        }
-        .lancer-header.la-cascading .cci,
-        .lancer-header.la-cascading .mdi,
-        .lancer-header.la-cascading .la-cascading-icon {
-            color: #a855f7;
-            margin-bottom: -2px;
-        }
-        .la-cascading-icon {
-            display: inline-block;
-            width: 1.2em;
-            height: 1em;
-            vertical-align: -0.125em;
-            background-color: currentColor;
-            -webkit-mask: url("modules/${MODULE_ID}/icons/eye-of-ra.svg") center / auto 132% no-repeat;
-            mask: url("modules/${MODULE_ID}/icons/eye-of-ra.svg") center / auto 132% no-repeat;
-        }
-        .lancer-header.la-cascading .la-cascading-icon {
-            width: 30px;
-            height: 26px;
-        }
-        .la-text-cascading {
-            color: #b46bff !important;
-        }
-        .la-disabled-context-menu {
-            z-index: 10000;
-            background: var(--lancer-bg-popup, #1e1e2e);
-            border: 1px solid var(--lancer-border, #555);
-            border-radius: 4px;
-            padding: 2px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.6);
-            min-width: 150px;
-        }
-    `;
-    document.head.appendChild(style);
-}
-
 // Patch stat-roll-card to support embedButtons; runtime override of the system's partial.
 export async function patchStatRollCardTemplate()
 {
@@ -1084,27 +991,6 @@ function _buildAmmoEditorHTML(item)
     const ammoList = item.system?.ammo ?? [];
     const path = 'system.ammo';
 
-    let ammoDetail = '';
-
-    for (let i = 0; i < ammoList.length; i++)
-    {
-        const ammo = ammoList[i];
-        ammoDetail += `
-        <div class="card clipped" style="margin: 5px; padding: 10px; background: rgba(0,0,0,0.2);">
-          <div class="flexrow" style="align-items: center; margin-bottom: 5px;">
-            <input class="lancer-header" style="flex: 1; background: transparent; border: none; font-weight: bold;"
-                   type="text" name="${path}.${i}.name" value="${ammo.name || ''}"
-                   placeholder="${localize('LA.lancerModif.ammoName')}" />
-            ${ammo.cost != null ? `<span style="margin-left: 10px;">Cost: ${ammo.cost}</span>` : ''}
-            <a class="gen-control fas fa-trash" data-action="splice" data-path="${path}.${i}"
-               style="margin-left: 10px;"></a>
-          </div>
-          <textarea name="${path}.${i}.description"
-                    style="width: 100%; min-height: 60px; background: rgba(0,0,0,0.3); color: white; border: 1px solid #555; padding: 5px;"
-                    placeholder="${localize('LA.common.description')}">${ammo.description || ''}</textarea>
-        </div>`;
-    }
-
     const defaultValue = JSON.stringify({
         name: '',
         description: '',
@@ -1115,15 +1001,13 @@ function _buildAmmoEditorHTML(item)
         restricted_sizes: { Auxiliary: true, Main: true, Heavy: true, Superheavy: true }
     });
 
-    return `
-    <div class="card clipped item-edit-arrayed la-ammo-editor">
-      <span class="lancer-header lancer-primary submajor clipped-top">
-        AMMO
-        <a class="gen-control fas fa-plus" data-action="append" data-path="${path}"
-           data-action-value='${defaultValue}'></a>
-      </span>
-      ${ammoDetail}
-    </div>`;
+    return renderLATemplateSync('item-sheet/ammo-editor.html', {
+        path,
+        defaultValue,
+        namePlaceholder: localize('LA.lancerModif.ammoName'),
+        descriptionPlaceholder: localize('LA.common.description'),
+        entries: ammoList.map(ammo => ({ name: ammo.name || '', hasCost: ammo.cost != null, cost: ammo.cost, description: ammo.description || '' })),
+    });
 }
 
 /** renderItemSheet hook: inject ammo editor into mech_system sheets. */
@@ -1307,8 +1191,67 @@ export function initCustomFlowDispatch()
     }, { capture: true });
 }
 
+const SETTING_LCP_FIXES_APPLIED = 'lcpFixesApplied';
+const SETTING_LCP_FIXES_REMINDED = 'lcpFixesReminded';
+let _lcpFixesRevision = null;
+
+export function lcpFixesRevision()
+{
+    if (_lcpFixesRevision)
+        return _lcpFixesRevision;
+
+    const source = _fixItem.toString() + JSON.stringify(_MISSING_RANK_COUNTERS);
+    let hash = 0;
+
+    for (let charIdx = 0; charIdx < source.length; charIdx++)
+        hash = (Math.imul(hash, 31) + source.charCodeAt(charIdx)) | 0;
+    _lcpFixesRevision = (hash >>> 0).toString(36);
+    return _lcpFixesRevision;
+}
+
+export function lcpFixesPending()
+{
+    return getModuleSetting(SETTING_LCP_FIXES_APPLIED) !== lcpFixesRevision();
+}
+
+export async function markLcpFixesReminded()
+{
+    if (getModuleSetting(SETTING_LCP_FIXES_REMINDED) !== lcpFixesRevision())
+        await game.settings.set(MODULE_ID, SETTING_LCP_FIXES_REMINDED, lcpFixesRevision());
+}
+
+function _confirmLcpFixes(bodyKey)
+{
+    return LADialog.confirm({
+        title: localize('LA.dialogTitle.lancerAutomationsApplySystemFixes'),
+        content: renderLATemplateSync('lcp-fixes/confirm.html', { title: localize('LA.settingsMenus.openLcpRepair.label'), body: localize(bodyKey) }),
+        defaultYes: true,
+        options: { classes: ['lancer-dialog-base', 'lancer-no-title'], width: 420 },
+    });
+}
+
+export function registerLcpFixesReminder()
+{
+    game.settings.register(MODULE_ID, SETTING_LCP_FIXES_APPLIED, { scope: 'world', config: false, type: String, default: '' });
+    game.settings.register(MODULE_ID, SETTING_LCP_FIXES_REMINDED, { scope: 'world', config: false, type: String, default: '' });
+
+    Hooks.once('ready', async () =>
+    {
+        await afterFirstRun();
+        if (!isExecutorGM() || !lcpFixesPending() || getModuleSetting(SETTING_LCP_FIXES_REMINDED) === lcpFixesRevision())
+            return;
+
+        await markLcpFixesReminded();
+
+        const apply = await _confirmLcpFixes('LA.lancerModif.content.lcpFixesReminder');
+
+        if (apply)
+            await repairLCPData({ confirm: false });
+    });
+}
+
 /** Call via API: game.modules.get(MODULE_ID).api.repairLCPData() */
-export async function repairLCPData()
+export async function repairLCPData({ confirm = true } = {})
 {
     if (!game.user.isGM)
     {
@@ -1316,11 +1259,7 @@ export async function repairLCPData()
         return;
     }
 
-    const confirmed = await Dialog.confirm({
-        title: localize('LA.dialogTitle.lancerAutomationsApplySystemFixes'),
-        content: localize('LA.lancerModif.content.thisWillFixKnownDataIssues'),
-        defaultYes: true
-    });
+    const confirmed = !confirm || await _confirmLcpFixes('LA.lancerModif.content.thisWillFixKnownDataIssues');
 
     if (!confirmed)
         return;
@@ -1472,7 +1411,7 @@ export async function repairLCPData()
         {
             for (const item of actor.items)
             {
-                if (await _fixItem(item, rawAmmoByLid, rawWeaponByLid))
+                if (await _fixItem(item, rawAmmoByLid, rawWeaponByLid, rawActionsByLid))
                     fixed++;
             }
         }
@@ -1480,10 +1419,11 @@ export async function repairLCPData()
         // Fix world items
         for (const item of game.items)
         {
-            if (await _fixItem(item, rawAmmoByLid, rawWeaponByLid))
+            if (await _fixItem(item, rawAmmoByLid, rawWeaponByLid, rawActionsByLid))
                 fixed++;
         }
 
+        await game.settings.set(MODULE_ID, SETTING_LCP_FIXES_APPLIED, lcpFixesRevision());
         ui.notifications.info(localizeFormat('LA.notify.appliedFixes', { count: fixed, hint: fixed > 0 ? ' Reload recommended.' : '' }), { permanent: fixed > 0 });
     }
     catch (e)
@@ -1507,6 +1447,10 @@ function _makeTypeChecklist(types, validKeys)
 const _WEAPON_TYPES = ['CQB', 'Cannon', 'Launcher', 'Melee', 'Nexus', 'Rifle'];
 const _WEAPON_SIZES = ['Auxiliary', 'Main', 'Heavy', 'Superheavy'];
 
+const _MISSING_RANK_COUNTERS = {
+    t_field_analyst: { 1: [{ lid: 'ctr_field_analyst_intel_die', name: 'Intel Die', min: 1, max: 6, default_value: 1 }] },
+};
+
 /** Fix a single item from raw LCP source. Returns true if changed. */
 async function _fixItem(item, rawAmmoByLid, rawWeaponByLid, rawActionsByLid)
 {
@@ -1523,23 +1467,35 @@ async function _fixItem(item, rawAmmoByLid, rawWeaponByLid, rawActionsByLid)
     if (Array.isArray(item.system?.actions) && item.system.actions.length)
     {
         let actionsChanged = false;
+        const limited = (item.system?.all_base_tags ?? item.system?.tags ?? []).some(tag => tag?.lid === 'tg_limited');
 
         const fixedActions = item.system.actions.map((action, i) =>
         {
+            let fixed = action;
             const cur = (action?.name ?? '').trim();
-            if (cur && cur.toLowerCase() !== 'action')
-                return action;
 
-            const raw = rawActions?.[i]?.name?.trim?.();
+            if (!cur || cur.toLowerCase() === 'action')
+            {
+                const raw = rawActions?.[i]?.name?.trim?.();
 
-            const newName = (raw && raw.toLowerCase() !== 'action')
-                ? raw
-                : (item.system.actions.length > 1 ? `${item.name} ${i + 1}` : item.name);
+                const newName = (raw && raw.toLowerCase() !== 'action')
+                    ? raw
+                    : (item.system.actions.length > 1 ? `${item.name} ${i + 1}` : item.name);
 
-            if (newName === cur)
-                return action;
-            actionsChanged = true;
-            return { ...action, name: newName };
+                if (newName !== cur)
+                {
+                    actionsChanged = true;
+                    fixed = { ...fixed, name: newName };
+                }
+            }
+
+            if (limited && rawActions?.[i] && rawActions[i].cost === undefined && !action?.cost)
+            {
+                actionsChanged = true;
+                fixed = { ...fixed, cost: 1 };
+            }
+
+            return fixed;
         });
 
         if (actionsChanged)
@@ -1652,6 +1608,32 @@ async function _fixItem(item, rawAmmoByLid, rawWeaponByLid, rawActionsByLid)
 
             if (changed)
                 updates['system.profiles'] = fixedProfiles;
+        }
+    }
+
+    const missingCounters = _MISSING_RANK_COUNTERS[lid];
+    const sourceRanks = item._source?.system?.ranks;
+
+    if (missingCounters && Array.isArray(sourceRanks))
+    {
+        let ranksChanged = false;
+
+        const fixedRanks = sourceRanks.map((rank, rankIdx) =>
+        {
+            const counters = rank?.counters ?? [];
+            const adds = (missingCounters[rankIdx] ?? []).filter(counter => !counters.some(existing => existing.lid === counter.lid));
+
+            if (!adds.length)
+                return rank;
+
+            ranksChanged = true;
+            return { ...rank, counters: [...counters, ...adds.map(counter => ({ ...counter, value: counter.default_value }))] };
+        });
+
+        if (ranksChanged)
+        {
+            updates['system.ranks'] = fixedRanks;
+            changed = true;
         }
     }
 
@@ -1972,7 +1954,7 @@ Hooks.on('updateActor', actor => _syncActorTokenHeights(actor));
 
 for (const hookName of ['createItem', 'deleteItem'])
 {
-    Hooks.on(hookName, (item) =>
+    Hooks.on(/** @type {any} */ (hookName), (item) =>
     {
         if (item.parent?.documentName === 'Actor')
             _syncActorTokenHeights(item.parent);
@@ -1981,7 +1963,7 @@ for (const hookName of ['createItem', 'deleteItem'])
 
 for (const hookName of ['createSetting', 'updateSetting'])
 {
-    Hooks.on(hookName, (setting) =>
+    Hooks.on(/** @type {any} */ (hookName), (setting) =>
     {
         if (![`${MODULE_ID}.autoTokenHeightVehicle`, `${MODULE_ID}.autoTokenHeightSquad`].includes(setting.key) || !isExecutorGM() || !game.modules.get('wall-height')?.active || !getModuleSetting('autoTokenHeight'))
             return;
@@ -2022,7 +2004,7 @@ Hooks.once('ready', () =>
             status.textContent = localizeFormat('LA.lancerModif.tokenHeightOff', { height: desired });
         else
         {
-            const toggle = htmlToElement(`<label class="la-token-height-auto" style="display:inline-flex;align-items:center;gap:4px;flex:none;"><input type="checkbox" name="flags.${MODULE_ID}.${TOKEN_HEIGHT_AUTO_FLAG}"> ${localize('LA.lancerModif.tokenHeightAutoLabel')}</label>`);
+            const toggle = htmlToElement(`<label class="la-token-height-auto"><input type="checkbox" name="flags.${MODULE_ID}.${TOKEN_HEIGHT_AUTO_FLAG}"> ${localize('LA.lancerModif.tokenHeightAutoLabel')}</label>`);
             const checkbox = toggle.querySelector('input');
             input.before(toggle);
             checkbox.checked = isTokenHeightAuto(app.token, actor);
@@ -2059,7 +2041,7 @@ export async function syncAllTokenHeights()
     if (!game.modules.get('wall-height')?.active)
         ui.notifications.warn(localize('LA.notify.wallHeightIsNotActiveValuesWritten'));
 
-    const confirmed = await Dialog.confirm({
+    const confirmed = await LADialog.confirm({
         title: localize('LA.dialogTitle.lancerAutomationsSyncTokenHeights'),
         content: localize('LA.lancerModif.content.setWallHeightTokenheightOnEvery'),
         defaultYes: true
@@ -2092,7 +2074,7 @@ export async function syncAllActorImgs()
         return;
     }
 
-    const confirmed = await Dialog.confirm({
+    const confirmed = await LADialog.confirm({
         title: localize('LA.dialogTitle.lancerAutomationsSyncActorsToPrototype'),
         content: localize('LA.lancerModif.content.forEveryWorldActorSetActor'),
         defaultYes: true
@@ -2187,6 +2169,7 @@ Hooks.on('lancer.postFlow.FullRepairFlow', async (flow, success) =>
 
     if (token)
     {
+        await api.resetChangedSetups(token);
         await api.checkOnInitAutomations(token);
         // The repair wiped the materialized copies. The templates on items/actor survived it.
         await runInOnInitTriggerContext(async () =>
