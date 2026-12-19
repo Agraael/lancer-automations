@@ -3,4 +3,5 @@
             <label title="{{moveHint}}"><input type="checkbox" data-opt="ownMove" {{#if ownMove}}checked{{/if}}>{{moveLabel}}</label>
             <label title="{{speedHint}}">{{speedLabel}}<input type="number" data-opt="speed" value="{{{speed}}}" placeholder="{{autoLabel}}" min="1" max="99" {{#unless ownMove}}disabled{{/unless}}></label>
             <label title="{{actionsHint}}"><input type="checkbox" data-opt="ownActions" {{#if ownActions}}checked{{/if}}>{{actionsLabel}}</label>
+            {{#if activationChoices}}<label title="{{activationHint}}">{{activationLabel}}<select data-opt="activationAction">{{#each activationChoices}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>{{/if}}
         </div>

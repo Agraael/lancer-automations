@@ -1,4 +1,4 @@
-/* global PIXI, canvas, game, Hooks, ui, document, window, CONST */
+/* global PIXI, canvas, game, Hooks, ui, document, window */
 // Hover popup rendered as fixed-position DOM (browser font hinting = sharp text).
 
 import { playUiSound } from './sound.js';
@@ -73,6 +73,8 @@ const FULL_VIEW = { name: null, cls: true, condition: 'exact', maxima: true, mas
 
 let _popupEl = null;
 let _animEl = null;
+let _sparePopup = null;
+let _showTimer = null;
 let _state = 'idle';
 let _currentTokenId = null;
 let _currentToken = null;
@@ -862,9 +864,10 @@ function buildPopupDom(token)
 
     const extrasHtml = buildExtrasHintHtml(token, actor, view.mask, docked);
 
-    const popup = document.createElement('div');
+    const popup = _popupEl ?? _sparePopup ?? document.createElement('div');
+    _sparePopup = null;
     popup.className = 'la-stat-hint-popup';
-    const anim = document.createElement('div');
+    const anim = popup.firstElementChild ?? document.createElement('div');
     anim.className = 'la-stat-hint-anim';
     anim.innerHTML = renderLATemplateSync('tah/hint-popup.html', {
         disp: getTokenDispositionInfo(token),
@@ -873,7 +876,8 @@ function buildPopupDom(token)
         rows: rowsHtml,
         extras: extrasHtml,
     });
-    popup.appendChild(anim);
+    if (!anim.parentNode)
+        popup.appendChild(anim);
     popup.dataset.viewMode = viewMode;
     popup.dataset.tokenId = token.id;
     return { popup, anim };
@@ -981,6 +985,12 @@ function clearTerrainLift()
 
 function setPlayersFold(fold)
 {
+    const classes = document.body.classList;
+    const changing = classes.contains(PLAYERS_FOLD_CLASS) !== fold;
+
+    if (!changing && !fold)
+        return 0;
+
     const lists = [...document.querySelectorAll(PLAYERS_FOLD_LISTS)];
     let drop = 0;
 
@@ -993,13 +1003,14 @@ function setPlayersFold(fold)
         }
     }
 
-    const classes = document.body.classList;
-    if (classes.contains(PLAYERS_FOLD_CLASS) === fold)
+    if (!changing)
         return drop;
 
-    for (const list of lists)
+    const heights = lists.map(list => list.scrollHeight);
+
+    for (const [index, list] of lists.entries())
     {
-        list.style.maxHeight = `${list.scrollHeight}px`;
+        list.style.maxHeight = `${heights[index]}px`;
         list.style.overflow = 'hidden';
     }
 
@@ -1057,8 +1068,18 @@ function liftTerrainViewer(pendingDrop = 0)
     const naturalBottom = (terrainViewerBottom() ?? (document.getElementById('players')?.getBoundingClientRect().top ?? 0)) + pendingDrop;
     const lift = Math.max(0, Math.ceil(naturalBottom - _popupEl.getBoundingClientRect().top + TERRAIN_GAP));
 
-    if (body.style.getPropertyValue('--la-stat-dock-lift') !== `${lift}px`)
-        body.style.setProperty('--la-stat-dock-lift', `${lift}px`);
+    let liftStyle = document.getElementById('la-stat-dock-lift');
+
+    if (!liftStyle)
+    {
+        liftStyle = document.createElement('style');
+        liftStyle.id = 'la-stat-dock-lift';
+        document.head.append(liftStyle);
+    }
+
+    const liftRule = `#tht_terrainStackViewer { --la-stat-dock-lift: ${lift}px; }`;
+    if (liftStyle.textContent !== liftRule)
+        liftStyle.textContent = liftRule;
     body.classList.toggle('la-stat-dock-open', lift > 0);
 }
 
@@ -1164,10 +1185,18 @@ function shouldShowHintFor(token)
 function destroyPopup()
 {
     clearOutTimer();
+    clearTimeout(_showTimer);
+    _showTimer = null;
     _stopTahWatch();
     clearDockOpen();
-    if (_popupEl && _popupEl.parentNode)
-        _popupEl.parentNode.removeChild(_popupEl);
+
+    if (_popupEl)
+    {
+        _popupEl.remove();
+        _animEl.replaceChildren();
+        _sparePopup = _popupEl;
+    }
+
     _popupEl = null;
     _animEl = null;
 }
@@ -1249,11 +1278,9 @@ function showFor(token)
     _currentToken = token;
     fitPlateName();
 
-    _placeRight = computePlaceRight(token, scaledPopupWidth(200));
+    if (!isDocked())
+        _placeRight = computePlaceRight(token, scaledPopupWidth(200));
     applyPosition(token);
-    _animEl.style.transition = 'none';
-    void _animEl.offsetWidth;
-    _animEl.style.transition = '';
 
     _state = 'in';
     playUiSound('details');
@@ -1261,8 +1288,9 @@ function showFor(token)
     void _animEl.offsetWidth;
     _animEl.classList.add('la-show');
     panPlateName();
-    setTimeout(() =>
+    _showTimer = setTimeout(() =>
     {
+        _showTimer = null;
         if (_state === 'in')
             _state = 'visible';
     }, 240);
@@ -1316,6 +1344,8 @@ function scheduleShow(token)
 function animateOut(done)
 {
     clearOutTimer();
+    clearTimeout(_showTimer);
+    _showTimer = null;
 
     if (!_animEl || !_popupEl)
     {
@@ -1417,27 +1447,19 @@ function rebuildIfVisible(actor)
         return;
 
     const token = canvas?.tokens?.get(_currentTokenId);
-    if (!token || token.actor?.id !== actor.id)
-        return;
-
-    const built = buildPopupDom(token);
-    if (!built)
+    if (!token || token.actor?.uuid !== actor.uuid)
         return;
 
     // Preserve la-show so the swap doesn't replay the slide-in animation.
     const wasShown = _animEl.classList.contains('la-show');
-    _popupEl.innerHTML = '';
-    _popupEl.appendChild(built.anim);
-    _animEl = built.anim;
-    fitPlateName();
+    if (!buildPopupDom(token))
+        return;
 
     if (wasShown)
-    {
-        void _animEl.offsetWidth;
         _animEl.classList.add('la-show');
-    }
-
-    _placeRight = computePlaceRight(token, scaledPopupWidth(200));
+    fitPlateName();
+    if (!isDocked())
+        _placeRight = computePlaceRight(token, scaledPopupWidth(200));
     applyPosition(token);
 }
 
@@ -1583,6 +1605,7 @@ export function initTokenStatHint()
     Hooks.on('canvasTearDown', () =>
     {
         forceHide();
+        _sparePopup = null;
         clearIntelCache();
     });
 
@@ -1604,7 +1627,7 @@ export function initTokenStatHint()
         _hookedPan = true;
         Hooks.on('canvasPan', () =>
         {
-            if (!_popupEl || !_currentToken)
+            if (!_popupEl || !_currentToken || isDocked())
                 return;
             _placeRight = computePlaceRight(_currentToken, scaledPopupWidth(0));
             applyPosition(_currentToken);

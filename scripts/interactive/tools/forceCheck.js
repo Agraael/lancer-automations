@@ -141,8 +141,8 @@ export async function openForceCheckCard({ tokenA = null, skill = null, range = 
                 targetHookId = null;
             }
 
-            for (const target of [...(game.user.targets ?? [])])
-                target.setTarget(false, { releaseOthers: false });
+            if (game.user.targets?.size)
+                /** @type {any} */ (canvas.tokens).setTargets([]);
         };
 
         const cleanup = () =>
@@ -304,16 +304,10 @@ export async function openForceCheckCard({ tokenA = null, skill = null, range = 
                     const wanted = new Set([...beforeIds].filter(id => id !== picked.id));
                     const currentIds = new Set([...(game.user.targets ?? [])].map(token => token.id));
 
-                    for (const id of new Set([...wanted, ...currentIds]))
-                    {
-                        const token = canvas.tokens.get(id);
-                        if (!token)
-                            continue;
+                    const changed = [...new Set([...wanted, ...currentIds])].some(id => canvas.tokens.get(id) && wanted.has(id) !== currentIds.has(id));
 
-                        const shouldTarget = wanted.has(id);
-                        if (shouldTarget !== currentIds.has(id))
-                            token.setTarget(shouldTarget, { releaseOthers: false });
-                    }
+                    if (changed)
+                        /** @type {any} */ (canvas.tokens).setTargets([...wanted]);
 
                     state.saveVs = picked;
                     drawSaveMark();
@@ -389,15 +383,24 @@ export async function openForceCheckCard({ tokenA = null, skill = null, range = 
 
         if (Array.isArray(targets))
         {
-            for (const preTarget of targets)
-                normalizeToken(preTarget)?.setTarget?.(true, { releaseOthers: false });
+            const preTargetIds = targets.map(preTarget => normalizeToken(preTarget)?.id).filter(Boolean);
+            if (preTargetIds.length)
+                /** @type {any} */ (canvas.tokens).setTargets(preTargetIds, { mode: 'acquire' });
         }
 
         beginTargetSession(successChanceFor());
+        let renderQueued = false;
         targetHookId = Hooks.on('targetToken', (user) =>
         {
-            if (user?.id === game.userId)
-                renderTargets();
+            if (user?.id !== game.userId || renderQueued)
+                return;
+            renderQueued = true;
+            requestAnimationFrame(() =>
+            {
+                renderQueued = false;
+                if (targetHookId !== null)
+                    renderTargets();
+            });
         });
         buildTargetingUI(pickState, cardEl, cardEl.find('[data-role="target-row"]'), {
             weapon: null,

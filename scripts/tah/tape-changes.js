@@ -13,36 +13,48 @@ const ACTOR_VALUES = [
     { key: 'infection', path: 'system.infection', label: 'LA.tape.back.infection' },
 ];
 
-const FREE_USE_WINDOW_MS = 30000;
 let _freeUse = null;
+let _costOption = null;
+let _clickScope = null;
 let _effectCapture = null;
+
+export async function withClickScope(run)
+{
+    const scope = {};
+    _clickScope = scope;
+
+    try
+    {
+        return await run();
+    }
+    finally
+    {
+        if (_freeUse?.scope === scope)
+            _freeUse = null;
+        if (_costOption?.scope === scope)
+            _costOption = null;
+        if (_clickScope === scope)
+            _clickScope = null;
+    }
+}
 
 export function armFreeUse(actor)
 {
-    _freeUse = actor ? { actorId: actor.id, until: Date.now() + FREE_USE_WINDOW_MS } : null;
+    _freeUse = actor ? { actorId: actor.id, scope: _clickScope } : null;
 }
 
 export function isFreeUseArmed(actor)
 {
-    return !!_freeUse && Date.now() <= _freeUse.until && _freeUse.actorId === actor?.id;
+    return !!_freeUse && _freeUse.actorId === actor?.id;
 }
 
 export function claimFreeUse(actor)
 {
-    if (!_freeUse || Date.now() > _freeUse.until)
-    {
-        _freeUse = null;
-        return false;
-    }
-
-    if (_freeUse.actorId !== actor?.id)
+    if (!isFreeUseArmed(actor))
         return false;
     _freeUse = null;
     return true;
 }
-
-const COST_OPTION_WINDOW_MS = 120000;
-let _costOption = null;
 
 export function sameActionName(a, b)
 {
@@ -52,12 +64,12 @@ export function sameActionName(a, b)
 
 export function armCostOption(actor, option)
 {
-    _costOption = actor && option ? { actorId: actor.id, option, until: Date.now() + COST_OPTION_WINDOW_MS } : null;
+    _costOption = actor && option ? { actorId: actor.id, option, scope: _clickScope } : null;
 }
 
 export function peekCostOption(actor, actionNames)
 {
-    if (!_costOption || Date.now() > _costOption.until || _costOption.actorId !== actor?.id)
+    if (!_costOption || _costOption.actorId !== actor?.id)
         return null;
     const names = Array.isArray(actionNames) ? actionNames : [actionNames];
     const armedNames = _costOption.option.names ?? [_costOption.option.action];

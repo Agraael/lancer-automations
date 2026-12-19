@@ -25,7 +25,7 @@ import { spawnConsumeFeedback } from './tah/consume-feedback.js';
 import { receiveDeferredResistanceConsumption } from './bonuses/genericBonuses.js';
 import { setEffect, setEffectOnDoc, removeEffectsByName, consumeEffectCharge, resolveEffectTarget } from './bonuses/flagged-effects.js';
 import { performGMInputScan, performSystemScan, showSystemScanDialog } from './tools/scan.js';
-import { preLoadImageForAll, restoreWreckOf } from './tools/wreck.js';
+import { preLoadImageForAll, restoreWreckOf, updateWreckCover } from './tools/wreck.js';
 import { createActorInDeployableFolder } from './interactive/deployable-specs.js';
 import { getItemLID, isExecutorGM, hasExecutorGM } from './tools/misc-tools.js';
 import { runRequestedRolls, cancelAskRow, onRowStatus } from './interactive/tools/checkAsk.js';
@@ -314,7 +314,7 @@ function requestFromOtherScene(payload, warning)
     return true;
 }
 
-const AS_OWNER_FUNCTIONS = ['rollCard', 'chooseToken', 'placeZone', 'moveTokenRuler', 'boostMove', 'knockBackToken', 'attackWith', 'executeDamageRoll', 'executeItemActivation', 'executeSimpleActivation', 'executeStatRoll', 'activateGeneralAction', 'usePrepared'];
+const AS_OWNER_FUNCTIONS = ['rollCard', 'chooseToken', 'placeZone', 'moveTokenRuler', 'boostMove', 'knockBackToken', 'attackWith', 'executeDamageRoll', 'executeItemActivation', 'executeSimpleActivation', 'executeStatRoll', 'activateGeneralAction', 'usePrepared', 'pickOverwatchWeapon'];
 
 const packValue = (value) => serializeTriggerData({ v: value });
 const unpackValue = (packed) => deserializeTriggerData(packed)?.v;
@@ -326,7 +326,7 @@ const withoutFlow = (result) => (result && typeof result === 'object' && 'flow' 
  * and rolls are rebuilt, functions are dropped, a returned flow is not carried back.
  * @param {Token} token
  * @param {{ title?: string, description?: string, item?: any, relatedToken?: Token | null }} [wait] Wait card shown here while a remote call runs
- * @returns {Pick<LancerAutomationsAPI, 'rollCard' | 'chooseToken' | 'placeZone' | 'moveTokenRuler' | 'boostMove' | 'knockBackToken' | 'attackWith' | 'executeDamageRoll' | 'executeItemActivation' | 'executeSimpleActivation' | 'executeStatRoll' | 'activateGeneralAction' | 'usePrepared'>}
+ * @returns {Pick<LancerAutomationsAPI, 'rollCard' | 'chooseToken' | 'placeZone' | 'moveTokenRuler' | 'boostMove' | 'knockBackToken' | 'attackWith' | 'executeDamageRoll' | 'executeItemActivation' | 'executeSimpleActivation' | 'executeStatRoll' | 'activateGeneralAction' | 'usePrepared' | 'pickOverwatchWeapon'>}
  */
 export function asOwner(token, wait = null)
 {
@@ -418,6 +418,7 @@ const HANDLERS = {
                 : itemReactions?.[automation.itemAutomationIndex ?? 0];
 
             const forFunctions = resolved ?? (automation.isGeneral ? AutomationManager.getGeneralAutomation(automation.reactionName) : itemReactions?.[0]);
+            const entryTrigger = automation.triggerType ?? triggerType;
             reconstructed.push({
                 token,
                 item,
@@ -425,7 +426,8 @@ const HANDLERS = {
                 itemName: automation.itemName,
                 isGeneral: automation.isGeneral,
                 reaction: resolved,
-                triggerData: withReactorFunctions(deserializeTriggerData(automation.triggerData) ?? {}, token, item, forFunctions, automation.reactionName, triggerType),
+                triggerType: entryTrigger,
+                triggerData: withReactorFunctions(deserializeTriggerData(automation.triggerData) ?? {}, token, item, forFunctions, automation.reactionName, entryTrigger),
             });
         }
 
@@ -587,6 +589,13 @@ const HANDLERS = {
         if (!isExecutorGM())
             return;
         await /** @type {any} */ (game.modules.get(MODULE_ID)).api.updateAllEngagements(payload.options ?? {});
+    },
+
+    updateWreckCover: async (payload) =>
+    {
+        if (!isExecutorGM())
+            return;
+        await updateWreckCover(payload.options ?? {});
     },
 
     setTokenFlag: async (payload) =>

@@ -29,7 +29,7 @@ const COMBAT_INHERENT_TRIGGERS = new Set(['onCombatStart', 'onCombatEnd', 'onEnt
 const TOKENLESS_TRIGGERS = new Set(['onCombatStart', 'onCombatEnd', 'onRoundStart', 'onRoundEnd']);
 // Custom triggers are fired on purpose by their caller, who owns the combat gating.
 const firesRegardlessOfCombat = triggerType => COMBAT_INHERENT_TRIGGERS.has(triggerType) || !BUILT_IN_TRIGGERS.has(triggerType);
-const AUTOMATION_ITEM_TYPES = new Set(["frame", "mech_system", "mech_weapon", "weapon_mod", "npc_feature", "pilot_gear", "talent", "bond"]);
+const AUTOMATION_ITEM_TYPES = new Set(["frame", "mech_system", "mech_weapon", "weapon_mod", "npc_feature", "pilot_gear", "pilot_armor", "talent", "bond", "core_bonus"]);
 const PILOT_LINKED_TYPES = new Set(PILOT_LINKED_ITEM_TYPES);
 const RUNS_ON_VALUES = new Set(RUNS_ON_CHOICES);
 const sceneReactorMode = automation => automation.sceneReactor || 'off';
@@ -501,7 +501,7 @@ function evaluateGeneralAutomation(reactionName, automation, triggerType, data, 
     try
     {
         const api = game.modules.get(MODULE_ID).api;
-        const sourceToken = data.triggeringToken;
+        const sourceToken = data.isEnvironment ? null : data.triggeringToken;
         const distanceToTrigger = (sourceToken && token) ? getTokenDistance(token, sourceToken) : null;
         const provokeReasons = [];
         const teleportedPast = !!data.moveInfo?.isTeleport && sourceToken?.id !== token?.id;
@@ -511,20 +511,15 @@ function evaluateGeneralAutomation(reactionName, automation, triggerType, data, 
             provokeReasons.push('disengage');
 
         const canTriggerReaction = !teleportedPast && !disengagedPast && api.canProvokeReaction(sourceToken, token, provokeReasons);
+        const immunityGate = automation.requireCanProvoke && !canTriggerReaction && provokeReasons.includes('provoke_immunity') && !data._provokeImmunityBurned;
 
-        if (automation.requireCanProvoke && (!canTriggerReaction || data._provokeImmunityBurned))
+        if (automation.requireCanProvoke && (!canTriggerReaction || data._provokeImmunityBurned) && !immunityGate)
         {
-            if (provokeReasons.includes('provoke_immunity') && !data._provokeImmunityBurned)
-            {
-                data._provokeImmunityBurned = true;
-                api.consumeImmunityUse?.(sourceToken.actor, 'provoke');
-            }
-
             dbgAuto('skip:', token.name, reactionName, 'cannot provoke', { setting: 'requireCanProvoke', value: true, reasons: provokeReasons });
             return null;
         }
 
-        const enrichedData = { ...data, distanceToTrigger, canTriggerReaction, isTarget, targetEntry: findTargetEntry(data, token) };
+        const enrichedData = { ...data, distanceToTrigger, canTriggerReaction: canTriggerReaction || immunityGate, isTarget, targetEntry: findTargetEntry(data, token) };
 
         enrichedData.debugActivation = function (label)
         {
@@ -532,6 +527,19 @@ function evaluateGeneralAutomation(reactionName, automation, triggerType, data, 
         };
 
         const shouldTrigger = runGeneralEvaluate(automation, reactionName, triggerType, enrichedData, token, api);
+
+        if (immunityGate)
+        {
+            if (shouldTrigger && !data._provokeImmunityBurned)
+            {
+                data._provokeImmunityBurned = true;
+                api.consumeImmunityUse?.(sourceToken.actor, 'provoke');
+            }
+
+            dbgAuto('skip:', token.name, reactionName, 'cannot provoke', { setting: 'requireCanProvoke', value: true, reasons: provokeReasons, immunitySpent: !!shouldTrigger });
+            return null;
+        }
+
         dbgAuto(shouldTrigger ? 'fire:' : 'skip:', token.name, reactionName, 'evaluate →', shouldTrigger);
         return shouldTrigger ? withReminderLine(enrichedData, shouldTrigger) : null;
     }
@@ -1298,14 +1306,10 @@ async function checkAutomations(triggerType, data)
                     continue;
                 }
 
-                if (automation.requireCanProvoke && (!canTriggerReaction || data._provokeImmunityBurned))
-                {
-                    if (provokeReasons.includes('provoke_immunity') && !data._provokeImmunityBurned)
-                    {
-                        data._provokeImmunityBurned = true;
-                        api.consumeImmunityUse?.(sourceToken.actor, 'provoke');
-                    }
+                const immunityGate = automation.requireCanProvoke && !canTriggerReaction && provokeReasons.includes('provoke_immunity') && !data._provokeImmunityBurned;
 
+                if (automation.requireCanProvoke && (!canTriggerReaction || data._provokeImmunityBurned) && !immunityGate)
+                {
                     dbgAuto('skip:', token.name, item.name, 'cannot provoke', { setting: 'requireCanProvoke', value: true, reasons: provokeReasons });
                     continue;
                 }
@@ -1393,10 +1397,11 @@ async function checkAutomations(triggerType, data)
                     };
 
                     let shouldTrigger = false;
+                    const evalData = immunityGate ? { ...enrichedData, canTriggerReaction: true } : enrichedData;
 
                     if (typeof automation.evaluate === 'function')
                     {
-                        const result = automation.evaluate(triggerType, enrichedData, token, item, activationName, api);
+                        const result = automation.evaluate(triggerType, evalData, token, item, activationName, api);
                         if (result instanceof Promise)
                         {
                             console.error(`lancer-automations | evaluate for "${item.name}" is async. Evaluate functions must be synchronous.`);
@@ -1413,7 +1418,7 @@ async function checkAutomations(triggerType, data)
                         try
                         {
                             const evalFunc = stringToFunction(automation.evaluate, ["triggerType", "triggerData", "reactorToken", "item", "activationName", "api"], automation, `${lid}/${registryEntry.reactions.indexOf(automation)}/evaluate`);
-                            const result = evalFunc(triggerType, enrichedData, token, item, activationName, api);
+                            const result = evalFunc(triggerType, evalData, token, item, activationName, api);
 
                             if (result instanceof Promise)
                             {
@@ -1432,6 +1437,18 @@ async function checkAutomations(triggerType, data)
                     {
                         shouldTrigger = true;
                         dbgAuto('evaluate(none):', token.name, item.name, '→ default true');
+                    }
+
+                    if (immunityGate)
+                    {
+                        if (shouldTrigger && !data._provokeImmunityBurned)
+                        {
+                            data._provokeImmunityBurned = true;
+                            api.consumeImmunityUse?.(sourceToken.actor, 'provoke');
+                        }
+
+                        dbgAuto('skip:', token.name, item.name, 'cannot provoke', { setting: 'requireCanProvoke', value: true, reasons: provokeReasons, immunitySpent: !!shouldTrigger });
+                        continue;
                     }
 
                     if (shouldTrigger)
@@ -1741,6 +1758,28 @@ async function checkAutomations(triggerType, data)
                 }
 
                 const mainTrigger = manualAutomations[0].triggerType;
+                const wireEntries = new Map();
+
+                const wireEntry = (entry) =>
+                {
+                    if (!wireEntries.has(entry))
+                    {
+                        wireEntries.set(entry, {
+                            tokenId: entry.token.id,
+                            itemId: entry.item?.id,
+                            itemLid: entry.item ? getItemLID(entry.item) : undefined,
+                            reactionName: entry.reactionName,
+                            itemName: entry.itemName,
+                            isGeneral: entry.isGeneral,
+                            subIndex: entry.isGeneral ? entry.reaction?._subIndex : undefined,
+                            itemAutomationIndex: entry.isGeneral ? undefined : AutomationManager.getAutomations(getItemLID(entry.item))?.reactions?.indexOf(entry.reaction),
+                            triggerType: entry.triggerType,
+                            triggerData: serializeTriggerData(entry.triggerData)
+                        });
+                    }
+
+                    return wireEntries.get(entry);
+                };
 
                 for (const [userId, automations] of distribution)
                 {
@@ -1751,17 +1790,7 @@ async function checkAutomations(triggerType, data)
                         const payload = {
                             targetUserId: userId,
                             triggerType: mainTrigger,
-                            reactions: automations.map(entry => ({
-                                tokenId: entry.token.id,
-                                itemId: entry.item?.id,
-                                itemLid: entry.item ? getItemLID(entry.item) : undefined,
-                                reactionName: entry.reactionName,
-                                itemName: entry.itemName,
-                                isGeneral: entry.isGeneral,
-                                subIndex: entry.isGeneral ? entry.reaction?._subIndex : undefined,
-                                itemAutomationIndex: entry.isGeneral ? undefined : AutomationManager.getAutomations(getItemLID(entry.item))?.reactions?.indexOf(entry.reaction),
-                                triggerData: serializeTriggerData(entry.triggerData)
-                            }))
+                            reactions: automations.map(wireEntry)
                         };
 
                         game.socket.emit('module.lancer-automations', {
@@ -1886,6 +1915,7 @@ export async function processEffectConsumption(triggerType, data)
             continue;
 
         const consumedGroups = new Set();
+        const groupChains = new Map();
 
         for (const effect of consumableEffects)
         {
@@ -1950,7 +1980,16 @@ export async function processEffectConsumption(triggerType, data)
                 await consumeEffectCharge(effect);
             };
 
-            consumptionPromises.push(processConsumption());
+            if (consumption.groupId)
+            {
+                const groupId = consumption.groupId;
+                const run = (groupChains.get(groupId) ?? Promise.resolve()).then(() => (consumedGroups.has(groupId) ? null : processConsumption()));
+
+                groupChains.set(groupId, run);
+                consumptionPromises.push(run);
+            }
+            else
+                consumptionPromises.push(processConsumption());
         }
     }
 

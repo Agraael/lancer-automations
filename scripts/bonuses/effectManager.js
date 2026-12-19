@@ -229,7 +229,7 @@ export async function executeEffectManager(options = {})
         STAT_BONUS_GROUPS,
     });
 
-    // White target mark, yellow tethered mark on every reference token, while the manager is open.
+    // White target mark, turn-color tethered mark on every reference token, while the manager is open.
     const emMarks = createDurationMarks();
     const clearEmHighlight = () => emMarks.destroy();
 
@@ -390,17 +390,25 @@ export async function executeEffectManager(options = {})
             });
             syncEmTargets('std-target');
 
-            // Several targets default to each being its own duration reference.
+            // The duration reference follows the target until set by hand. Several targets: each is its own.
             html.find('#std-target, #cust-target, #bonus-target').on('change', function ()
             {
                 const prefix = String(this.id).replace('-target', '');
                 const $origin = html.find(TAB_ORIGIN_SELECT[prefix]);
                 const ids = _emTargetIds($(this).val());
+                const origin = String($origin.val());
+                const follows = ids.length === 1 && origin !== ANY_TURN_ORIGIN && !$origin.data('laUserSet') && $origin.find(`option[value="${CSS.escape(ids[0])}"]`).length > 0;
 
-                if (ids.length > 1 && String($origin.val()) !== ANY_TURN_ORIGIN)
+                if (ids.length > 1 && origin !== ANY_TURN_ORIGIN)
                     $origin.val(EACH_ORIGIN).change();
-                else if (String($origin.val()) === EACH_ORIGIN)
+                else if (origin === EACH_ORIGIN || follows)
                     $origin.val(ids[0] ?? '').change();
+            });
+
+            html.find(Object.values(TAB_ORIGIN_SELECT).join(', ')).on('change', function (event)
+            {
+                if (event.originalEvent)
+                    $(this).data('laUserSet', true);
             });
 
             // Tier pills only where a tier can matter; std/cust also hide for live-token targets (direct apply, no template).
@@ -1182,6 +1190,7 @@ export async function executeEffectManager(options = {})
                                 effectNames: effectName,
                                 note: note,
                                 duration: { ...buildDuration(durationLabel, group.origin, turnsInput), overrideTurnOriginId: group.origin },
+                                source: canvas.tokens.controlled[0] ?? null,
                             }, groupOptions);
                         }
 
@@ -1298,6 +1307,7 @@ export async function executeEffectManager(options = {})
                                 effectNames: effectData,
                                 note: note,
                                 duration: { ...buildDuration(durationLabel, group.origin, turnsInput), overrideTurnOriginId: group.origin },
+                                source: canvas.tokens.controlled[0] ?? null,
                             }, groupOptions);
                         }
 
@@ -1499,7 +1509,13 @@ export async function executeEffectManager(options = {})
                 });
 
                 if (selected && selected.length > 0)
+                {
+                    if (single)
+                        html.find(`#${targetId}`).data('laUserSet', true);
+
                     _setEmTargetValue(html.find(`#${targetId}`), selected.map(token => token.id));
+                }
+
                 refreshEmHighlight();
             });
 

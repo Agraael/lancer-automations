@@ -44,7 +44,7 @@ export const items = {
             onInit: async function (token, item, api)
             {
                 for (const lid of item.system?.deployables ?? [])
-                    await api.setExtraDeployableOpts(item, lid, { ownActions: null });
+                    await api.setExtraDeployableOpts(item, lid, { ownActions: null, activationAction: false });
             }
         }, {
             triggers: ["onHit", "onTechHit"],

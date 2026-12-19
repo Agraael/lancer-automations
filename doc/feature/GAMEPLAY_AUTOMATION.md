@@ -8,7 +8,10 @@ Lancer Automations runs the procedural parts of play for you: combat actions and
 
 ## Settings
 
-Most of what this page covers sits on the **Combat & Movement** tab, under **Targeting**, **Attacks**, **Movement & Boost**, and **Structure & Damage**. The rest is on the **Automations** tab, under **Automation Manager** and **Scan**.
+| Tab | Sections |
+|:--|:--|
+| **Combat & Movement** | **Targeting**, **Attacks**, **Movement & Boost**, **Structure & Damage** |
+| **Automations** | **Automation Manager**, **Scan** |
 
 <img src="../img/ga-settings.png" width="70%"/>
 
@@ -16,7 +19,10 @@ Most of what this page covers sits on the **Combat & Movement** tab, under **Tar
 
 ## Built-in actions and reactions
 
-Almost all of Lancer's actions and reactions are automated here. These aren't new rules, only Lancer's own actions run for you, and each one can be turned off or rewritten in the Automation Manager (see [Automation Engine](./AUTOMATION_ENGINE.md)). Stabilize and Scan already have a version in the Lancer system, which the module swaps for a fuller one.
+Almost all of Lancer's actions and reactions are automated here. These aren't new rules, only Lancer's own actions run for you.
+
+- Each one can be turned off or rewritten in the Automation Manager (see [Automation Engine](./AUTOMATION_ENGINE.md)).
+- Stabilize and Scan already have a version in the Lancer system, which the module swaps for a fuller one.
 
 <p align="center">
   <img src="../img/ga-skirmish.png" width="38%"/>
@@ -27,13 +33,11 @@ Almost all of Lancer's actions and reactions are automated here. These aren't ne
 
 ### Checks and combat flows
 
-Search, Break Free, and Lancer's other opposed checks are rolled for you as **stat contests**, and you can trigger one from code with **`executeContestedCheck(tokenA, statA, tokenB, statB)`**, which returns the winner. A tie goes to the one who started the contest (the one breaking free, searching or jockeying), and the chance labels count it.
-
-**Force Check** (TAH Skills, or **`executeForceCheck`**) sends a HASE check to picked tokens, each rolled by its owner. Give it a save target and it becomes a save vs that actor's SAVE, pre-targeted in the roller's HUD.
-
-Auto-knockback (the damage dialog's **Knockback** checkbox, reading a weapon's Knockback tag) is a combat flow covered in [Interactive Tools](./INTERACTIVE_TOOLS.md). Throwing is one too: tick **Thrown** on the attack HUD, and a thrown attack lands the weapon as a token (see [Advanced Targeting and Measurement](./ATTACK_TARGETING.md#throwing)).
-
-With **`autoDamageRoll`** on, the damage roll opens on its own after an attack, and **`autoDamageApply`** applies the rolled damage to the targets. Both are on by default.
+- **Stat contests**: Search, Break Free, and Lancer's other opposed checks are rolled for you. Trigger one from code with **`executeContestedCheck(tokenA, statA, tokenB, statB)`**, which returns the winner. A tie goes to the one who started the contest (the one breaking free, searching or jockeying), and the chance labels count it.
+- **Force Check** (TAH Skills, or **`executeForceCheck`**): sends a HASE check to picked tokens, each rolled by its owner. Give it a save target and it becomes a save vs that actor's SAVE, pre-targeted in the roller's HUD.
+- **Knockback**: the damage dialog's **Knockback** checkbox reads a weapon's Knockback tag, see [Interactive Tools](./INTERACTIVE_TOOLS.md).
+- **Throwing**: tick **Thrown** on the attack HUD, and a thrown attack lands the weapon as a token (see [Advanced Targeting and Measurement](./ATTACK_TARGETING.md#throwing)).
+- **Damage**: with **`autoDamageRoll`** on, the damage roll opens on its own after an attack, and **`autoDamageApply`** applies the rolled damage to the targets. Both are on by default.
 
 ---
 
@@ -56,11 +60,12 @@ The wizard enables the one you pick and turns the other off. Threat range reads 
 
 <img align="right" src="../img/ga-grapple.png" width="45%"/>
 
-Grapple is automated: on a melee hit it applies **Grappled** and **Grappling**, and **Immobilizes** the smaller side by combined size, with equal sizes settled by a **HULL** contest at the start of each turn.
+On a melee hit, Grapple applies **Grappled** and **Grappling**, and **Immobilizes** the smaller side by combined size. Equal sizes are settled by a **HULL** contest at the start of each turn.
 
-The immobilized side is dragged along when the controlling side moves, and a knockback breaks the grapple. While you hold someone you get an **End Grapple** row in the TAH Attacks column, and while you're held a **Break Free** row.
-
-A target immune to Grappled is skipped, and there's a Grapple macro too.
+- The immobilized side is dragged along when the controlling side moves.
+- A knockback breaks the grapple.
+- While you hold someone you get an **End Grapple** row in the TAH Attacks column, and while you're held a **Break Free** row.
+- A target immune to Grappled is skipped. There's a Grapple macro too.
 
 <br clear="right"/>
 
@@ -118,7 +123,11 @@ The chat card shows the chosen invade under each hit target.
 
 <img align="right" src="../img/ga-stabilize.png" width="45%"/>
 
-Stabilize gets a clearer card for its two choices. You pick the ally and the condition in the card, and it warns when the ally isn't adjacent. An NPC only cools and reloads. Whether Stabilize spends a Full action is set by **Consume Action on Activation** (`consumeAction`), a world setting under **Automations → Automation Manager** that is on by default and covers every activation flow. With infection integration on, clearing burn also clears [infection](./INFECTION.md).
+Stabilize gets a clearer card for its two choices. You pick the ally and the condition in the card, and it warns when the ally isn't adjacent.
+
+- An NPC only cools and reloads.
+- Whether it spends a Full action is set by **Consume Action on Activation** (`consumeAction`, **Automations → Automation Manager**, on by default). That setting covers every activation flow.
+- With infection integration on, clearing burn also clears [infection](./INFECTION.md).
 
 <br clear="right"/>
 
@@ -162,9 +171,16 @@ Stop an item from spending its resources when it fires, per resource type. Toggl
 
 For units that arrive partway through a fight. GM only.
 
-Open the **DROP ON MAP** bar from the combat carousel, **TAH > Utility > Gameplay > Reinforcement**, or the Reinforcement macro. Pick when the units land, a **Round** or a world **Clock** (an existing one, or a **New clock** that can tick at each round change), then drop actors or tokens on the map. Nothing is placed on the scene until they land.
+### Planning
+
+Open the **DROP ON MAP** bar from the combat carousel, **TAH > Utility > Gameplay > Reinforcement**, or the Reinforcement macro.
+
+1. Pick when the units land: a **Round**, or a world **Clock** (an existing one, or a **New clock** that can tick at each round change).
+2. Drop actors or tokens on the map. Nothing is placed on the scene until they land.
 
 The bar's second row shows the tokens selected on the map. **Add** takes them off the map and plans them as they are, damage, statuses and items included.
+
+### Markers
 
 <img align="right" src="../img/ga-reinforcement-marker.png" width="45%"/>
 
@@ -180,6 +196,8 @@ Each planned unit gets a marker with a countdown. Drag it to move the landing sp
 Planned units also show in the carousel.
 
 <br clear="right"/>
+
+### Landing
 
 <img align="right" src="../img/ga-reinforcement-card.png" width="45%"/>
 
@@ -223,9 +241,13 @@ Both are rolled on keep-lowest tables:
   <img src="../img/ga-scan-legacy-sheet.png" width="40%"/>
 </p>
 
-LA's scan runs on both the **legacy** scan and the **native** Lancer-system scan. **`scanJournalSource`** chooses which one produces the result. Each scan is recorded as **scan ownership**, granted to players by **`scanPlayerOwnershipMode`** (everyone, a player group, or only the scanner).
+LA's scan runs on both the **legacy** scan and the **native** Lancer-system scan. **`scanJournalSource`** chooses which one produces the result.
 
-Other LA features read that ownership to tell whether a player may see a target's data, so an NPC's information stays hidden until it's scanned. The [token stat hint](./TOKEN_DISPLAY.md) reads **UNKNOWN** until then, the custom [stat bars](./TOKEN_DISPLAY.md) can be set to appear only once scanned, and the HUD glossary panel lists what you've scanned.
+Each scan is recorded as **scan ownership**, granted to players by **`scanPlayerOwnershipMode`** (everyone, a player group, or only the scanner). Other LA features read it to tell whether a player may see a target's data, so an NPC's information stays hidden until it's scanned:
+
+- The [token stat hint](./TOKEN_DISPLAY.md) reads **UNKNOWN** until then.
+- The custom [stat bars](./TOKEN_DISPLAY.md) can be set to appear only once scanned.
+- The HUD glossary panel lists what you've scanned.
 
 **`scanRevealMode`** (**Count As Scanned Without A Scan**) loosens that gate: **Player tokens**, **Players and allies** (default) or **Everyone** read as scanned without anyone running a scan, and **Nobody** keeps it strict. The glossary still lists only real scans.
 
@@ -252,7 +274,13 @@ Pick a mech or pilot and open Rest to spend its repair pool. You can pull repair
 
 ## Downtime
 
-A guided downtime flow: pick the pilot, choose one of the nine downtime activities, set an objective, and roll its skill trigger (with manual-roll and accuracy/difficulty overrides for the GM). The result card shows the outcome and can be logged to a downtime journal, with activity names shown as either in-world or rulebook terms.
+A guided downtime flow:
+
+1. Pick the pilot.
+2. Choose one of the nine downtime activities and set an objective.
+3. Roll its skill trigger. The GM gets manual-roll and accuracy/difficulty overrides.
+
+The result card shows the outcome and can be logged to a downtime journal, with activity names shown as either in-world or rulebook terms.
 
 Custom activities can be added as Downtime Activity items or imported from an LCP, see [System Additions](./SYSTEM_ADDITIONS.md#custom-downtime-activities).
 
@@ -265,6 +293,8 @@ Custom activities can be added as Downtime Activity items or imported from an LC
 Add Lancer's pilot reserves and bonuses, including custom reserves, projects, and organizations, without opening the compendium. Search to filter, click to add it to the pilot.
 
 <br clear="right"/>
+
+---
 
 ## Notable options
 

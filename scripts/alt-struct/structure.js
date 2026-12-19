@@ -373,9 +373,15 @@ export async function insertHullCheckButton(state)
         const validSystems = getValidSystems(actor);
         const hasWeaponsOrSystems = validWeapons.length > 0 || validSystems.length > 0;
 
-        if (one_count > 1)
+        if (one_count > 1 || !hasWeaponsOrSystems)
         {
-            // Crushing Hit (Multiple 1's): Special HULL check
+            if (one_count <= 1)
+            {
+                state.data.title = localize(structTableTitles[0]);
+                state.data.desc = `${localize('LA.altStruct.result.noValidEquipment')} ${structTableDescriptions(0, 1)}`;
+            }
+
+            // Crushing Hit (multiple 1s, or no valid weapons or systems): Special HULL check
             pushEmbedButton(state, { flowType: 'CrushingHitHullCheckFlow', actorUuid: actor.uuid, icon: 'fas fa-dice-d20', label: 'LA.common.hull', attrs: { 'check-type': 'hull' } });
         }
         else if (rollTotal === 1 && structure === 2)
@@ -1024,15 +1030,6 @@ async function handleTearOffChoice(state, isSystemTrauma)
 
     // Clear the result to prevent printGenericCard from showing the TEAR OFF roll
     delete state.data.result;
-
-    const currentStructure = actor.system.structure.value;
-
-    if (currentStructure === 1)
-    {
-        // generic-card.hbs has no embedButtons block, the anchor has to ride in the description
-        state.data.description += altStructButton({ flowType: 'DirectHitHullCheckFlow', actorUuid: actor.uuid, icon: 'fas fa-dice-d20', label: 'LA.common.hull', attrs: { 'check-type': 'hull', 'rem-struct': 1 } });
-    }
-
     return true;
 }
 

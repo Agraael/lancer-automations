@@ -213,14 +213,32 @@ function _effectiveMeasureRef()
 // Coalesced redraw that re-reads the CURRENT reference at fire time (never a stale captured token).
 let _refRafQueued = false;
 
+let _lastRefUpdate = 0;
+let _refTrailingTimer = null;
+
 function _queueRefUpdate()
 {
-    if (_refRafQueued)
+    if (_refRafQueued || _refTrailingTimer !== null)
         return;
+
+    const fps = Number(getModuleSetting(THROTTLE_KEY)) || 0;
+    const elapsed = globalThis.performance.now() - _lastRefUpdate;
+
+    if (fps > 0 && elapsed < 1000 / fps)
+    {
+        _refTrailingTimer = globalThis.setTimeout(() =>
+        {
+            _refTrailingTimer = null;
+            _queueRefUpdate();
+        }, (1000 / fps) - elapsed + 1);
+        return;
+    }
+
     _refRafQueued = true;
     requestAnimationFrame(() =>
     {
         _refRafQueued = false;
+        _lastRefUpdate = globalThis.performance.now();
 
         if (_measurePoint)
         {
@@ -554,12 +572,13 @@ function _queueUpdate(previewToken)
     });
 }
 
-Hooks.on('refreshToken', (token) =>
+Hooks.on('refreshToken', (token, flags) =>
 {
     // A point origin (cursor) or the tool reference owns the labels whenever set.
     if (_measurePoint || _measureRef)
     {
-        _queueRefUpdate();
+        if (!flags || flags.refreshPosition || flags.refreshElevation || flags.refreshSize || flags.refreshVisibility)
+            _queueRefUpdate();
         return;
     }
 

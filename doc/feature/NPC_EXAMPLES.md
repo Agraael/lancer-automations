@@ -1,4 +1,4 @@
-# Building NPC Automations - Worked Examples
+# Building NPC Automations: Worked Examples
 
 [← Back to Home](../index.md) · Engine guide: [Automation Engine](./AUTOMATION_ENGINE.md) · API: [API Reference](../API_REFERENCE.md)
 
@@ -84,7 +84,11 @@ const npcInsulatedBonus = {
 <img src="../img/npc-smoke-zone.png" width="53%"/>
 
 > [!TIP]
-> The simplest active automation: `onActivation` + `onlyOnSourceMatch` + `autoActivate`, then one call to `placeZone`. `onlyOnSourceMatch` scopes it to this feature, `triggerOther: false` scopes it to the acting token. Unlinked copies of one NPC share item ids, so without `triggerOther: false` every copy on the scene fires. The `statusEffects` array applies those effects to any token inside the zone automatically.
+> The simplest active automation: `onActivation` + `onlyOnSourceMatch` + `autoActivate`, then one call to `placeZone`.
+>
+> - `onlyOnSourceMatch` scopes it to this feature, `triggerOther: false` scopes it to the acting token.
+> - Unlinked copies of one NPC share item ids, so without `triggerOther: false` every copy on the scene fires.
+> - The `statusEffects` array applies those effects to any token inside the zone automatically.
 >
 > There is no `usesPerRound` field on an automation config, the engine never reads one. To limit a feature per round, either put a `tg_round` tag on the item and leave `checkUsage` on, or open `activationCode` with `if (!await api.consumeOncePerRound(reactorToken, 'my_key')) return;`. It has to go in `activationCode`, not `evaluate`, because `evaluate` must stay synchronous.
 
@@ -97,7 +101,13 @@ const npcInsulatedBonus = {
 **Triggers:** `onEnterCombat`, `onExitCombat`
 
 > [!NOTE]
-> Veterancy is not from my personal set. It is one of the built-in defaults (`npcf_veterancy_veteran`), so you already have it. The shipped version is bigger than what's below: three sub-automations instead of two (a third on `onActivation` lets you re-pick mid-combat), `linkBonusToItem` / `unlinkBonusFromItem` instead of raw constant bonuses so the bonus dies with the item, and `startChoiceCard` instead of `pickCard`. What follows is the simplified teaching version. Read it for the shape, then open the real one in the Automation Manager.
+> Veterancy is not from my personal set. It is one of the built-in defaults (`npcf_veterancy_veteran`), so you already have it. The shipped version is bigger than what's below:
+>
+> - three sub-automations instead of two (a third on `onActivation` lets you re-pick mid-combat),
+> - `linkBonusToItem` / `unlinkBonusFromItem` instead of raw constant bonuses, so the bonus dies with the item,
+> - `startChoiceCard` instead of `pickCard`.
+>
+> What follows is the simplified teaching version. Read it for the shape, then open the real one in the Automation Manager.
 
 ```js
 const veterancyVeteranAutomation = {
@@ -304,11 +314,17 @@ const movingTargetSniperAutomation = {
 ```
 
 > [!TIP]
-> The classic interrupt. `triggerOther: true` with `triggerSelf: false` means it reacts to others moving, not to itself. `onPreMove` fires before the move runs, so `cancelTriggeredMove` has to be called before the first `await`. That's exactly what happens here: everything async lives in `preConfirm` and `postChoice`, which run after the cancel has already stuck. Setting `awaitActivationCompletion` would change nothing on this trigger, see [Automation System](../AUTOMATION_SYSTEM.md#the-synchronous-rule).
+> The classic interrupt.
+>
+> - `triggerOther: true` with `triggerSelf: false` means it reacts to others moving, not to itself.
+> - `onPreMove` fires before the move runs, so `cancelTriggeredMove` has to be called before the first `await`. That's exactly what happens here: everything async lives in `preConfirm` and `postChoice`, which run after the cancel has already stuck.
+> - Setting `awaitActivationCompletion` would change nothing on this trigger, see [Automation System](../AUTOMATION_SYSTEM.md#the-synchronous-rule).
 >
 > `preConfirm` asks the sniper's player whether to interrupt, and fires the rifle through `startRelatedFlowToReactor` if they say yes. `postChoice` covers the other branch: the mover's player overrode the interrupt (`chose === false`, the move goes through), and the sniper still gets its shot: `asOwner` runs `attackWith` on the sniper player's client, with a waiting card on the mover's side.
 >
-> The rifle is checked before any card goes out, so an unloaded sniper reloads and leaves the movement alone instead of interrupting it only to find there is nothing to fire. Note `setItemResource` rather than `reloadOneWeapon`: the latter asks which weapon to reload, which would be another prompt. Once the sniper's player has committed to the interrupt, the shot needs no second confirmation, so `postChoice` goes straight to `attackWith`.
+> - The rifle is checked before any card goes out, so an unloaded sniper reloads and leaves the movement alone instead of interrupting it only to find there is nothing to fire.
+> - Note `setItemResource` rather than `reloadOneWeapon`: the latter asks which weapon to reload, which would be another prompt.
+> - Once the sniper's player has committed to the interrupt, the shot needs no second confirmation, so `postChoice` goes straight to `attackWith`.
 
 ---
 
@@ -470,7 +486,12 @@ const defenseNetRebakeAutomation = buildDefenseNetAutomation(2, true);
 ```
 
 > [!TIP]
-> A self-deploying aura on the reactor. `setItemAsActivated` makes it a toggle (End Activation arrives as `triggerData.endActivation`). A second sub-automation tears it down on stun/jam. The two elided entries are the rebake's own: one collapses the net when heat hits the cap, the other retaliates with Heat damage on a tech miss. `buildDefenseNetAuraCallback()` returns the aura macro that applies the bonuses to allies inside.
+> A self-deploying aura on the reactor.
+>
+> - `setItemAsActivated` makes it a toggle (End Activation arrives as `triggerData.endActivation`).
+> - A second sub-automation tears it down on stun/jam.
+> - The two elided entries are the rebake's own: one collapses the net when heat hits the cap, the other retaliates with Heat damage on a tech miss.
+> - `buildDefenseNetAuraCallback()` returns the aura macro that applies the bonuses to allies inside.
 >
 > The whole thing is a `buildDefenseNetAutomation(radius, isRebake)` factory, so the variant *layers* extra sub-automations onto the same base. That's how you build tiered or variant abilities without copy-pasting.
 

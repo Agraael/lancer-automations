@@ -1,3 +1,5 @@
+import { getModuleSetting } from '../tools/settings-utils.js';
+
 let _chain = Promise.resolve();
 let _pending = 0;
 
@@ -19,4 +21,9 @@ export async function afterFirstRun()
     await new Promise(resolve => globalThis.setTimeout(resolve, 0));
     while (_pending > 0)
         await _chain;
+}
+
+export function playerLoginNoticesOff()
+{
+    return !game.user?.isGM && !getModuleSetting('playerLoginNotices');
 }

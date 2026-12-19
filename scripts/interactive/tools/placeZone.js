@@ -260,17 +260,20 @@ async function _placeZoneInner(casterToken, options = {})
             elevationAware = true,
             autoElevation = true,
             los: optLos = null,
-            deferCreate = false,
+            deferCreate = true,
             onConfirm = null
         } = /** @type {any} */ (options);
 
         const placedZones = [];
         let cancelled = false;
         let confirmed = false;
-        const deferred = !!deferCreate && String(type).toLowerCase() === 'blast';
+        const pattern = String(type).toLowerCase();
+        const aimed = pattern === 'line' || pattern === 'cone';
+        const deferred = !!deferCreate && (pattern === 'blast' || aimed);
         const placedStore = deferred ? createPlacedShapeStore() : null;
-        const reach = deferred && range !== null ? weaponPulseRange({ Range: range, Blast: size }) : range;
-        const reachRules = deferred ? createAreaReachRules({ casterToken, castRange: reach ?? -1, pattern: 'blast', areaRange: size, originRange: range ?? 0 }) : null;
+        const reach = deferred && (range !== null || aimed) ? weaponPulseRange({ Range: range ?? 0, Blast: size }) : range;
+        const reachAnchor = rangeOrigin ? (rangeOrigin.document ? rangeOrigin : null) : casterToken;
+        const reachRules = deferred ? createAreaReachRules({ casterToken: reachAnchor, castRange: reach ?? -1, pattern, areaRange: size, originRange: range ?? 0 }) : null;
         let autoElev = autoElevation !== false;
         const casterElev = Number(casterToken?.document?.elevation) || 0;
 
@@ -343,18 +346,28 @@ async function _placeZoneInner(casterToken, options = {})
                 return placedZones;
 
             const created = [];
+
             for (const zone of placedZones)
             {
                 const base = zone.band ? Math.max(groundAt(zone.x, zone.y), zone.band.bot) : zoneElevation(zone.x, zone.y);
+                const anchor = pixelToOffset(zone.x, zone.y);
+
+                const cellFlags = zone.cells
+                    ? { cells: zone.cells.map(key => key.split(',').map(Number).reverse()), cellsAnchor: [anchor.row, anchor.col] }
+                    : {};
+
                 const tmacGraphics = zone.band
-                    ? { ..._opts.tmacGraphics, elevationRangeManual: true, elevationRange: zone.band.top - base }
-                    : _opts.tmacGraphics;
+                    ? { ..._opts.tmacGraphics, ...cellFlags, elevationRangeManual: true, elevationRange: zone.band.top - base }
+                    : { ..._opts.tmacGraphics, ...cellFlags };
+
                 const result = await _placeZoneInner(casterToken, {
-                    ...options, x: zone.x, y: zone.y, elevation: base, tmacGraphics, elevationAware: _opts.tmacGraphics.elevationGated !== false,
+                    ...options, x: zone.x, y: zone.y, elevation: base, tmacGraphics, direction: zone.direction, elevationAware: _opts.tmacGraphics.elevationGated !== false,
                 });
+
                 if (result?.[0])
                     created.push(result[0]);
             }
+
             return created;
         };
 
@@ -369,7 +382,9 @@ async function _placeZoneInner(casterToken, options = {})
             count,
             zoneType: type,
             zoneSize: size,
+            shapeEngine: deferred,
             elevationAware,
+            autoElevation: autoElev,
             showLosToggle: range !== null && !!rangeAnchor && !anchorIsPoint && isPulseLosEnabled(),
             losOn,
             relatedToken: casterToken,
@@ -441,8 +456,8 @@ async function _placeZoneInner(casterToken, options = {})
                 onDeleteZone: async (idx) =>
                 {
                     const removed = placedZones.splice(idx, 1);
-                    if (removed[0]?.origin)
-                        placedStore?.removeAt(removed[0].origin);
+                    if (removed[0]?.shape)
+                        placedStore?.removeShape(removed[0].shape);
 
                     if (removed[0]?.template)
                     {
@@ -527,9 +542,10 @@ async function _placeZoneInner(casterToken, options = {})
             const controller = createShapePlacement({
                 casterToken,
                 baseElevation: casterToken ? casterElev : null,
-                pattern: 'blast',
+                pattern,
                 areaRange: size,
                 multiStack: false,
+                cancelOnRightClick: true,
                 getToggles: () => ({ elevationAware: _opts.tmacGraphics.elevationGated !== false, autoElevation: autoElev, propagation: false }),
                 placedStore,
                 colorFor: reachRules.colorFor,
@@ -537,15 +553,25 @@ async function _placeZoneInner(casterToken, options = {})
                 onResolve: (result) =>
                 {
                     const origin = pixelToOffset(result.labelPt.x, result.labelPt.y);
+                    const dir = result.lineDir ?? result.coneDir;
                     settle({
                         x: result.labelPt.x,
                         y: result.labelPt.y,
                         band: result.elevAware ? { bot: result.elevBot, top: result.elevTop } : null,
                         origin: `${origin.col},${origin.row}`,
+                        shape: result,
                         template: null,
+                        ...(aimed ? {
+                            cells: [...result.affected, ...(result.dropped?.keys() ?? [])],
+                            direction: dir ? Math.atan2(dir.y, dir.x) * 180 / Math.PI : 0,
+                        } : {}),
                     });
                 },
-                onCancel: () => settle(null),
+                onCancel: () =>
+                {
+                    playUiSound('toggle');
+                    settle(null);
+                },
             });
 
             controller.start();
@@ -679,8 +705,8 @@ async function _placeZoneInner(casterToken, options = {})
                         if (!soft)
                         {
                             await result.template?.delete();
-                            if (result.origin)
-                                placedStore?.removeAt(result.origin);
+                            if (result.shape)
+                                placedStore?.removeShape(result.shape);
                             continue; // placing stays true -> retry
                         }
                     }

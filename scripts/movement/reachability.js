@@ -7,7 +7,7 @@ import { elevationModeFor } from "./keybindings.js";
 import { getLAFlag, getLAFlags } from "../tools/flag-utils.js";
 import { MODULE_ID } from "../tools/constants.js";
 import { canPassObstructions } from "./movement-utils.js";
-import { isSolidToken, blocksBody } from "./ground.js";
+import { isSolidToken, isDifficultTerrainToken, blocksBody } from "./ground.js";
 import { laTokenGameplayHeight } from "../tools/token-height.js";
 import { makeWallBlocker } from "./wall-block.js";
 import { getOccupiedOffsets, isHexGrid } from "../combat/grid-helpers.js";
@@ -1296,7 +1296,7 @@ function _occupiedCellsInto(token, cells)
                 continue;
 
             const otherDoc = other.document;
-            if (otherDoc?.hidden || getLAFlag(otherDoc, 'isWreck') || isSolidToken(otherDoc))
+            if (otherDoc?.hidden || getLAFlag(otherDoc, 'isWreck') || isSolidToken(otherDoc) || isDifficultTerrainToken(otherDoc))
                 continue;
 
             const otherActor = other.actor;

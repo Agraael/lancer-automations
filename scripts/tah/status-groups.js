@@ -1,14 +1,16 @@
-export const STATUS_GROUP_ORDER = ['favorites', 'conditions', 'statuses', 'effects', 'cover', 'resistances', 'movement', 'combat', 'mechState', 'npc', 'other'];
+export const STATUS_GROUP_ORDER = ['favorites', 'conditions', 'statuses', 'effects', 'cover', 'support', 'combat', 'movement', 'resistances', 'tracked', 'npc', 'markers', 'other'];
 
 const FIXED_STATUS_GROUPS = {
     conditions: ['immobilized', 'impaired', 'jammed', 'lockon', 'shredded', 'slow', 'stunned', 'dazed'],
-    statuses: ['dangerzone', 'downandout', 'engaged', 'exposed', 'hidden', 'invisible', 'intangible', 'prone', 'shutdown', 'overheated', 'hiddeninvis'],
+    statuses: ['downandout', 'engaged', 'exposed', 'hidden', 'invisible', 'intangible', 'prone', 'shutdown', 'overheated', 'hiddeninvis'],
     cover: ['cover_hard', 'cover_soft'],
-    resistances: ['resistance_burn', 'resistance_energy', 'resistance_explosive', 'resistance_heat', 'resistance_kinetic', 'resistance_all', 'resistance_infection'],
+    support: ['aided', 'bolster', 'brace', 'bulwark', 'guardian', 'phasing'],
+    combat: ['grappled', 'grappling', 'throttled', 'blinded', 'blind'],
     movement: ['flying', 'hover', 'straight_line', 'climber', 'falling', 'surefoot', 'terrain_immunity', 'immovable', 'disengage'],
-    combat: ['aided', 'bolster', 'brace', 'bulwark', 'guardian', 'grappled', 'grappling', 'overshield', 'phasing', 'throttled', 'blinded', 'blind', 'datalinked'],
-    mechState: ['burn', 'infection', 'cascading', 'core_power_active', 'reactor_meltdown', 'destroyed'],
-    npc: ['npc_tier_1', 'npc_tier_2', 'npc_tier_3', 'tiercust', 'mia', 'commander', 'elite', 'exotic', 'grunt', 'mercenary', 'pirate', 'rpv', 'ship', 'spacer', 'ultra', 'vehicle', 'veteran'],
+    resistances: ['resistance_burn', 'resistance_energy', 'resistance_explosive', 'resistance_heat', 'resistance_kinetic', 'resistance_all', 'resistance_infection'],
+    tracked: ['burn', 'cascading', 'core_power_active', 'dangerzone', 'infection', 'overshield'],
+    npc: ['npc_tier_1', 'npc_tier_2', 'npc_tier_3', 'tiercust', 'commander', 'elite', 'exotic', 'grunt', 'mercenary', 'pirate', 'rpv', 'ship', 'spacer', 'ultra', 'vehicle', 'veteran'],
+    markers: ['datalinked', 'destroyed', 'leaving', 'mia', 'preparing', 'reactor_meltdown'],
 };
 
 const FIXED_GROUP_BY_ID = new Map(Object.entries(FIXED_STATUS_GROUPS).flatMap(([groupKey, ids]) => ids.map(id => [id, groupKey])));
@@ -39,6 +41,9 @@ Hooks.on('lancer.statusesReady', async () =>
 
 export function statusGroupKey(statusId)
 {
+    if (FIXED_GROUP_BY_ID.get(statusId) === 'tracked')
+        return 'tracked';
+
     const itemType = _statusItemTypes.get(statusId);
     if (itemType === 'condition')
         return 'conditions';

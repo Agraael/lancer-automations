@@ -224,8 +224,8 @@ function seedSingleTarget(state)
         seededToken.setTarget(true, { releaseOthers: true });
     else
     {
-        for (const target of [...(game.user.targets ?? [])])
-            target.setTarget(false, { releaseOthers: false });
+        if (game.user.targets?.size)
+            /** @type {any} */ (canvas.tokens).setTargets([]);
     }
 }
 
@@ -388,8 +388,8 @@ export function registerStatRollTargetButton()
                             if (isSingleTargetPickerActive())
                                 cancelSingleTargetPicker();
                             clearSingleTargetShape();
-                            for (const target of [...(game.user.targets ?? [])])
-                                target.setTarget(false, { releaseOthers: false });
+                            if (game.user.targets?.size)
+                                /** @type {any} */ (canvas.tokens).setTargets([]);
                         }
                         catch
                         { /* */ }

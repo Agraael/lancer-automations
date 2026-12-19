@@ -139,6 +139,13 @@ export function onRemotePresence(payload)
 
     const key = ghostKey(payload.userId, payload.kind);
     const prev = _ghosts.get(key);
+    const sig = JSON.stringify({ ...payload, ts: null, at: (payload.tokens ?? []).map(id => canvas.tokens.get(id)?.document).map(doc => (doc ? `${doc.x},${doc.y},${doc.width},${doc.height},${doc.shape}` : null)) });
+
+    if (prev && prev.sig === sig && !prev.container.destroyed)
+    {
+        prev.ts = payload.ts ?? Date.now();
+        return;
+    }
 
     if (prev)
         destroyGraphics(prev.container);
@@ -214,7 +221,7 @@ export function onRemotePresence(payload)
     }
 
     addGraphicsBelowTokens(container);
-    _ghosts.set(key, { container, ts: payload.ts ?? Date.now() });
+    _ghosts.set(key, { container, sig, ts: payload.ts ?? Date.now() });
 }
 
 export function onRemotePresenceClear(payload)

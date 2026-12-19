@@ -4,6 +4,7 @@ import { createTokenMark } from '../interactive/target-shapes.js';
 import { localize } from '../tools/string-utils.js';
 import { renderLATemplateSync } from '../tools/template-utils.js';
 import { buildDuration, untilEndOfTurn, untilStartOfTurn, untilEndOfRound, untilStartOfRound, untilEndOfEncounter, currentTurnKey, durationChoice, ANY_TURN_ORIGIN } from './duration-builders.js';
+import { EACH_ORIGIN } from './effect-manager-targets.js';
 
 export { buildDuration, untilEndOfTurn, untilStartOfTurn, untilEndOfRound, untilStartOfRound, untilEndOfEncounter, currentTurnKey };
 
@@ -24,15 +25,16 @@ function durationOptions()
     return durations.map(duration => ({ value: duration.label, label: duration.name, selected: duration.label === 'end' }));
 }
 
-function originGroups(selfTokenId)
+function originGroups(selfTokenId, { each = false } = {})
 {
     const tokens = canvas.tokens.placeables.map(token =>
     {
         const isSelf = token.id === selfTokenId;
-        return { value: token.id, label: `${token.name}${isSelf ? ' (self)' : ''}`, selected: isSelf };
+        return { value: token.id, label: `${token.name}${isSelf ? ' (self)' : ''}`, selected: isSelf && !each };
     });
 
-    return [{ label: 'Special', options: [{ value: ANY_TURN_ORIGIN, label: 'Any' }] }, { label: 'Tokens', options: tokens }];
+    const special = [{ value: ANY_TURN_ORIGIN, label: 'Any' }, ...(each ? [{ value: EACH_ORIGIN, label: 'Each Target', selected: true }] : [])];
+    return [{ label: 'Special', options: special }, { label: 'Tokens', options: tokens }];
 }
 
 export function durationOptionsHtml()
@@ -45,9 +47,9 @@ export function originOptionsHtml(selfTokenId)
     return renderLATemplateSync('effect-manager/origin-options.html', originGroups(selfTokenId));
 }
 
-export function durationFieldsHtml(prefix, selfTokenId)
+export function durationFieldsHtml(prefix, selfTokenId, { each = false } = {})
 {
-    return renderLATemplateSync('duration/fields.html', { prefix, durationOptions: durationOptions(), originGroups: originGroups(selfTokenId) });
+    return renderLATemplateSync('duration/fields.html', { prefix, durationOptions: durationOptions(), originGroups: originGroups(selfTokenId, { each }) });
 }
 
 export function setupDurationUI($root, prefix, { onChange, onPickStart } = {})
@@ -110,11 +112,11 @@ export function getDurationConfig($root, prefix)
     const { label: durationLabel, originID } = durationChoice(String($root.find(`#${prefix}-duration`).val()), String($root.find(`#${prefix}-origin`).val()));
     const turnsInputRaw = Number.parseInt(String($root.find(`#${prefix}-turns`).val()));
     const turnsInput = Number.isNaN(turnsInputRaw) ? 1 : Math.max(0, turnsInputRaw);
-    return { duration: buildDuration(durationLabel, originID, turnsInput), originID };
+    return { duration: buildDuration(durationLabel, originID, turnsInput), originID, label: durationLabel, turns: turnsInput };
 }
 
-// White mark on the effect target, yellow on every reference token (duration origin, trigger origin),
-// single yellow when same token. Each reference is tethered to the targets it applies to.
+// White mark on the effect target, turn color on every reference token (duration origin, trigger origin),
+// single turn color when same token. Each reference is tethered to the targets it applies to.
 export function createDurationMarks()
 {
     let marks = [];
@@ -145,7 +147,7 @@ export function createDurationMarks()
             }
 
             for (const token of origins)
-                marks.push(createTokenMark(token, TG.placed));
+                marks.push(createTokenMark(token, TG.turn));
             if (!origins.length || !targets.length)
                 return;
 
@@ -154,11 +156,66 @@ export function createDurationMarks()
             for (const target of targets)
             {
                 for (const origin of origins)
-                    pairs.push([target, origin]);
+                    pairs.push([origin, target]);
             }
 
-            tether = createTokenTether();
+            tether = createTokenTether({ color: TG.turn, alpha: 0.5 });
             tether.setPairs(pairs);
+        },
+        destroy()
+        {
+            clear();
+        }
+    };
+}
+
+export function createSendMarks()
+{
+    let marks = [];
+    let tethers = [];
+
+    const clear = () =>
+    {
+        for (const mark of marks)
+            mark.destroy();
+        marks = [];
+
+        for (const tether of tethers)
+            tether.destroy();
+        tethers = [];
+    };
+
+    const link = (from, targets, color, alpha) =>
+    {
+        const pairs = targets.filter(target => target.id !== from.id).map(target => [from, target]);
+        if (!pairs.length)
+            return;
+
+        const tether = createTokenTether({ color, alpha });
+        tether.setPairs(pairs);
+        tethers.push(tether);
+    };
+
+    return {
+        update({ senderToken = null, targetTokens = [], originToken = null } = {})
+        {
+            clear();
+            const targeted = new Set([...(game.user?.targets ?? [])].map(token => token.id));
+            const turnToken = originToken && !targetTokens.includes(originToken) ? originToken : null;
+
+            if (turnToken && turnToken !== senderToken)
+                marks.push(createTokenMark(turnToken, TG.turn));
+
+            for (const token of targetTokens)
+            {
+                if (!targeted.has(token.id))
+                    marks.push(createTokenMark(token, TG.placed));
+            }
+
+            if (senderToken && senderToken !== turnToken)
+                link(senderToken, targetTokens, TG.reference, 0.7);
+            if (turnToken)
+                link(turnToken, targetTokens, TG.turn, 0.5);
         },
         destroy()
         {

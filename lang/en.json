@@ -743,6 +743,8 @@
             "duration": {
               "end": "until end of its next turn",
               "start": "until start of its next turn",
+              "myEnd": "until end of my next turn",
+              "myStart": "until start of my next turn",
               "round": "until end of round",
               "encounter": "until end of encounter",
               "indefinite": "until removed",
@@ -789,6 +791,8 @@
             "duration": {
               "end": "until end of its next turn",
               "start": "until start of its next turn",
+              "myEnd": "until end of my next turn",
+              "myStart": "until start of my next turn",
               "round": "until end of round",
               "encounter": "until end of encounter",
               "indefinite": "until removed",
@@ -2123,6 +2127,13 @@
       "cardTotal": "(Total: {total})",
       "rollTip": "Roll an infection check and generate heat damage"
     },
+    "applyStatus": {
+      "allStatuses": "All statuses",
+      "apply": "Apply ({count})",
+      "many": "Click: add. Right-click: remove. Apply sends to all {count}.",
+      "none": "No targets. Click tokens on the map.",
+      "one": "Click: add. Right-click: remove. Apply sends to {name}."
+    },
     "invade": {
       "builtIn": "Built-in",
       "choose": "Choose",
@@ -3319,6 +3330,9 @@
       "typeHeatSub": "No roll, this value is taken"
     },
     "ownEconomy": {
+      "activationHidden": "Hidden",
+      "activationHint": "The ACTIVATION row in the HUD: shown, hidden, or replaced by one of its actions.",
+      "activationShown": "Shown",
       "auto": "Auto",
       "ownActions": "Own actions",
       "ownActionsHint": "Its actions do not spend the owner's actions.",
@@ -3647,7 +3661,7 @@
       "runsOnBoth": "Both",
       "runsOnHint": "In code, api.isPilotToken(token) tells a pilot token from a mech.",
       "runsOnMech": "Mech",
-      "runsOnNote": "talents and bonds",
+      "runsOnNote": "talents, bonds and core bonuses",
       "runsOnPilot": "Pilot",
       "saveActivation": "Save Automation",
       "sceneReactorEvaluatesOnceAsThe": "Scene Reactor evaluates once as the viewed scene, on the GM client. Add keeps the per-token passes, Only replaces them. Scene limits the whole automation to one scene.",
@@ -3866,6 +3880,8 @@
       "undoNoMovement": "no movement left to take back",
       "undoOverheated": "an overheat already happened",
       "undoPlain": "Undo",
+      "undoRemoves": "Undo: {what} back, removes {removed}",
+      "undoRemovesOnly": "Undo: removes {removed}",
       "undoThrownAgain": "the weapon was thrown again"
     },
     "reroll": {
@@ -4929,9 +4945,22 @@
         "hint": "Streams players' open roll dialogs to the GM as live mirror cards.",
         "name": "Roll Uplink (Beta)"
       },
+      "visibilityBlur": {
+        "name": "Fog edge smoothing",
+        "hint": "Reduce smoothing on fog and vision edges to improve frame rate when selecting tokens and panning. Optimized uses one blur pass per axis. Performance leaves edges sharp. Only affects your display when Foundry blur is enabled.",
+        "choices": {
+          "default": "Default (Foundry)",
+          "optimized": "Optimized (reduced blur)",
+          "performance": "Performance (no blur)"
+        }
+      },
       "visionAnimationThrottleFps": {
         "hint": "Cap vision/light refresh rate during token movement (0 = vanilla).",
         "name": "Vision Animation Throttle (FPS)"
+      },
+      "visionFromEdgeCenterBackground": {
+        "name": "Vision From Edge: Center-only background",
+        "hint": "Draw the vision background once from the token center to improve frame rate. Edge samples still provide sight, illumination and fog exploration. Background colors may differ around corners or at the edge of sight. Only affects your display."
       },
       "visionFromEdgeDebug": {
         "hint": "Draw the perimeter sample points on the canvas.",
@@ -4958,12 +4987,12 @@
         "name": "Wreck Assets Folder"
       },
       "wreckAuraColor": {
-        "hint": "Line and fill color of the aura left on a wreck. Applies to new wrecks.",
-        "name": "Wreck Aura Color"
+        "hint": "Color of the debris shards on difficult terrain tokens, wrecks included.",
+        "name": "Wreck Terrain Color"
       },
       "wreckAuraOpacity": {
-        "hint": "Fill opacity of the wreck aura. The outline scales with it.",
-        "name": "Wreck Aura Opacity"
+        "hint": "Strength of the debris shards. 0 hides it.",
+        "name": "Wreck Terrain Opacity"
       },
       "wreckMasterVolume": {
         "hint": "Volume of wreck explosion sounds (0 = mute, 1 = full).",
@@ -4980,7 +5009,7 @@
       },
       "wreckTerrain": {
         "choices": {
-          "aura": "Aura on wreck (movement +1)",
+          "aura": "Difficult terrain (movement +1, hard cover)",
           "none": "Nothing",
           "terrain": "THT Difficult Terrain"
         },
@@ -5038,7 +5067,7 @@
       },
       "choice": {
         "aura": {
-          "label": "Aura (movement +1)"
+          "label": "Difficult terrain (movement +1, hard cover)"
         },
         "blank": {
           "label": "None"
@@ -5144,6 +5173,9 @@
         },
         "traceStart": {
           "label": "Trace Start"
+        },
+        "turn": {
+          "label": "Turn Reference"
         }
       },
       "content": {
@@ -5378,6 +5410,10 @@
       "pathfindDragMovement": {
         "hint": "Route drags around hostile bodies and high terrain. X flips it for a session while this is on.",
         "label": "Pathfind Drag Movement"
+      },
+      "playerLoginNotices": {
+        "hint": "New settings notice and changed defaults after an update. Off: players never get them.",
+        "label": "Player Login Notices"
       },
       "pressKey": "Press a key… (Esc to cancel)",
       "rangePulseEdgeOpacity": {
@@ -6921,7 +6957,8 @@
         "reserves": "Reserves",
         "resources": "Resources",
         "results": "Results",
-        "secondMount": "Second Mount"
+        "secondMount": "Second Mount",
+        "secondWeapon": "Second Weapon"
       },
       "confirmFullRepair": "<p>Fully repair these {count} units?</p><p style=\"opacity:0.75;\">{names}</p>",
       "coreInactive": "Core power inactive.",
@@ -6936,13 +6973,11 @@
         "forceCheck": "Send a HASE check to picked tokens, rolled by their owners. With a save target it becomes a save against it.",
         "fullRepair": "Run a Full Repair on the selected unit(s).",
         "generateScan": "Create the scan journal for the selected token(s).",
-        "hideRevealToken": "Toggle this token's hidden state.",
         "leaveBattlefield": "Leave the battlefield at the start of the next round. Use it again to stay.",
         "linkToToken": "Link this token to an owner token (deployable-style ownership).",
         "otherSkillBody": "Roll a trigger you have no training in: 1d20 + 0. For improvised checks not covered by your Skills or Triggers.",
         "overheat": "Fill the heat track and roll an overheat check.",
         "pickupThrown": "Pick up {weapon}. It goes back into {owner}'s loadout and can be used again.",
-        "reactorExplosion": "Detonate the reactor: blast damage around the token.",
         "recallDeployable": "{name} can be recalled ({activation}). It leaves the map and can be deployed again later.",
         "recharge": "Roll the NPC recharge flow for uncharged systems.",
         "reinforcement": "Open the drop bar. Actors dropped on the map arrive as reinforcements at the chosen round.",
@@ -6987,6 +7022,7 @@
         "contest": "Contest",
         "coreBonus": "Core Bonus",
         "corePower": "Core Power",
+        "applyStatus": "Apply Status",
         "custom": "Custom",
         "damage": "Damage",
         "deactivate": "Deactivate",
@@ -6997,9 +7033,12 @@
         "empty": "Empty",
         "endGrapple": "End Grapple",
         "engineering": "Engineering",
+        "encounter": "Encounter",
         "environment": "World",
+        "environmentRolls": "Environment",
         "fall": "Fall",
         "fight": "Fight",
+        "force": "Force",
         "forceCheck": "Force Check",
         "frame": "Frame",
         "freeActions": "Free Actions",
@@ -7007,7 +7046,6 @@
         "fullActions": "Full Actions",
         "fullRepair": "Full Repair",
         "fullTech": "Full Tech",
-        "gameplay": "Gameplay",
         "gear": "Gear",
         "generateScan": "Generate Scan",
         "glossary": "Glossary",
@@ -7031,8 +7069,10 @@
         "measures": "Measures",
         "misc": "Misc",
         "movement": "Movement",
+        "npc": "NPC",
         "npcs": "NPCs",
         "otherSkill": "Other Roll",
+        "outOfCombat": "Out of Combat",
         "overcharge": "Overcharge",
         "overheat": "Overheat",
         "passive": "PASSIVE",
@@ -7047,7 +7087,6 @@
         "quickTech": "Quick Tech",
         "range": "RANGE",
         "reactions": "Reactions",
-        "reactorExplosion": "Reactor Explosion",
         "recall": "Recall",
         "recallItem": "Recall Item",
         "recharge": "Recharge",
@@ -7056,13 +7095,10 @@
         "reloadWeapon": "Reload Weapon",
         "reserve": "Reserve",
         "reserves": "RESERVES",
-        "resetHistory": "Reset History",
         "resources": "RESOURCES",
         "rest": "Rest",
         "resurrect": "Resurrect",
         "returnToOwner": "Return to Owner",
-        "revertAllMovements": "Revert All Movements",
-        "revertLastMovement": "Revert Last Movement",
         "scan": "Scan",
         "selfDestruct": "Self Destruct",
         "skills": "Skills",
@@ -7128,12 +7164,14 @@
         "custom": "Custom",
         "effects": "Effects",
         "favorites": "Favorites",
-        "mechState": "Mech state",
+        "markers": "Markers",
         "movement": "Movement",
         "npc": "NPC",
         "other": "Other",
         "resistances": "Resistances",
-        "statuses": "Statuses"
+        "statuses": "Statuses",
+        "support": "Support",
+        "tracked": "Tracked"
       },
       "statusHelp": "Click: apply or add a stack<br>Right-click: remove or reduce<br>Ctrl+right-click: favorite<br>Hover: description",
       "statusesOn": "{count} on",
@@ -7206,7 +7244,7 @@
         "clockAddIs": "Opens the world clock list: add a clock and set its segments, color, and who sees it. <b>World &gt; Clocks</b> in the narrative TAH, with no token selected, adds one too.",
         "clockPinsIs": "Pilot clocks and burdens live on the pilot sheet. Click the pin on one there, or in the TAH, to keep it in view here. Pins are yours only.",
         "clockRingsIs": "At rest the panel folds to a line of rings. The arrow opens the list.",
-        "reinforcementsIntro": "Units that join the fight later in the encounter. You plan them on the map now, and they land at the round you pick or when a world clock fills. During an encounter, this bar opens from the carousel's parachute button or <b>Utility &gt; Gameplay</b> in the TAH.",
+        "reinforcementsIntro": "Units that join the fight later in the encounter. You plan them on the map now, and they land at the round you pick or when a world clock fills. During an encounter, this bar opens from the carousel's parachute button or <b>Utility &gt; Encounter</b> in the TAH.",
         "reinforcementBarIs": "Drag an actor from the sidebar onto the map. A marker shows where it lands. Hold <b>Shift</b> to skip the grid snap.",
         "reinforcementArriveIs": "Land on a round, picked with − and +, or switch to <b>Clock</b>: they land when that world clock fills. <b>New clock</b> makes one, and it can tick by itself each round.",
         "reinforcementVisibilityIs": "<b>Secret</b>: players see nothing. <b>Exact</b>: they see the marker. <b>Full</b>: the marker and the art.",
@@ -7214,7 +7252,7 @@
         "reinforcementSelectedIs": "Tokens selected on the map show here. <b>Add</b> takes them off the map and plans them with the round, visibility and team above, kept exactly as they are.",
         "reinforcementMarkerIs": "A reinforcement is a unit the GM planned to arrive later. Its marker shows where it lands, and the number counts the rounds left. The GM can drag it, right-click it, and select it like a token.",
         "leaveBattlefieldIntro": "A unit can leave the fight, to retreat or escape. It goes by the nearest map edge at the start of the next round and leaves the encounter. The Battle Log marks it as left.",
-        "leaveBattlefieldIs": "Use <b>Leave Battlefield</b> in the TAH's <b>Utility &gt; Gameplay</b>, or right-click the unit's carousel card. The Leaving status and closing rings show it until the next round starts. Use it again to stay.",
+        "leaveBattlefieldIs": "Use <b>Leave Battlefield</b> in the TAH's <b>Utility &gt; Movement</b>, or right-click the unit's carousel card. The Leaving status and closing rings show it until the next round starts. Use it again to stay.",
         "arrivalCardIs": "When a new round starts, one card lists the units that land and the ones that leave. Click a unit to switch it: <b>Land</b> or <b>Wait</b> one round.",
         "leaveOrStayIs": "<b>Leave</b>: the unit exits by the nearest edge. <b>Stay</b>: it keeps its place and loses the Leaving status.",
         "rollUplinkIntro": "See your players' rolls while they set them up. When a player opens an attack, tech, damage, check or structure roll, a live copy shows up here at the top right. Turn it on with the <b>Roll Uplink</b> setting. With <b>Uplink Auto-Open</b>, it opens by itself and closes after the last roll.",
@@ -7231,7 +7269,7 @@
         "configControlIs": "Every LA key in one place: the LA keys, TAH navigation, movement and Advanced Measure, plus the fixed mouse and keyboard controls.",
         "configPerformanceIs": "How often vision, lighting and distance labels refresh, Foundry's own performance options, and the settings cache. Lower values help a slow machine.",
         "tahSkirmishBarrage": "Skirmish and Barrage live here as real actions, so automations watching for them react. Click the weapon to fire first in the card, the rest of the mount follows, and the secondary weapon gets its no-bonus-damage rule.",
-        "tahBasicTools": "Support tools for rolls your setup doesn't cover. Basic Attack and Damage sit under Attacks, Basic Tech under Tech. Reach for them to roll something by hand.",
+        "tahBasicTools": "Support tools for rolls your setup doesn't cover. Basic Attack, Basic Tech and Damage sit under Attacks &gt; Tools. Reach for them to roll something by hand.",
         "tahBoost": "Boost feeds the movement cap: with that feature on, using it auto-emulates the extra move, and anything reacting to a boost fires through here. The auto-boost offer also spots when you need one and prompts you.",
         "tahDeploy": "Places a deployable. The range ring is only the default suggestion, nothing stops you dropping it outside. Change a deployable's range or count with Add Extra or Extra Config on the item.",
         "tahRecallItem": "Takes one of your deployables off the map. It's a tool and spends no action: to recall by the rules, use the Recall action on the deployable itself. Red marks the ones with no Recall action.",
@@ -7243,7 +7281,7 @@
         "tahReinforcement": "Opens the DROP ON MAP bar during an encounter: drop actors on the map, and they land at the round you pick or when a world clock fills. The Combat Carousel tour covers it.",
         "tahLeaveBattlefield": "The unit leaves by the nearest map edge at the start of the next round. Use it again to stay.",
         "tahDowntime": "Runs the between-mission downtime actions.",
-        "tahReserve": "Grabs a downtime reserve for the pilot.",
+        "tahReserve": "Adds a reserve to the pilot.",
         "tahVote": "Sends a quick poll to the table and tallies the answers.",
         "battleLogIntro": "The Battle Log records every combat: attacks, damage, kills, actions, moves, structure and stress. When you end the encounter, this card opens for you first. Nobody else sees anything yet. It only records combats started while it is on. This one is a sample made from your world's actors.",
         "battleLogOutcomeIs": "How it went: success, partial or failure. It sets the verdict in the intro, the stamp on the recap, and which theme music plays if you set some in Configuration &gt; Battle Log.",
@@ -7301,6 +7339,9 @@
         "prepareIntro": "Prepare holds a quick action for later. Use <b>Prepare</b> from the TAH's quick actions, then pick the action to hold in this card.",
         "prepareTriggerIs": "Then build the trigger: who, where and when. The line on top reads it back. Until it fires, the unit has the Preparing status and can't act otherwise.",
         "prepareFireIs": "When the trigger happens, its owner gets this card. <b>Use</b> takes the action as a reaction, <b>Let pass</b> waits for the next one. A move trigger stops the mover where it enters range. It lasts until the start of the unit's next turn.",
+        "applyStatusIntro": "Puts statuses on your targets, the way the <b>Damage</b> tool deals damage. It sits under Damage in the TAH's <b>Attacks</b> tools, and a star puts it on the action wheel. On the status wheel (<b>G</b>), the <b>+</b> opens it on the token under your cursor.",
+        "applyStatusTargetsAre": "The same targeting as an attack. With no targets, the picker starts on its own. Your token is marked white, a white line runs to each target. Click a target here to drop it.",
+        "applyStatusGridIs": "The Statuses tab grid. A click marks a status to add (again for another stack), a right-click marks it to remove. The grid already shows the result, with a dashed edge until you press <b>Apply</b>. <b>Cancel</b> drops it. By default it ends on each target's own turn. Pick your token in <b>of</b> to end it on your turn. A teal line shows whose turn ends it.",
         "visionIntro": "LA brings Foundry vision closer to Lancer: line of sight with height, and two ways to know a unit is there without seeing it, Sensors and Battlefield Awareness. It all shows on the map through your tokens' vision, so the scene needs <b>Token Vision</b> on. This board is a sample made from your world's actors.",
         "visionLosIs": "<b>Lancer Line of Sight</b> decides who sees whom, both ways, from each unit's height: its elevation plus its size. When walls have a height, a taller unit sees over a lower one. A unit you see shows as usual.",
         "visionTerrainIs": "Line of sight reads walls, not terrain. Terrain Height Tools terrain blocks it once it has walls: turn on <b>Auto Walls</b> on the terrain type in my THT fork, or use THT's <b>Convert to Walls</b>.",
@@ -7350,7 +7391,7 @@
         "saveAFilledInEffectAs": "Save a filled-in effect as a preset and reload it later.",
         "shiftClickInFreeModeMarks": "<b>Shift+click</b> in free mode marks a token (shows its range and reach) or the ground (manual-range only). Hold <b>Ctrl</b> for the vanilla Measure Distance ruler.",
         "statusesSavedThroughTemporaryCustomStatuses": "Statuses saved through temporary-custom-statuses show up here for reuse, and in the Custom group of the TAH status panel.",
-        "subCategoriesOfToolsGameplayActions": "Sub-categories of tools: Gameplay actions, Movement helpers, Measures (the Advanced Measure tool), Log, Glossary, and a Misc grab-bag.",
+        "subCategoriesOfToolsGameplayActions": "Sub-categories of tools: Encounter (GM tools), Out of Combat, Movement, Glossary, Misc, Measures (the Advanced Measure tool), and Log.",
         "thatSTheToolboxDigThrough": "That's the toolbox. Dig through Utility for the rest.",
         "theActivationsBundledWithTheModule": "The automations bundled with the module: Overwatch, Brace, Flight, Fall, plus a bunch of NPC-feature automations. Toggle them on or off.",
         "theAdvancedStuffAndOneOf": "The advanced stuff, and one of the core features of the Lancer Automations engine. Many many things go through here: accuracy, damage on next attack, immunities, rerolls, target modifiers. They inject into the regular Lancer system cards. Read <code>doc/API_EFFECTS.md</code> for the full menu.",
@@ -7602,6 +7643,9 @@
         "prepare": "Prepare",
         "prepareTrigger": "Build the Trigger",
         "prepareFire": "Prepared Action",
+        "applyStatus": "Apply Status",
+        "applyStatusTargets": "Pick Targets",
+        "applyStatusGrid": "Statuses and Duration",
         "lancerAutomationsVision": "Lancer Automations: Vision and Sensors",
         "vision": "Vision",
         "visionLos": "Line of Sight",
@@ -7746,7 +7790,6 @@
       "fromEdgeTip": "Vision computed from the token's perimeter (Lancer LOS-style) so larger tokens can peek around corners. 'Default' follows the world setting."
     },
     "wreck": {
-      "coverFilterName": "Not taller than the wreck (Lancer Automations)",
       "defaultGlobalSetting": "Default (world setting)",
       "pickFolderTip": "Pick a folder: a random file is used on each death",
       "resurrect": "Resurrect",
@@ -7756,6 +7799,8 @@
       "sectionStatHint": "Stat Hint",
       "sectionVision": "Vision",
       "sectionWreck": "Wreck",
+      "stackDifficult": "Difficult",
+      "stackSolid": "Solid",
       "unlinkScanDocument": "Unlink Scan Document",
       "unlinkScanPrompt": "Remove the scan flag from {count} journal(s) linked to {name}? The journals are not deleted."
     },

@@ -1,4 +1,4 @@
-import { isHexGrid, getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets, getOriginElevation, offsetDistance, verticallyInRange } from "../combat/grid-helpers.js";
+import { isHexGrid, getHexCenter, pixelToOffset, getOccupiedOffsets, getInRangeOffsets, getOriginElevation, offsetDistance, verticallyInRange, isElevationCheckActive } from "../combat/grid-helpers.js";
 import { getModuleSetting } from "../tools/settings-utils.js";
 import { mixColor } from "../tools/color-utils.js";
 import { gridScale } from "../tools/canvas-utils.js";
@@ -773,12 +773,13 @@ export function paintBlockedRangeContour(graphic, fullCells, litCells, { glowCol
     _strokePulseEdge(graphic, () => drawDashedEdges(graphic, edges, dashLen, gapLen, 0), { lineColor: RANGE_PULSE_STYLE.lineColor, lineAlpha: alpha, glowColor, lineWidth: 1.2, halo: true });
 }
 
-export function paintRangeHighlight(highlight, casterToken, range, color = 0x00ff00, alpha = 0.2, includeSelf = false, opts = {})
+export function paintRangeHighlight(highlight, casterToken, range, color = 0x00ff00, alpha = 0.2, includeSelf = false, opts = {}, initialCells = null)
 {
     highlight.clear();
     highlight.labelLayer?.clear();
     const cellFilter = makePulseCellFilter(casterToken, { los: opts.los === true, freeRange: opts.freeRange ?? 0 });
-    const inRange = cellFilter(getInRangeOffsets(casterToken, range, { includeSelf }));
+    const cells = (includeSelf && initialCells) || getInRangeOffsets(casterToken, range, { includeSelf });
+    const inRange = cellFilter(cells);
     const isoReach = isoRangeReachActive();
     const levelOf = isoReach ? isoGroundPulse(isoPulseBottom(casterToken, range)) : null;
 
@@ -790,7 +791,8 @@ export function paintRangeHighlight(highlight, casterToken, range, color = 0x00f
     if (opts.glowColor != null)
     {
         // boundary from the includeSelf set so the origin never leaves an inner hole in the outline
-        const boundaryCells = cellFilter(getInRangeOffsets(casterToken, range, { includeSelf: true }));
+        const boundary = includeSelf ? cells : initialCells ?? getInRangeOffsets(casterToken, range, { includeSelf: true });
+        const boundaryCells = includeSelf ? inRange : cellFilter(boundary);
         const perimeterAlpha = opts.perimeterAlpha !== undefined ? { lineAlpha: opts.perimeterAlpha } : {};
 
         if (levelOf)
@@ -799,7 +801,7 @@ export function paintRangeHighlight(highlight, casterToken, range, color = 0x00f
             paintPerimeterGlow(highlight, boundaryCells, { glowColor: opts.glowColor, lineColor: opts.lineColor ?? 0xFFFFFF, ...perimeterAlpha });
 
         // ghost measured against the flat reach, so elevation cuts read like wall cuts
-        const trueReach = getInRangeOffsets(casterToken, range, { includeSelf: true, elevationAware: false });
+        const trueReach = isElevationCheckActive() ? getInRangeOffsets(casterToken, range, { includeSelf: true, elevationAware: false }) : boundary;
         if (boundaryCells.length !== trueReach.size)
             paintBlockedRangeContour(highlight, trueReach, boundaryCells, { glowColor: opts.glowColor });
         if (isoReach)
@@ -807,10 +809,10 @@ export function paintRangeHighlight(highlight, casterToken, range, color = 0x00f
     }
 }
 
-export function drawRangeHighlight(casterToken, range, color = 0x00ff00, alpha = 0.2, includeSelf = false, opts = {})
+export function drawRangeHighlight(casterToken, range, color = 0x00ff00, alpha = 0.2, includeSelf = false, opts = {}, initialCells = null)
 {
     const highlight = new PIXI.Graphics();
-    paintRangeHighlight(highlight, casterToken, range, color, alpha, includeSelf, opts);
+    paintRangeHighlight(highlight, casterToken, range, color, alpha, includeSelf, opts, initialCells);
     addGraphicsBelowTokens(highlight);
 
     // follow the origin as it moves
@@ -955,13 +957,14 @@ export function createPulsingRangeHighlight(casterToken, range, { includeSelf = 
     // the static highlight and the wave rings filter the same reach, so they build the filter once
     return withPulseFilterScope(() =>
     {
-        const rangeHighlight = drawRangeHighlight(casterToken, range, RANGE_PULSE_STYLE.baseColor, staticFillAlpha, includeSelf, { lineAlpha: _staticGridAlpha(staticLineAlpha), lineColor: RANGE_PULSE_STYLE.lineColor, glowColor, los, freeRange });
+        const cells = getInRangeOffsets(casterToken, range, { includeSelf: true });
+        const rangeHighlight = drawRangeHighlight(casterToken, range, RANGE_PULSE_STYLE.baseColor, staticFillAlpha, includeSelf, { lineAlpha: _staticGridAlpha(staticLineAlpha), lineColor: RANGE_PULSE_STYLE.lineColor, glowColor, los, freeRange }, cells);
         const pulseGraphic = new PIXI.Graphics();
         addGraphicsBelowTokens(pulseGraphic);
 
         const hexesByDist = _groupCellsByDistance(
             getOccupiedOffsets(casterToken),
-            getInRangeOffsets(casterToken, range, { includeSelf: true }),
+            cells,
             isoRangeReachActive()
         );
 
@@ -977,12 +980,32 @@ export function createPulsingRangeHighlight(casterToken, range, { includeSelf = 
     });
 }
 
+// Reuse geometry for stationary references. LOS verdicts always belong to the current build.
+function rangeGeometry(origin, range, cache)
+{
+    const doc = origin.document;
+    const elevated = isElevationCheckActive();
+    const key = doc && cache ? [range, elevated, doc.x, doc.y, doc.elevation, doc.width, doc.height, doc.shape].join('|') : null;
+    const previous = cache?.get(origin);
+
+    if (key && previous?.key === key)
+        return previous;
+
+    const cells = getInRangeOffsets(origin, range, { includeSelf: true });
+    const fullCells = elevated ? getInRangeOffsets(origin, range, { includeSelf: true, elevationAware: false }) : cells;
+    const geometry = { key, cells, fullCells };
+
+    if (key)
+        cache.set(origin, geometry);
+    return geometry;
+}
+
 // Union of all-entry in-range cells, wave from nearest origin; returns destroy().
 export function createMergedRangeHighlight(entries, {
     includeSelf = false, staticFillAlpha = RANGE_PULSE_STYLE.staticFillAlpha, staticLineAlpha = RANGE_PULSE_STYLE.staticLineAlpha,
     fadeInMs = 180, fadeOutMs = 180, glowColor = RANGE_GLOW.manual, wave = true,
     perimeterAlpha, perimeterHalo = true, perimeter = true,
-} = {})
+} = {}, initialCache = null)
 {
     const waveRange = Math.max(1, ...entries.map(entry => entry.range));
 
@@ -990,7 +1013,7 @@ export function createMergedRangeHighlight(entries, {
         ? [pixelToOffset(entry.point.x, entry.point.y)]
         : getOccupiedOffsets(_effectiveOrigin(entry.token));
 
-    const buildUnions = () =>
+    const buildUnions = cache =>
     {
         const seen = new Set();
         const unionOrigins = [];
@@ -1016,14 +1039,16 @@ export function createMergedRangeHighlight(entries, {
                 }
             }
 
-            for (const key of cellFilter(getInRangeOffsets(origin, range, { includeSelf })))
+            const { cells, fullCells } = rangeGeometry(origin, range, cache);
+            const staticCells = cellFilter(includeSelf ? cells : getInRangeOffsets(origin, range, { includeSelf }));
+
+            for (const key of staticCells)
                 unionStatic.add(key);
 
-            const waveCells = cellFilter(getInRangeOffsets(origin, range, { includeSelf: true }));
+            const waveCells = includeSelf ? staticCells : cellFilter(cells);
             for (const key of waveCells)
                 unionWave.add(key);
 
-            const fullCells = getInRangeOffsets(origin, range, { includeSelf: true, elevationAware: false });
             reaches.push({ origin, range, cells: waveCells, fullCells });
             for (const key of fullCells)
                 unionFullWave.add(key);
@@ -1040,9 +1065,9 @@ export function createMergedRangeHighlight(entries, {
 
     let wavePulse = null;
 
-    const rebuild = () =>
+    const rebuild = (cache = null) =>
     {
-        const { unionOrigins, unionStatic, unionWave, unionFullWave, reaches } = buildUnions();
+        const { unionOrigins, unionStatic, unionWave, unionFullWave, reaches } = buildUnions(cache);
         const isoReach = isoRangeReachActive() && reaches.length > 0;
         const groundPulse = isoReach ? () => isoGroundPulse(Math.min(...reaches.map(reach => isoPulseBottom(reach.origin, reach.range)))) : null;
         const levelOf = groundPulse ? groundPulse() : null;
@@ -1091,7 +1116,7 @@ export function createMergedRangeHighlight(entries, {
         canvas.app.ticker.add(wavePulse);
     };
 
-    rebuild();
+    rebuild(initialCache);
 
     const posKey = () => entries.map(entry => entry.point ? `pt:${entry.point.x},${entry.point.y}` : (_originPosKey(entry.token) ?? 'pt')).join('|');
     let lastKey = posKey();

@@ -57,13 +57,14 @@ function straightStartFor(token, drag)
         return straightStartState(doc, { x: doc.x, y: doc.y, elevation: doc.elevation });
 
     const foundPath = token._plannedMovement?.[game.user.id]?.foundPath ?? [];
+
     const anchorIdx = foundPath.findLastIndex((waypoint, index) => index > 0 && waypoint.explicit && waypoint.checkpoint
         && Math.round(waypoint.x) === Math.round(drag.end.x) && Math.round(waypoint.y) === Math.round(drag.end.y));
 
     return anchorIdx > 0 ? straightStateAfter(doc, foundPath.slice(0, anchorIdx + 1)) : null;
 }
 
-function buildTokenReach(token)
+function buildTokenReach(token, cache)
 {
     const doc = token.document;
     const action = effectiveAction(token);
@@ -96,6 +97,14 @@ function buildTokenReach(token)
         spent = straightStart ? straightStart.spent : historySpent + dragDelta;
         budget = tiers[tiers.length - 1].max - spent;
     }
+
+    // Only reuse ordinary walks. Waypoint paths and straight moves carry extra state.
+    const reusable = cache && !drag && !straightStart && action === 'walk' && !flat;
+    const key = reusable ? [doc.x, doc.y, doc.elevation, doc.width, doc.height, doc.shape, spent, climberFlipFor(doc), ...tiers.map(tier => tier.max)].join('|') : null;
+    const previous = reusable ? cache.get(token) : null;
+
+    if (previous?.key === key && reusable)
+        return { tiers, cells: previous.cells };
 
     const result = { tiers, budget, cells: new Map(), reach: new Map() };
     if (budget <= 0)
@@ -153,22 +162,24 @@ function buildTokenReach(token)
             result.cells.delete(footprintKey);
     }
 
+    if (reusable)
+        cache.set(token, { key, cells: result.cells });
     return result;
 }
 
-export function createMovementReachHighlight(tokens)
+export function createMovementReachHighlight(tokens, initialCache = null)
 {
     const staticGfx = new PIXI.Graphics();
     addGraphicsBelowTokens(staticGfx);
 
-    const rebuild = () =>
+    const rebuild = (cache = null) =>
     {
         const bestByCell = new Map();
         const tierColors = [];
 
         for (const token of tokens)
         {
-            const data = buildTokenReach(token);
+            const data = buildTokenReach(token, cache);
             if (!data)
                 continue;
 
@@ -200,7 +211,7 @@ export function createMovementReachHighlight(tokens)
         }
     };
 
-    rebuild();
+    rebuild(initialCache);
 
     const posKey = () => tokens.map(token => `${token.document?.x},${token.document?.y},${token.document?.elevation},${effectiveAction(token)},${straightFlipFor(token.document)},${climberFlipFor(token.document)}`).join('|');
     let lastKey = posKey();
@@ -212,6 +223,9 @@ export function createMovementReachHighlight(tokens)
             canvas.app.ticker.remove(followTick);
             return;
         }
+
+        if (tokens.some(token => token.animationContexts?.has(token.movementAnimationName)))
+            return;
 
         const key = posKey();
 
@@ -236,7 +250,6 @@ export function createMovementReachHighlight(tokens)
 
     const fadeDestroy = createFadeInOut([staticGfx], { fadeInMs: 180, fadeOutMs: 180 }, () =>
     {
-        canvas.app.ticker.remove(followTick);
         destroyGraphics(staticGfx);
     });
 
@@ -245,6 +258,7 @@ export function createMovementReachHighlight(tokens)
     return () =>
     {
         Hooks.off('lancer-automations.dragMoveChanged', onDragChanged);
+        canvas.app.ticker.remove(followTick);
         fadeDestroy();
     };
 }

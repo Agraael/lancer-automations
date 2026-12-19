@@ -74,7 +74,7 @@ async function resolveInvadeAfterRoll(state)
 
     const dice3d = /** @type {any} */ (game).dice3d;
     const diceDone = message?._dice3danimating && dice3d ? dice3d.waitFor3DAnimationByMessageID(message.id) : null;
-    await playHitMissMarkers(state, { waitUntilDone: true });
+    const markersDone = playHitMissMarkers(state, { waitUntilDone: true });
     await diceDone;
 
     const picks = await pickOptions(state, getInvadeOptions(actor));
@@ -111,6 +111,7 @@ async function resolveInvadeAfterRoll(state)
         releaseHeldDamageRoll(message.id);
     }
 
+    await markersDone;
     await playInvadeInjectFX(state);
 }
 

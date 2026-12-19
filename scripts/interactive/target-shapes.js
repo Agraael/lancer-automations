@@ -298,6 +298,22 @@ function _maybeTeardownContainers()
     }
 }
 
+Hooks.on('canvasTearDown', () =>
+{
+    _persistShapes.clear();
+    _persistLabels.clear();
+    _customMarks.clear();
+    _chanceLabels.clear();
+
+    if (_customPresenceStop)
+    {
+        _customPresenceStop();
+        _customPresenceStop = null;
+    }
+
+    _maybeTeardownContainers();
+});
+
 // End the session: drop all single shapes + labels. Session-independent marks stay.
 export function clearSingleTargetShape()
 {

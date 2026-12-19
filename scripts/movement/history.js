@@ -7,6 +7,7 @@ const SETTING_CLEAR_ON_ROUND = 'historyClearOnRound';
 
 import { clearMoveTracking } from './move-tracking.js';
 import { deployablesOf, movesOnItsOwn } from '../interactive/deployable-owner.js';
+import { isExecutorGM } from '../utils/lancer-token.js';
 
 function asTokenDoc(tokenLike)
 {
@@ -258,7 +259,7 @@ Hooks.on('combatRound', async (combat, _changed, opts) =>
 
 Hooks.on('combatTurnChange', async (combat, prior, _current) =>
 {
-    if (!game.user?.isGM)
+    if (!isExecutorGM())
         return;
     if (!getModuleSetting(SETTING_CLEAR_ON_TURN))
         return;
@@ -280,12 +281,14 @@ Hooks.on('combatTurnChange', async (combat, prior, _current) =>
 
 Hooks.on('deleteCombat', async (combat) =>
 {
+    if (!isExecutorGM())
+        return;
     await clearCombatantsHistory(combat, true);
 });
 
 Hooks.on('deleteCombatant', async (combatant) =>
 {
-    if (!game.user?.isGM)
+    if (!isExecutorGM())
         return;
 
     const doc = combatant?.token;

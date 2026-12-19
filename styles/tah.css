@@ -1691,13 +1691,13 @@ body:not(.crlngn-scene-nav) #scene-navigation.expanded .scene-navigation-menu .s
 .la-hud-status-grid {
     overflow-y: auto;
     overflow-x: hidden;
-    max-height: 420px;
+    max-height: 300px;
     padding: 4px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     align-content: start;
     gap: 0;
-    min-width: 500px;
+    min-width: 460px;
 }
 
 .la-hud-status-section {
@@ -1789,6 +1789,31 @@ body:not(.crlngn-scene-nav) #scene-navigation.expanded .scene-navigation-menu .s
 .la-hud-status-row.la-hud-status-row--on.la-hud-status-row--perm {
     background: #f0e0a0;
     border-left-color: #a07020;
+}
+
+.la-hud-status-row.la-hud-status-row--pending {
+    border-left-style: dashed;
+    border-left-color: #1a4a7a;
+}
+
+.la-hud-status-row--pending .la-status-row__img {
+    opacity: 0.75;
+}
+
+.la-hud-status-row--pending-off .la-status-row__img {
+    opacity: 0.45;
+}
+
+.la-status-pending {
+    padding: 0 4px;
+    border-radius: 2px;
+    background: #2e7d4f;
+    color: #fff;
+    font-weight: bold;
+}
+
+.la-status-pending--minus {
+    background: #b02020;
 }
 
 .la-hud-right-col {
@@ -2175,6 +2200,11 @@ body:not(.crlngn-scene-nav) #scene-navigation.expanded .scene-navigation-menu .s
     padding: 1px;
 }
 
+.la-hud-status-row--compact .la-status-newtile__icon {
+    width: 20px;
+    height: 20px;
+}
+
 .la-status-icon {
     position: relative;
     flex-shrink: 0;
@@ -2382,8 +2412,12 @@ input.la-status-search {
 }
 
 .la-status-search-row .la-status-search-wrap {
-    flex: 0 0 35%;
+    flex: 1 1 0;
     min-width: 0;
+}
+
+.la-hud-status-panel:not(.la-hud-status-panel--card) .la-status-search-row .la-dur-tool {
+    flex: 0 0 auto;
 }
 
 .la-dur-tool {
@@ -3998,4 +4032,25 @@ body.crlngn-ui.crlngn-app-dialogs.theme-dark .application.application:where(.la-
 
 .la-token-config .form-fields button.la-pick-folder {
     flex: 0 0 auto;
+}
+
+.la-hud-status-panel.la-hud-status-panel--card {
+    display: block;
+    border: none;
+    box-shadow: none;
+}
+
+.la-hud-status-panel--card .la-status-search-row {
+    flex-wrap: wrap;
+}
+
+.la-hud-status-panel--card .la-status-search-row .la-status-search-wrap {
+    flex: 1 1 100%;
+}
+
+.la-hud-status-panel--card .la-hud-status-grid {
+    min-width: 0;
+    height: 160px;
+    max-height: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }

@@ -2,6 +2,7 @@ import { executeSimpleActivation, executeItemActivation, executeInvade, getInvad
 import { consumeExtraAction } from '../interactive/extra-actions.js';
 
 const ITEM_FLOW_TYPES = ['mech_system', 'npc_feature', 'pilot_gear', 'pilot_armor', 'pilot_weapon'];
+const SYSTEM_FLOW_TYPES = ['mech_system', 'npc_feature'];
 const NATIVE_PATH_TYPES = ['mech_weapon', 'weapon_mod'];
 
 export function nativeActionPath(item, action)
@@ -78,7 +79,7 @@ export async function runActorAction(actor, token, action, item, { sourceType = 
             const actionIdx = (item.system?.actions ?? []).findIndex(candidate => candidate === action || candidate.name === action.name);
             if (actionIdx >= 0)
                 started = startFlow(item, 'ActivationFlow', extra, () => item.beginActivationFlow(`system.actions.${actionIdx}`));
-            else if (action._sourceItemId || action.recharge !== undefined || !item.beginSystemFlow)
+            else if (action._sourceItemId || action.recharge !== undefined || !item.beginSystemFlow || !SYSTEM_FLOW_TYPES.includes(item.type))
                 started = executeSimpleActivation(actor, simpleOptions, simpleExtra);
             else
                 started = startFlow(item, 'SystemFlow', extra, () => item.beginSystemFlow());

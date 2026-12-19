@@ -3,7 +3,7 @@
 import { HudCategories, rankText, ACTIVATION_GLYPHS } from './hud-categories.js';
 import { getTokenDispositionInfo } from '../tools/misc-tools.js';
 import { activationSpendKinds } from '../tools/action-economy.js';
-import { armFreeUse, armCostOption } from './tape-changes.js';
+import { armFreeUse, armCostOption, withClickScope } from './tape-changes.js';
 import { isFreeActionHeld } from '../movement/keybindings.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { rankParts } from '../utils/lancer-token.js';
@@ -198,6 +198,36 @@ export class LancerHUD
     getFavorites(wheel = 0)
     {
         return this._el ? collectFavorites(this._categories, wheel) : null;
+    }
+
+    // Fire primary + every other token concurrently, none awaiting the others.
+    _runOnAllTokens(item, context)
+    {
+        return Promise.all([
+            Promise.resolve(item.onClick(context)).catch(error => console.error('lancer-automations | TAH primary |', error)),
+            ...this._tokens.slice(1).map(otherToken => Promise.resolve(item.broadcastFn(otherToken, otherToken.actor))
+                .catch(error => console.error('lancer-automations | TAH broadcast |', error)))
+        ]);
+    }
+
+    _armClick(item, free)
+    {
+        const spendKind = activationSpendKinds(item.spendActivation ?? item.activation ?? item.hoverData?.action?.activation ?? null).at(-1) ?? null;
+        armCostOption(null, null);
+        armFreeUse(free && FREE_USE_KINDS.has(spendKind) ? this._actor : null);
+    }
+
+    runItem(item, context = undefined, { broadcast = true } = {})
+    {
+        return withClickScope(async () =>
+        {
+            this._armClick(item, isFreeActionHeld());
+
+            if (broadcast && this._tokens?.length > 1 && item.broadcastFn)
+                await this._runOnAllTokens(item, context);
+            else
+                await item.onClick(context);
+        });
     }
 
     openFavoritesColumn()
@@ -530,14 +560,26 @@ export class LancerHUD
         }
 
         // Same categories and title, or a detail popup open: patch the open columns in place.
-        if (!force && this._el && (document.querySelector('.la-hud-popup') || this._canPatch()))
+        if (!force && this._el)
         {
-            const hover = this._captureHover();
-            const kb = this._captureKb();
-            this._patchInPlace();
-            this._restoreKb(kb);
-            this._restoreHover(hover);
-            return;
+            this._itemsMemo = new Map();
+
+            try
+            {
+                if (document.querySelector('.la-hud-popup') || this._canPatch())
+                {
+                    const hover = this._captureHover();
+                    const kb = this._captureKb();
+                    this._patchInPlace();
+                    this._restoreKb(kb);
+                    this._restoreHover(hover);
+                    return;
+                }
+            }
+            finally
+            {
+                this._itemsMemo = null;
+            }
         }
 
         const openPath = this._saveOpenPath();
@@ -751,7 +793,22 @@ export class LancerHUD
             !!token?.inCombat,
             resolvePortraitSrc(this._narrativeMode ? null : token, actor),
             this._narrativeMode ? getModuleSetting('tah.narrativeRosterUuids') : null,
+            this._titleNumber(),
         ]);
+    }
+
+    _titleNumber()
+    {
+        return !this._narrativeMode && (this._tokens?.length ?? 0) <= 1 && this._token ? intelNameView(game.user, this._token).number : null;
+    }
+
+    _itemsOf(cat)
+    {
+        if (!this._itemsMemo)
+            return cat.getItems();
+        if (!this._itemsMemo.has(cat.label))
+            this._itemsMemo.set(cat.label, cat.getItems());
+        return this._itemsMemo.get(cat.label);
     }
 
     _catCount(cat)
@@ -761,7 +818,7 @@ export class LancerHUD
 
         try
         {
-            return this._usableCount(this._sectionView(cat.getItems() ?? []).rows);
+            return this._usableCount(this._sectionView(this._itemsOf(cat) ?? []).rows);
         }
         catch
         {
@@ -844,7 +901,7 @@ export class LancerHUD
             _dispLabel = d.label;
         }
 
-        const nameNumber = !this._narrativeMode && this._tokens.length <= 1 && this._token ? intelNameView(game.user, this._token).number : null;
+        const nameNumber = this._titleNumber();
         const numberHtml = nameNumber ? `<span class="la-name-num">${nameNumber}</span>` : '';
         const titleEl = $(htmlToElement(`<div class="la-hud-token-title"><span class="la-hud-token-name"><span class="la-hud-clip"><span class="la-hud-pan">${escapeHtml(tokenName)}${numberHtml}</span></span></span></div>`));
         const setNarrativeActor = (uuid) => this._setNarrativeActor(uuid);
@@ -1442,7 +1499,7 @@ export class LancerHUD
             _cancelCollapse();
             this._c2Category = null; this._c2AnchorRow = null;
             this._c3SourceItem = null; this._c4SourceItem = null;
-            openSearchResults(c2, collectSearchResults(q, this._categories, favKeyOf), { el: this._el, makeRow: (...rowArgs) => this._makeRow(...rowArgs), token: this._token, animate });
+            openSearchResults(c2, collectSearchResults(q, this._categories, favKeyOf), { el: this._el, makeRow: (...rowArgs) => this._makeRow(...rowArgs), token: this._token, runItem: (item, context) => this.runItem(item, context, { broadcast: false }), animate });
             this._fitCol(c2);
         };
 
@@ -1502,6 +1559,7 @@ export class LancerHUD
                 el: this._el,
                 makeRow: (...rowArgs) => this._makeRow(...rowArgs),
                 token: this._token,
+                runItem: (item, context) => this.runItem(item, context, { broadcast: false }),
                 view: 'favorites',
                 animate,
                 onCtrlRightClick: async (item, row, ev) =>
@@ -1633,7 +1691,7 @@ export class LancerHUD
 
         try
         {
-            return this._hasContent(cat.getItems() ?? []);
+            return this._hasContent(this._itemsOf(cat) ?? []);
         }
         catch
         {
@@ -1924,11 +1982,9 @@ export class LancerHUD
                     });
                 }
 
-                const runAction = async (_event, { free = isFreeActionHeld(), costOption = null } = {}) =>
+                const runAction = (_event, { free = isFreeActionHeld(), costOption = null } = {}) => withClickScope(async () =>
                 {
-                    armCostOption(null, null);
-                    if (spendKind)
-                        armFreeUse(free && FREE_USE_KINDS.has(spendKind) ? this._actor : null);
+                    this._armClick(item, free);
 
                     const useAlt = free && !!item.onAltClick;
                     playUiSound(item.clickSound ?? 'open');
@@ -1960,16 +2016,7 @@ export class LancerHUD
                     const multi = !useAlt && this._tokens.length > 1 && item.broadcastFn;
 
                     if (multi)
-                    {
-                        // Fire primary + every other token concurrently, none awaiting the others.
-                        Promise.resolve(item.onClick(context)).catch(error => console.error('lancer-automations | TAH primary |', error));
-
-                        for (const t of this._tokens.slice(1))
-                        {
-                            Promise.resolve(item.broadcastFn(t, t.actor))
-                                .catch(e => console.error('lancer-automations | TAH broadcast |', e));
-                        }
-                    }
+                        await this._runOnAllTokens(item, context);
                     else
                     {
                         if (item.keepOpen && item.refreshCol4)
@@ -1991,7 +2038,7 @@ export class LancerHUD
                             }
                         }
                     }
-                };
+                });
 
                 row.data('laRunAction', runAction);
                 row.data('laFreeUse', FREE_USE_KINDS.has(spendKind));
@@ -2251,7 +2298,7 @@ export class LancerHUD
             return { item, row, gone: false };
         };
 
-        this._openCol(this._c2, this._c2Category.getItems(), this._c2AnchorRow);
+        this._openCol(this._c2, this._itemsOf(this._c2Category), this._c2AnchorRow);
         this._c2.scrollTop(scrolls[0]);
         if (!c3Open)
             return;

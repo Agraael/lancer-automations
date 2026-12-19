@@ -4,23 +4,20 @@
 </label>{{/if}}
 {{#if isArea}}<h3 class="la-section-header lancer-border-primary">Placed Areas</h3>
 <div class="la-area-modes" data-role="area-modes">
-    <label class="la-card-toggle">
+    <label class="la-card-toggle" title="{{toggles.elevation.hint}}">
         <input type="checkbox" data-role="elevation-aware-toggle" class="la-card-check">
-        <span>Elevation aware</span>
+        <span>{{toggles.elevation.label}}</span>
     </label>
-    {{#if showAutoElev}}<label data-role="auto-elevation-wrap" class="la-card-toggle">
+    {{#if showAutoElev}}<label data-role="auto-elevation-wrap" class="la-card-toggle" title="{{toggles.terrain.hint}}">
         <input type="checkbox" data-role="auto-elevation-toggle" class="la-card-check">
-        <span>Auto elevation</span>
+        <span>{{toggles.terrain.label}}</span>
     </label>{{/if}}
-    <label data-role="propagation-wrap" class="la-card-toggle" title="Area spreads cell-to-cell from its origin; terrain taller than the area blocks the spread">
+    <label data-role="propagation-wrap" class="la-card-toggle" title="{{toggles.spread.hint}}">
         <input type="checkbox" data-role="propagation-toggle" class="la-card-check">
-        <span>Propagation</span>
+        <span>{{toggles.spread.label}}</span>
     </label>
     {{#if showLosToggle}}{{> "modules/lancer-automations/templates/cards/los-toggle.html"}}{{/if}}
-    {{#if showQEHint}}<span class="la-card-key-hint is-first">{{{keys.down}}}/{{{keys.up}}}: shift elevation</span>{{/if}}
-    {{#if showRotateHint}}<span class="la-card-key-hint">Drag: aim</span>{{/if}}
-    {{#if showTiltHint}}<span class="la-card-key-hint">{{{keys.tiltDown}}}/{{{keys.tiltUp}}}: {{{tiltLabel}}}</span>{{/if}}
-    <span class="la-card-key-hint{{#unless showQEHint}} is-first{{/unless}}">{{{keys.sideView}}}: side view</span>
+    {{> "modules/lancer-automations/templates/cards/key-hints.html"}}
 </div>
 <div class="la-placed-areas" data-role="area-list">
     <div class="la-empty-state">No areas placed</div>

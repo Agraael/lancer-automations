@@ -6,7 +6,7 @@ import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, getLAFlags } from '../tools/flag-utils.js';
 import { MODULE_ID, CUSTOM_STATUS_ICON } from '../tools/constants.js';
 import { applyEffectsToTokens, effectStack, roundBadgeColor, statusBadge, isUsageEffect, isCustomStatusEffect } from '../bonuses/flagged-effects.js';
-import { durationFieldsHtml, setupDurationUI, getDurationConfig, createDurationMarks } from '../bonuses/duration-widget.js';
+import { durationFieldsHtml, setupDurationUI, getDurationConfig, createDurationMarks, createSendMarks, buildDuration } from '../bonuses/duration-widget.js';
 import { hasPermanentEntry, remainingRounds } from '../bonuses/duration-clock.js';
 import { isAutoEnabled } from '../fx/statusFX.js';
 import { playUiSound } from './sound.js';
@@ -20,6 +20,9 @@ import { sourceName, remainingTurns, bonusText, bonusTooltipExtras, showStatusTo
 import { v3ConditionLabel } from '../tools/v3-condition.js';
 import { STATUS_GROUP_ORDER, NPC_TIER_IDS, statusGroupKey } from './status-groups.js';
 import { getStoredPresets } from '../bonuses/effect-manager-widgets.js';
+import { updateDocumentRouted, deleteDocumentRouted } from '../socket.js';
+import { EACH_ORIGIN, _emApplyGroups } from '../bonuses/effect-manager-targets.js';
+import { hasExecutorGM } from '../tools/misc-tools.js';
 
 function getBonusDetailStr(/** @type {any} */ bonus)
 {
@@ -60,13 +63,47 @@ export async function confirmPermanentRemoval(label, effects)
     }) === true;
 }
 
-export function setEffectStack(effect, value)
+function canWriteStatuses(actor)
 {
-    return effect.update({ 'flags.statuscounter.value': value, 'flags.statuscounter.visible': value > 1 });
+    if (game.user.isGM || actor?.isOwner || hasExecutorGM())
+        return true;
+
+    ui.notifications.warn(localize('LA.notify.thereMustBeAnActiveGmFor'));
+    return false;
+}
+
+export async function setEffectStack(effect, value)
+{
+    if (!canWriteStatuses(effect.parent))
+        return;
+    await updateDocumentRouted(effect, { 'flags.statuscounter.value': value, 'flags.statuscounter.visible': value > 1 });
+}
+
+export async function deleteStatusEffects(actor, ids)
+{
+    if (!ids.length || !canWriteStatuses(actor))
+        return;
+
+    if (game.user.isGM || actor.isOwner)
+    {
+        await actor.deleteEmbeddedDocuments('ActiveEffect', ids);
+        return;
+    }
+
+    for (const id of ids)
+        await deleteDocumentRouted(actor.effects.get(id));
 }
 
 let _lastSearchQuery = '';
 let _lastDurationLabel = null;
+
+export function statusDurationFor(token)
+{
+    let label = _lastDurationLabel ?? (game.combat ? 'end' : 'indefinite');
+    if (!game.combat && label !== 'permanent')
+        label = 'indefinite';
+    return { ...buildDuration(label, token.id, 1), overrideTurnOriginId: token.id };
+}
 
 const PRESET_KINDS = ['standard', 'custom', 'bonus'];
 
@@ -169,31 +206,126 @@ export class StatusPanel extends HudPanel
     constructor(options)
     {
         super(options);
-        const { token, tokens, incDepth, decDepth, suppressCollapse, extendCollapse } = options;
+        const { token, tokens, incDepth, decDepth, suppressCollapse, extendCollapse, host = null, source = null, marks = true, onPendingChange = null } = options;
         this._tokens           = tokens ?? [token];
         this._incDepth         = incDepth;
         this._decDepth         = decDepth;
         this._suppressCollapse = suppressCollapse;
         this._extendCollapse   = extendCollapse;
+        this._host             = host;
+        this._source           = source;
+        this._marks            = marks;
+        this._onPendingChange  = onPendingChange;
 
         this._subtypePanel = null;
         this._durMarks     = null;
         this._afterRowSync = null;
+        this._pending      = new Map();
+        this._stageOps     = null;
     }
 
-    async _applyWithDuration(status)
+    retarget(tokens)
     {
-        const { duration, originID } = getDurationConfig(this._panel, 'la-sdur');
+        this._tokens = tokens;
+        this._token = tokens[0] ?? null;
+        this._actor = tokens[0]?.actor ?? null;
+
+        if (!tokens.length)
+        {
+            this._durMarks?.destroy();
+            this._durMarks = null;
+        }
+
+        this.open();
+    }
+
+    async _applyWithDuration(status, tokens = this._tokens, config = null)
+    {
+        const { duration, originID, label, turns } = config ?? getDurationConfig(this._panel, 'la-sdur');
+        const turnBased = label === 'start' || label === 'end';
         const customEffect = { name: status.name, icon: status.icon, isCustom: true, ...(status.description ? { description: status.description } : {}) };
-        await applyEffectsToTokens({
-            tokens: this._tokens,
-            effectNames: status.isCustom ? customEffect : status.name,
-            duration: { ...duration, overrideTurnOriginId: originID },
-        });
+
+        for (const group of _emApplyGroups(tokens, originID))
+        {
+            await applyEffectsToTokens({
+                tokens: group.tokens,
+                effectNames: status.isCustom ? customEffect : status.name,
+                duration: turnBased ? { ...buildDuration(label, group.origin, turns), overrideTurnOriginId: group.origin } : duration,
+                source: this._source,
+            });
+        }
+    }
+
+    pendingCount()
+    {
+        return [...this._pending.values()].reduce((sum, entry) => sum + Math.abs(entry.delta), 0);
+    }
+
+    async commitPending()
+    {
+        const entries = [...this._pending.values()];
+        this._pending.clear();
+
+        for (const entry of entries)
+        {
+            for (let step = 0; step < entry.delta; step++)
+                await this._stageOps.addOnce(entry.spec, entry.config);
+
+            for (let step = 0; step < -entry.delta; step++)
+            {
+                if (!await this._stageOps.removeOnce(entry.spec))
+                    break;
+            }
+        }
+    }
+
+    _stage(spec, rowEl, step)
+    {
+        const entry = this._pending.get(spec.key) ?? { spec, delta: 0, config: null };
+        const effects = spec.getEffects();
+        const floor = effects.length ? -effectStack(effects[0]) : 0;
+
+        if (step > 0 && entry.delta <= 0)
+            entry.config = getDurationConfig(this._panel, 'la-sdur');
+
+        entry.spec = spec;
+        entry.delta = Math.max(floor, entry.delta + step);
+
+        if (entry.delta)
+            this._pending.set(spec.key, entry);
+        else
+            this._pending.delete(spec.key);
+
+        this._paintPending(rowEl, spec.key);
+        this._onPendingChange?.(this.pendingCount());
+    }
+
+    _paintPending(rowEl, key)
+    {
+        const entry = this._pending.get(key);
+        const active = !!rowEl.data('active');
+        rowEl.find('.la-status-pending').remove();
+        rowEl.removeClass('la-hud-status-row--pending la-hud-status-row--pending-off');
+
+        if (!entry?.delta)
+        {
+            rowEl.toggleClass('la-hud-status-row--on', active);
+            return;
+        }
+
+        const effects = entry.spec.getEffects();
+        const stack = effects.length ? effectStack(effects[0]) : Number(active);
+        const willBeOn = stack + entry.delta > 0;
+        const shown = active && willBeOn ? entry.delta : !active && entry.delta > 1 ? entry.delta - 1 : 0;
+        rowEl.toggleClass('la-hud-status-row--on', willBeOn).addClass('la-hud-status-row--pending').toggleClass('la-hud-status-row--pending-off', !willBeOn);
+
+        if (shown)
+            rowEl.find('.la-status-marks').append(`<span class="la-status-pending${shown < 0 ? ' la-status-pending--minus' : ''}">${shown > 0 ? '+' : '−'}${Math.abs(shown)}</span>`);
     }
 
     close()
     {
+        this._pending.clear();
         this._suppressCollapse?.(false);
         this._durMarks?.destroy();
         this._durMarks = null;
@@ -215,9 +347,11 @@ export class StatusPanel extends HudPanel
 
         const actor = this._actor;
         const tokens = this._tokens;
+        const paintPending = (rowEl, key) => this._paintPending(rowEl, key);
         this._panel.find('[data-status-id]').each(function()
         {
             refreshTileState($(this), actor, tokens, $(this).attr('data-status-id'));
+            paintPending($(this), $(this).attr('data-status-id'));
         });
         this._afterRowSync?.();
     }
@@ -338,8 +472,56 @@ export class StatusPanel extends HudPanel
             return tooltipEl;
         };
 
+        const addOnce = async (spec, config = null) =>
+        {
+            const effects = spec.getEffects();
+            const missing = this._tokens.filter(token => ![...token.actor.effects].some(spec.matchesOther));
+
+            if (missing.length && missing.length < this._tokens.length)
+                await this._applyWithDuration(spec.applyStatus, missing, config);
+            else if (effects.length === 1)
+                await setEffectStack(effects[0], getStack(effects[0]) + 1);
+            else
+                await this._applyWithDuration(spec.applyStatus, this._tokens, config);
+        };
+
+        const removeOnce = async (spec) =>
+        {
+            const effects = spec.getEffects();
+            const stack = effects.length ? getStack(effects[0]) : 0;
+
+            if (!effects.length)
+                return false;
+
+            if (stack > 1)
+            {
+                await setEffectStack(effects[0], stack - 1);
+                return true;
+            }
+
+            if (!await confirmPermanentRemoval(spec.name, effects))
+                return false;
+            await deleteStatusEffects(actor, [effects[0].id]);
+
+            for (const token of this._tokens.slice(1))
+            {
+                const tokenEff = [...token.actor.effects].find(spec.matchesOther);
+                if (tokenEff)
+                    await deleteStatusEffects(token.actor, [tokenEff.id]);
+            }
+
+            return true;
+        };
+
+        this._stageOps = { addOnce, removeOnce };
+
         const bindStatusRow = (rowEl, spec) =>
         {
+            const pending = this._pending.get(spec.key);
+            if (pending)
+                pending.spec = spec;
+            this._paintPending(rowEl, spec.key);
+
             let tooltipEl = /** @type {any} */ (null);
             let tooltipTimer = null;
             rowEl.on('mouseenter', function()
@@ -375,10 +557,17 @@ export class StatusPanel extends HudPanel
             {
                 playUiSound('toggle');
                 const effects = spec.getEffects();
+                const missing = this._tokens.filter(token => ![...token.actor.effects].some(spec.matchesOther));
 
-                if (effects.length > 1)
+                if (effects.length > 1 && !missing.length)
                 {
                     this._openSubtypeManager(actor, spec.subtypeStatus, effects, rowEl);
+                    return;
+                }
+
+                if (this._host)
+                {
+                    this._stage(spec, rowEl, 1);
                     return;
                 }
 
@@ -386,10 +575,7 @@ export class StatusPanel extends HudPanel
 
                 try
                 {
-                    if (effects.length === 1)
-                        await setEffectStack(effects[0], getStack(effects[0]) + 1);
-                    else
-                        await this._applyWithDuration(spec.applyStatus);
+                    await addOnce(spec);
                     spec.updateRow();
                 }
                 finally
@@ -417,29 +603,20 @@ export class StatusPanel extends HudPanel
                     return;
                 }
 
+                if (this._host)
+                {
+                    this._stage(spec, rowEl, -1);
+                    return;
+                }
+
                 this._incDepth();
 
                 try
                 {
-                    const stack = effects.length ? getStack(effects[0]) : 0;
-
                     if (!effects.length)
                         await this._applyWithDuration(spec.applyStatus);
-                    else if (stack > 1)
-                        await setEffectStack(effects[0], stack - 1);
-                    else
-                    {
-                        if (!await confirmPermanentRemoval(spec.name, effects))
-                            return;
-                        await actor.deleteEmbeddedDocuments('ActiveEffect', [effects[0].id]);
-
-                        for (const token of this._tokens.slice(1))
-                        {
-                            const tokenEff = [...token.actor.effects].find(spec.matchesOther);
-                            if (tokenEff)
-                                await token.actor.deleteEmbeddedDocuments('ActiveEffect', [tokenEff.id]);
-                        }
-                    }
+                    else if (!await removeOnce(spec))
+                        return;
 
                     spec.updateRow();
                 }
@@ -456,7 +633,7 @@ export class StatusPanel extends HudPanel
         const sideRows = [];
 
         searchBar.val(_lastSearchQuery);
-        const durTool = $(durationFieldsHtml('la-sdur', this._token?.id));
+        const durTool = $(durationFieldsHtml('la-sdur', this._token?.id, { each: this._tokens.length > 1 || !!this._host }));
         const durSelect = durTool.find('#la-sdur-duration');
         const defaultDuration = String(durSelect.val());
 
@@ -476,11 +653,23 @@ export class StatusPanel extends HudPanel
 
         const refreshDurMarks = () =>
         {
-            this._durMarks ??= createDurationMarks();
+            if (!this._marks)
+                return;
+
+            this._durMarks ??= this._host ? createSendMarks() : createDurationMarks();
             const label = String(durTool.find('#la-sdur-duration').val());
             const turnBased = label === 'end' || label === 'start';
-            const originToken = turnBased ? (game.canvas?.tokens?.get(String(durTool.find('#la-sdur-origin').val())) ?? null) : null;
-            this._durMarks.update({ targetTokens: this._tokens, originToken });
+            const originValue = String(durTool.find('#la-sdur-origin').val());
+            const each = turnBased && originValue === EACH_ORIGIN;
+            const originToken = turnBased && !each ? (game.canvas?.tokens?.get(originValue) ?? null) : null;
+
+            if (this._host)
+            {
+                this._durMarks.update({ senderToken: this._source, targetTokens: this._tokens, originToken });
+                return;
+            }
+
+            this._durMarks.update({ targetTokens: this._tokens, originToken, originTokens: each ? this._tokens : null });
         };
 
         setupDurationUI(durTool, 'la-sdur', {
@@ -545,11 +734,13 @@ export class StatusPanel extends HudPanel
 
             bindStatusRow(rowEl, {
                 ...lookup,
+                key: status.id,
                 name: statusLabel(status),
                 applyStatus: status,
                 updateRow: () =>
                 {
                     refreshTileState(rowEl, actor, this._tokens, status.id);
+                    this._paintPending(rowEl, status.id);
                     this._afterRowSync?.();
                 },
                 onCtrlRightClick: async () =>
@@ -754,7 +945,7 @@ export class StatusPanel extends HudPanel
 
             try
             {
-                await actor.deleteEmbeddedDocuments('ActiveEffect', allEffects.map(eff => eff.id).filter(id => actor.effects.has(id)));
+                await deleteStatusEffects(actor, allEffects.map(eff => eff.id).filter(id => actor.effects.has(id)));
                 this.syncRows();
             }
             finally
@@ -952,7 +1143,7 @@ export class StatusPanel extends HudPanel
 
                             if (!await confirmPermanentRemoval(bonus.name, [target]))
                                 return;
-                            await actor.deleteEmbeddedDocuments('ActiveEffect', [target.id]);
+                            await deleteStatusEffects(actor, [target.id]);
                             removeRow();
                         }
                         finally
@@ -1074,6 +1265,15 @@ export class StatusPanel extends HudPanel
             ev.stopPropagation();
             extendFade();
         });
+        if (this._host)
+        {
+            panel.addClass('la-hud-status-panel--card').append(searchRow, gridEl);
+            this._host.append(panel);
+            this._panel = panel;
+            applyGridFilter();
+            return;
+        }
+
         leftWrap.append(header, searchRow, gridEl);
         panel.append(leftWrap, rightEl);
 
@@ -1137,7 +1337,7 @@ export class StatusPanel extends HudPanel
                     if (stack > 1)
                         await setEffectStack(liveEff, stack - 1);
                     else
-                        await actor.deleteEmbeddedDocuments('ActiveEffect', [eff.id]);
+                        await deleteStatusEffects(actor, [eff.id]);
                     refresh();
                 });
                 row.find('.la-sub-plus').on('click', async () =>
@@ -1150,7 +1350,7 @@ export class StatusPanel extends HudPanel
                 });
                 row.find('.la-sub-del').on('click', async () =>
                 {
-                    await actor.deleteEmbeddedDocuments('ActiveEffect', [eff.id]);
+                    await deleteStatusEffects(actor, [eff.id]);
                     refresh();
                 });
                 body.append(row);

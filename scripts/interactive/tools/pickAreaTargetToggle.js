@@ -122,12 +122,10 @@ export function seedPlacedAreas(casterToken, areas)
 
 function releasePickerTargets()
 {
-    for (const id of _persistTargetIds)
-    {
-        const token = canvas.tokens.get(id);
-        if (token)
-            token.setTarget(false, { releaseOthers: false });
-    }
+    const release = [..._persistTargetIds].filter(id => canvas.tokens.get(id));
+
+    if (release.length)
+        /** @type {any} */ (canvas.tokens).setTargets(release, { mode: 'release' });
 
     _persistTargetIds.clear();
 }
@@ -165,6 +163,8 @@ export function createAreaReachRules({ casterToken, castRange, pattern, areaRang
         return !!limits && [...result.rangeByCell.values()].some(span => span.bot < limits.bot || span.top - 1 > limits.top);
     };
 
+    const inRangeSets = new Map();
+
     // Red unless the whole shape fits within reach (base range + shape size).
     const colorFor = (result) =>
     {
@@ -172,9 +172,15 @@ export function createAreaReachRules({ casterToken, castRange, pattern, areaRang
             return TG.inRange;
 
         const reach = coneAimReach(castRange, areaRange, result.coneAim);
-        const inRangeSet = getInRangeOffsets(casterToken, reach, { includeSelf: true, elevationAware: false });
+        const casterDoc = casterToken.document;
+        const reachKey = `${casterDoc?.x},${casterDoc?.y},${casterDoc?.elevation},${casterDoc?.width},${casterDoc?.height},${casterDoc?.shape},${reach}`;
 
-        if ([...result.affected].some(cell => !inRangeSet.has(cell)))
+        if (!inRangeSets.has(reachKey))
+            inRangeSets.set(reachKey, getInRangeOffsets(casterToken, reach, { includeSelf: true, elevationAware: false }));
+
+        const inRangeSet = inRangeSets.get(reachKey);
+
+        if ([...result.affected, ...(result.dropped?.keys() ?? [])].some(cell => !inRangeSet.has(cell)))
             return TG.outOfRange;
 
         return startOutOfReach(result) || coneOutOfReach(result) ? TG.outOfRange : TG.inRange;
@@ -284,14 +290,11 @@ export function pickAreaTargetToggle(casterToken = null, opts = {})
             if (result.labelPt)
                 _placedAreas.push({ pattern, areaRange, center: { x: result.labelPt.x, y: result.labelPt.y }, cells: [...result.affected], tokenIds: result.caught.map(token => token.id) });
 
-            for (const token of result.caught)
-            {
-                const already = Array.from(game.user.targets ?? []).some(target => target.id === token.id);
-                if (already)
-                    continue;
-                token.setTarget(true, { releaseOthers: false });
-                _persistTargetIds.add(token.id);
-            }
+            const acquire = result.caught.filter(token => !Array.from(game.user.targets ?? []).some(target => target.id === token.id)).map(token => token.id);
+
+            if (acquire.length)
+                /** @type {any} */ (canvas.tokens).setTargets(acquire, { mode: 'acquire' });
+            acquire.forEach(id => _persistTargetIds.add(id));
         };
 
         const onDispose = () =>

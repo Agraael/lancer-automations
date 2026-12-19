@@ -10,6 +10,7 @@ import { edgeSourceId, getEdgeSamplePoints, getShapeSamplePoints, getTokenVision
 const SETTING_SHADOWS = 'lancerLosTrigShadows';
 const SETTING_QUALITY = 'lancerLosTrigShadowQuality';
 const SETTING_ANIMATION_FPS = 'visionAnimationThrottleFps';
+const SETTING_CENTER_BACKGROUND = 'visionFromEdgeCenterBackground';
 const EDGE_SOURCE_PART = '.la-edge.';
 const RAYS = 480;
 const REFINE_STEPS = 6;
@@ -27,6 +28,7 @@ let _shadeDrawn = false;
 let _jobCounter = 0;
 let _lastRecords = null;
 let _recordsVersion = 0;
+let _dragAudit = null;
 const _entries = new Map();
 const _parkedSources = new Map();
 const _shade = { result: null, inFlight: null, sentState: null, lastSent: -Infinity, timer: null };
@@ -174,7 +176,7 @@ function _shadeViewer(token)
         origins[index * 2] = point.x;
         origins[(index * 2) + 1] = point.y;
     });
-    
+
     const radius = token.vision?.radius ?? 0;
     return {
         eyeHeight,
@@ -283,6 +285,7 @@ function _clearShade()
 
 function _drawShade()
 {
+    const wasShaded = _shadeDrawn;
     _clearShade();
     const result = _shade.result;
     _shadeDrawn = !!result?.shaded;
@@ -299,6 +302,9 @@ function _drawShade()
     }
 
     const visionMask = /** @type {any} */ (canvas.masks)?.vision;
+    // Count only a clean mask that an empty result would mark dirty.
+    if (_dragAudit && !_dragAudit.skipShade && result && !wasShaded && !_shadeDrawn && visionMask?.renderDirty === false)
+        _dragAudit.counts.emptyMaskRequests++;
     if (visionMask)
         visionMask.renderDirty = true;
 }
@@ -333,6 +339,34 @@ function _shapesFromWorker()
 function _withoutSoftEdges()
 {
     this._flags.renderSoftEdges = false;
+}
+
+// Foundry v13 restores renderable on each lighting refresh before firing this hook.
+// Only skip the background draw. The source polygons still feed detection and fog.
+function _useCenterBackground(effects)
+{
+    if (game.release.generation !== 13 || !getModuleSetting(SETTING_CENTER_BACKGROUND))
+        return;
+
+    const stockShader = foundry.canvas.rendering.shaders.BackgroundVisionShader;
+
+    for (const [id, source] of effects.visionSources.entries())
+    {
+        if (!source.active || !id.includes(EDGE_SOURCE_PART))
+            continue;
+
+        const center = source._laRayHolder?.token?.vision;
+        if (!center?.active || center.visionMode !== source.visionMode || source.isBlinded)
+            continue;
+
+        const edgeMesh = source.layers.background?.mesh;
+        const centerMesh = center.layers.background?.mesh;
+
+        if (!edgeMesh?.parent || edgeMesh.parent !== centerMesh?.parent || !centerMesh.renderable || !centerMesh.visible)
+            continue;
+        if (edgeMesh.shader?.constructor === stockShader && centerMesh.shader?.constructor === stockShader)
+            edgeMesh.renderable = false;
+    }
 }
 
 function _parkEdgeSources(entry, fromIndex = 0)
@@ -474,6 +508,8 @@ function _sendJob(entry, state)
     const built = _visionJob(entry.token);
     entry.pendingSamples = built.samples;
     workers.vision.postMessage({ type: 'job', id, viewer: entry.key, part: 'vision', vision: built.job }, [built.job.edges.buffer, built.job.points.buffer, built.job.viewpoints.buffer]);
+    if (_dragAudit?.preview === entry.token)
+        _dragAudit.counts.edgeJobs++;
     entry.inFlight = id;
     entry.sentState = state;
     entry.lastSent = performance.now();
@@ -489,6 +525,8 @@ function _sendShade(viewers, state)
     const id = ++_jobCounter;
     const jobs = viewers.map(token => _shadeViewer(token));
     workers.shade.postMessage({ type: 'job', id, viewer: 'shade', part: 'shade', shade: { viewers: jobs } }, jobs.flatMap(job => [job.walls.buffer, job.origins.buffer]));
+    if (_dragAudit && viewers.includes(_dragAudit.preview))
+        _dragAudit.counts.shadeJobs++;
     _shade.inFlight = id;
     _shade.sentState = state;
     _shade.lastSent = performance.now();
@@ -567,7 +605,10 @@ function _sync()
         }
 
         entry.token = token;
-        entry.wantsEdges = isEdgeVisionEnabled(token.document);
+        const skipEdges = _dragAudit?.skipEdges && _dragAudit.preview === token;
+        entry.wantsEdges = !skipEdges && isEdgeVisionEnabled(token.document);
+        if (skipEdges)
+            entry.inFlight = null;
 
         if (!entry.wantsEdges && entry.sourceCount)
             edgesRemoved = _parkEdgeSources(entry) || edgesRemoved;
@@ -612,10 +653,58 @@ function _sync()
         _entries.delete(key);
     }
 
-    _syncShade(shadeViewers);
+    _syncShade(_dragAudit?.skipShade ? shadeViewers.filter(token => token !== _dragAudit.preview) : shadeViewers);
 
     if (edgesRemoved)
         canvas.perception.update({ refreshVision: true, refreshLighting: true });
+}
+
+// Console comparison for one GM preview. Keep the token's center and other viewers intact.
+export function beginDragVisionAudit(preview)
+{
+    if (_dragAudit || !game.user.isGM || !preview?.isPreview || !canvas.tokens.preview.children.includes(preview))
+        throw new Error('Start one vision comparison on an active GM drag preview.');
+
+    const counts = { edgeJobs: 0, shadeJobs: 0, emptyMaskRequests: 0, pendingSight: 0 };
+    const audit = { preview, skipEdges: false, skipShade: false, counts };
+    _dragAudit = audit;
+
+    const change = (skipEdges, skipShade) =>
+    {
+        if (_dragAudit !== audit || preview.destroyed || !preview.parent)
+            return;
+
+        // A combined shadow job can still include this preview when another viewer stays active.
+        if (audit.skipShade !== skipShade)
+        {
+            _shade.inFlight = null;
+            _shade.sentState = null;
+        }
+
+        audit.skipEdges = skipEdges;
+        audit.skipShade = skipShade;
+        _sync();
+    };
+
+    return {
+        counts: () => ({ ...counts }),
+        change,
+        end()
+        {
+            if (_dragAudit !== audit)
+                return;
+
+            try
+            {
+                if ((audit.skipEdges || audit.skipShade) && canvas?.ready)
+                    change(false, false);
+            }
+            finally
+            {
+                _dragAudit = null;
+            }
+        }
+    };
 }
 
 function _handleResult(event)
@@ -654,6 +743,8 @@ function _handleResult(event)
 
         if (canvas.visibility?.tokenVision)
         {
+            if (_dragAudit?.preview === entry.token && canvas.perception.renderFlags.has('refreshVision'))
+                _dragAudit.counts.pendingSight++;
             canvas.effects.refreshLighting();
             canvas.visibility.refresh();
         }
@@ -664,6 +755,8 @@ function _handleResult(event)
 
 function _reset()
 {
+    _dragAudit = null;
+
     for (const entry of _entries.values())
     {
         if (entry.timer)
@@ -690,6 +783,20 @@ function _refresh()
 
 export function initRayVision()
 {
+    game.settings.register(MODULE_ID, SETTING_CENTER_BACKGROUND, {
+        name: 'LA.settings.visionFromEdgeCenterBackground.name',
+        hint: 'LA.settings.visionFromEdgeCenterBackground.hint',
+        scope: 'client',
+        config: false,
+        type: Boolean,
+        default: false,
+        onChange: () =>
+        {
+            if (canvas?.ready)
+                canvas.perception.update({ refreshLighting: true });
+        }
+    });
+
     game.settings.register(MODULE_ID, SETTING_SHADOWS, {
         name: 'LA.settings.lancerLosTrigShadows.name',
         hint: 'LA.settings.lancerLosTrigShadows.hint',
@@ -720,6 +827,7 @@ export function initRayVision()
         }
     });
 
+    Hooks.on('lightingRefresh', _useCenterBackground);
     Hooks.on('visibilityRefresh', _sync);
     Hooks.on('canvasTearDown', _reset);
     Hooks.on('terrain-height-tools.updateTerrain', () =>

@@ -144,7 +144,7 @@ export function isPhasing(tokenDoc)
 }
 
 import { thtApi, canPassObstructions, restingSurface, footprintSurface } from './movement-utils.js';
-import { groundBandsAtCell } from './ground.js';
+import { groundBandsAtCell, difficultTokenAtCell } from './ground.js';
 import { laTokenGameplayHeight } from '../tools/token-height.js';
 
 // getShapesAtPoint is a polygon point-test and was the flood's dominant cost (~6x/cell). Memoize
@@ -221,6 +221,11 @@ function gaaPenaltyAtCells(tokenDoc, offsets)
     }
 
     return maxPenalty;
+}
+
+function difficultTokenPenaltyAtCells(tokenDoc, offsets)
+{
+    return offsets?.some(cellOffset => difficultTokenAtCell(cellOffset.j, cellOffset.i, tokenDoc?.id)) ? 1 : 0;
 }
 
 // Region difficulty N -> LA additive penalty (N - 1). Warns once on non-integer difficulties.
@@ -945,6 +950,7 @@ export function evalCellStep(tokenDoc, curr, state, ctx)
     {
         const thtPenalty = terrainImmune ? 0 : penaltyFromShapes(newShapes, typeById, nextTokenElev);
         const gaaPenalty = terrainImmune ? 0 : gaaPenaltyAtCells(tokenDoc, cellsForOverlay);
+        const tokenPenalty = terrainImmune ? 0 : difficultTokenPenaltyAtCells(tokenDoc, cellsForOverlay);
         let tmacPenalty = 0;
 
         if (!terrainImmune)
@@ -960,7 +966,7 @@ export function evalCellStep(tokenDoc, curr, state, ctx)
         }
 
         const regionPenalty = terrainImmune ? 0 : regionPenaltyAtCells(tokenDoc, cellsForOverlay, nextTokenElev * sceneDistance, actionKey);
-        penalty = Math.max(thtPenalty, gaaPenalty, tmacPenalty, regionPenalty);
+        penalty = Math.max(thtPenalty, gaaPenalty, tokenPenalty, tmacPenalty, regionPenalty);
         if (footprint.length === 1)
             penaltyCache?.set(penaltyKey, penalty);
     }
@@ -1526,6 +1532,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
                     const destElev = toWp.elevation ?? 0;
                     const thtPenalty = penaltyFromShapes(destShapes, typeById, destElev);
                     const gaaPenalty = gaaPenaltyAtCells(tokenDoc, destFootprint);
+                    const tokenPenalty = difficultTokenPenaltyAtCells(tokenDoc, destFootprint);
                     let tmacPenalty = 0;
 
                     try
@@ -1538,7 +1545,7 @@ function applyLancerCost(tokenDoc, inputWaypoints, result)
                     }
 
                     const regionPenalty = regionPenaltyAtCells(tokenDoc, destFootprint, destElev * sceneDistance);
-                    destPenalty = Math.max(thtPenalty, gaaPenalty, tmacPenalty, regionPenalty);
+                    destPenalty = Math.max(thtPenalty, gaaPenalty, tokenPenalty, tmacPenalty, regionPenalty);
                 }
                 catch
                 {

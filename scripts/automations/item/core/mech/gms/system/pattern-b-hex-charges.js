@@ -64,7 +64,7 @@ export const items = {
                 for (const mine of (triggerData.deployedTokens ?? []))
                 {
                     if (mine?.actor?.system?.type === 'Mine')
-                        await api.setActionOverlay(mine.actor, mine.actor.name, { range: [{ type: "Burst", val: 1 }] });
+                        await api.setActionOverlay(mine.actor, mine.actor.name, { range: [{ type: "Burst", val: 1 }], ignoresLineOfSight: true });
                 }
             }
         }]

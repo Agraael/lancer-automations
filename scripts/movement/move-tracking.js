@@ -40,6 +40,8 @@ Hooks.on('updateToken', (document, change, options, userId) =>
         _moveHistoryCache.delete(document.id);
 });
 
+Hooks.on('deleteToken', document => _moveHistoryCache.delete(document.id));
+
 // Per-mover action stack for chained move/activation sequences. New push wipes that token's previous one.
 /**
  * @typedef {Object} MoveStackFrame

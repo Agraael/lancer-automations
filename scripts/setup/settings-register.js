@@ -892,6 +892,12 @@ export function registerSettings()
         type: Boolean,
         default: false,
     });
+    game.settings.register(MODULE_ID,'playerLoginNotices', {
+        scope: 'world',
+        config: false,
+        type: Boolean,
+        default: true,
+    });
     game.settings.register(MODULE_ID,'scanJournalSource', {
         scope: 'world',
         config: false,

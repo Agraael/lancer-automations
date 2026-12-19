@@ -14,6 +14,7 @@ import {
     addDeployableSpec,
     getDeployableSpecs,
     removeDeployableSpec,
+    getDeployableInfoSync,
 } from './deployables.js';
 import { localize, localizeFormat, escapeHtml as escAttr } from '../tools/string-utils.js';
 import { getActionOverlays, getActionOverlay, setActionOverlay, removeActionOverlay } from './action-overlays.js';
@@ -216,7 +217,7 @@ export function openExtrasDialog(target)
                 range: opts.range ?? '',
                 count: opts.count ?? '',
                 tierGate: showTier ? tierGateControl(opts.tier, `data-uuid="${escAttr(uuid)}"`) : '',
-                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(uuid)}"`),
+                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(uuid)}"`, 38, (actor?.system?.actions ?? []).map((/** @type {any} */ action) => action?.name).filter(Boolean)),
             };
         });
 
@@ -226,6 +227,11 @@ export function openExtrasDialog(target)
         {
             const opts = getExtraDeployableOpts(target, lidEntry.lid) || {};
             const spec = specsByLid.get(lidEntry.lid);
+
+            const ownActions = spec
+                ? (spec.actions ?? []).map((/** @type {any} */ action) => action?.name).filter(Boolean)
+                : (getDeployableInfoSync(lidEntry.lid, isItem ? target.actor : target)?.actions ?? []);
+
             return {
                 key: lidEntry.lid,
                 icon: iconHtml(spec?.img || lidEntry.img || 'icons/svg/hazard.svg', 22),
@@ -234,7 +240,7 @@ export function openExtrasDialog(target)
                 range: opts.range ?? '',
                 count: opts.count ?? '',
                 tierGate: showTier ? tierGateControl(opts.tier, `data-lid="${escAttr(lidEntry.lid)}"`) : '',
-                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(lidEntry.lid)}"`),
+                ownEconomy: ownEconomyControls(opts, `data-key="${escAttr(lidEntry.lid)}"`, 38, ownActions),
             };
         });
 

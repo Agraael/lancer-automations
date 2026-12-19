@@ -216,8 +216,8 @@ export function registerAccDiffTargetButton()
                 return;
             if (!getModuleSetting('clearTargetsAfterRoll'))
                 return;
-            for (const target of [...(game.user.targets ?? [])])
-                target.setTarget(false, { releaseOthers: false });
+            if (game.user.targets?.size)
+                /** @type {any} */ (canvas.tokens).setTargets([]);
         };
 
         for (const flowName of ['WeaponAttackFlow', 'BasicAttackFlow', 'TechAttackFlow'])

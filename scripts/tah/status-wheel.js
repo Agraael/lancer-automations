@@ -6,8 +6,10 @@ import { applyEffectsToTokens, effectStack, roundBadgeColor, statusBadge, isUsag
 import { remainingRounds } from '../bonuses/duration-clock.js';
 import { removeGlobalBonus, removeConstantBonus, getBonusIcon, isBonusRemovalPending, getV3DefenseRows, setItemBonusOff, isItemBonusOff, linkedBonusOf, itemAttachmentOrigin } from '../bonuses/genericBonuses.js';
 import { getBonusConditionLines, getBonusFrequencyLabel, hasLambdaGate } from '../bonuses/bonus-condition.js';
-import { isPermanentEffect, confirmPermanentRemoval, setEffectStack } from './status-panel.js';
+import { isPermanentEffect, confirmPermanentRemoval, setEffectStack, statusDurationFor, deleteStatusEffects } from './status-panel.js';
 import { effectTooltipData, bonusText, bonusTooltipExtras, showStatusTooltip, moveStatusTooltip, remainingTurns, sourceName, statusConfigText } from '../bonuses/status-tooltip.js';
+import { openApplyStatusCard } from '../interactive/apply-status-card.js';
+import { lastCursor } from './cursor-menu.js';
 
 import { MODULE_ID } from '../tools/constants.js';
 import { localize } from '../tools/string-utils.js';
@@ -89,7 +91,7 @@ function entryRank(entry)
  * Starred statuses show whether applied or not. Custom statuses and bonuses have no starred
  * list, so they only appear while applied.
  */
-function collectEntries(actor)
+function collectEntries(actor, { bonuses = true } = {})
 {
     const favorites = statusFavorites();
     const entries = [];
@@ -134,7 +136,7 @@ function collectEntries(actor)
     // A global bonus whose linked effect already sits on the ring would show twice.
     const ringEffects = entries.flatMap(entry => entry.effects);
 
-    for (const bonus of /** @type {any[]} */ (getLAFlag(actor,'global_bonuses') || []))
+    for (const bonus of /** @type {any[]} */ (bonuses ? getLAFlag(actor,'global_bonuses') || [] : []))
     {
         if (isBonusRemovalPending(actor, bonus.id) || ringEffects.some(effect => getLAFlag(effect, 'linkedBonusId') === bonus.id))
             continue;
@@ -199,17 +201,14 @@ function isBonusEntry(entry)
 
 async function applyStatus(tokens, entry)
 {
-    if (entry.kind === 'custom')
-    {
-        const api = /** @type {any} */ (game.modules.get('temporary-custom-statuses'))?.api;
-        if (!api)
-            return;
-        for (const token of tokens)
-            await api.addStatus(token.actor, entry.name, entry.icon, 1);
-        return;
-    }
+    const effectNames = entry.kind === 'custom' ? { name: entry.name, icon: entry.icon, isCustom: true } : entry.status.name;
+    const controlled = canvas.tokens?.controlled ?? [];
 
-    await applyEffectsToTokens({ tokens, effectNames: entry.status.name });
+    for (const token of tokens)
+    {
+        const source = controlled.includes(token) ? null : controlled[0] ?? null;
+        await applyEffectsToTokens({ tokens: [token], effectNames, duration: statusDurationFor(token), source });
+    }
 }
 
 // Acts on every effect carrying the status: the subtype manager stays a status panel affair.
@@ -225,7 +224,7 @@ async function clearStatus(tokens, entry)
             : effectsForStatus(token.actor, entry.status.id);
 
         if (effects.length)
-            await token.actor.deleteEmbeddedDocuments('ActiveEffect', effects.map(effect => effect.id));
+            await deleteStatusEffects(token.actor, effects.map(effect => effect.id));
     }
 }
 
@@ -252,7 +251,7 @@ async function unwindStatus(tokens, entry)
 
         if (!await confirmPermanentRemoval(entry.name, [last]))
             continue;
-        await token.actor.deleteEmbeddedDocuments('ActiveEffect', [last.id]);
+        await deleteStatusEffects(token.actor, [last.id]);
     }
 }
 
@@ -456,8 +455,37 @@ function buildWheelItem(entry, tokens)
 function wheelItems(token, page = 1)
 {
     const tokens = [token];
-    const entries = page === 2 ? constantEntries(token.actor) : collectEntries(token.actor);
-    return entries.map(entry => buildWheelItem(entry, tokens));
+    const owned = !!token.actor.isOwner;
+
+    if (page === 2 && !owned)
+        return [];
+
+    const entries = page === 2 ? constantEntries(token.actor) : collectEntries(token.actor, { bonuses: owned });
+    const items = entries.map(entry => buildWheelItem(entry, tokens));
+
+    if (page === 1)
+        items.push(allStatusesItem(token));
+    return items;
+}
+
+function allStatusesItem(token = null)
+{
+    return {
+        key: 'all-statuses',
+        title: localize('LA.applyStatus.allStatuses'),
+        current: false,
+        buildContent: (el) =>
+        {
+            el.classList.add('lancer-sw-btn', 'lancer-sw-btn--all');
+            el.innerHTML = laHudRenderIcon('fas fa-plus', ICON_SIZE);
+        },
+        onSelect: () =>
+        {
+            if (token)
+                token.setTarget(true, { releaseOthers: true });
+            openApplyStatusCard({ source: canvas.tokens?.controlled?.[0] ?? null });
+        },
+    };
 }
 
 function switchPage(page, token)
@@ -509,9 +537,14 @@ export function toggleStatusWheel()
         return;
     }
 
-    const token = canvas.tokens?.controlled?.[0] ?? null;
+    const token = canvas.tokens?.hover ?? canvas.tokens?.controlled?.[0] ?? null;
+
     if (!token?.actor)
+    {
+        _openToken = null;
+        openRadialWheel({ anchor: lastCursor(), rootClass: 'lancer-status-wheel', showLabel: true, items: [allStatusesItem()], onClose: () => hideTip() });
         return;
+    }
 
     const statusItems = wheelItems(token, 1);
     const constantItems = wheelItems(token, 2);
@@ -526,7 +559,8 @@ export function toggleStatusWheel()
     _page = statusItems.length ? 1 : 2;
     _openToken = token;
     openRadialWheel({
-        token,
+        token: null,
+        anchor: lastCursor(),
         rootClass: 'lancer-status-wheel',
         showLabel: true,
         pageCount: _pageCount,
@@ -572,8 +606,6 @@ Hooks.once('init', () =>
         onDown: () =>
         {
             if (/** @type {any} */ (canvas.tokens)?._draggedToken)
-                return false;
-            if (!canvas.tokens?.controlled?.length)
                 return false;
             toggleStatusWheel();
             return true;

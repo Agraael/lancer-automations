@@ -20,6 +20,7 @@ function friendlyMechAsSquad()
 
 const _canonical = new Map();
 const _writeChains = new Map();
+const _pendingWrites = new Map();
 const _entryKeys = new WeakMap();
 const _decodedFlags = new WeakMap();
 
@@ -62,9 +63,19 @@ function _assignEntryKeys(telemetry)
     }
 }
 
+const _encodedEvents = new WeakMap();
+
 function _wholeValue(event)
 {
-    return [JSON.parse(JSON.stringify(event))];
+    let encoded = _encodedEvents.get(event);
+
+    if (!encoded)
+    {
+        encoded = [JSON.parse(JSON.stringify(event))];
+        _encodedEvents.set(event, encoded);
+    }
+
+    return encoded;
 }
 
 function _encodeTelemetry(telemetry, prev)
@@ -156,7 +167,7 @@ export function getTelemetry(combat)
 // Writers mutate one stable per-combat object; Foundry re-clones the flag on every update, so we never persist a re-read clone.
 function _writable(combat)
 {
-    if (!combat?.id)
+    if (!combat?.id || !game.combats?.has(combat.id))
         return null;
 
     if (!_canonical.has(combat.id))
@@ -171,16 +182,27 @@ function _writable(combat)
 
 function _enqueueWrite(combat)
 {
-    const telemetry = combat?.id ? _canonical.get(combat.id) : null;
-    if (!telemetry)
+    const combatId = combat?.id;
+    if (!combatId || !_canonical.has(combatId))
         return Promise.resolve();
 
-    const prev = _writeChains.get(combat.id) ?? Promise.resolve();
+    const pending = _pendingWrites.get(combatId);
+    if (pending)
+        return pending;
 
-    const next = prev.then(() => setLAFlag(combat,FLAG_TELEMETRY, _encodeTelemetry(telemetry, getLAFlag(combat,FLAG_TELEMETRY))))
-        .catch(error => console.error('lancer-automations | telemetry write failed:', error));
+    const prev = _writeChains.get(combatId) ?? Promise.resolve();
 
-    _writeChains.set(combat.id, next);
+    const next = prev.then(() =>
+    {
+        _pendingWrites.delete(combatId);
+        const telemetry = _canonical.get(combatId);
+        if (!telemetry || !game.combats?.has(combatId))
+            return undefined;
+        return setLAFlag(combat, FLAG_TELEMETRY, _encodeTelemetry(telemetry, getLAFlag(combat, FLAG_TELEMETRY)), { render: false });
+    }).catch(error => console.error('lancer-automations | telemetry write failed:', error));
+
+    _pendingWrites.set(combatId, next);
+    _writeChains.set(combatId, next);
     return next;
 }
 
@@ -195,6 +217,7 @@ export function mutateTelemetry(combat, mutate)
 export function forgetCombat(combatId)
 {
     _writeChains.delete(combatId);
+    _pendingWrites.delete(combatId);
     _canonical.delete(combatId);
 }
 

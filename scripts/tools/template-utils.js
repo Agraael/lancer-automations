@@ -183,6 +183,7 @@ const SYNC_TEMPLATES = [
     'detail/core-system.html',
     'cards/info-card.html',
     'cards/los-toggle.html',
+    'cards/key-hints.html',
     'cards/choose-token.html',
     'cards/place-token.html',
     'cards/lists.html',

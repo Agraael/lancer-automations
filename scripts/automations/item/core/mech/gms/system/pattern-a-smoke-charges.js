@@ -71,7 +71,7 @@ export const items = {
                         continue;
 
                     await api.addActorFlags(mine.actor, { mineDetectionDisposition: "FRIENDLY", mineFxDisabled: true });
-                    await api.setActionOverlay(mine.actor, mine.actor.name, { range: [{ type: "Burst", val: 3 }] });
+                    await api.setActionOverlay(mine.actor, mine.actor.name, { range: [{ type: "Burst", val: 3 }], ignoresLineOfSight: true });
                 }
             }
         }]

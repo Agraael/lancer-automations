@@ -22,9 +22,19 @@ Lancer Automations has its own token and canvas ruler, built around Lancer's spe
 
 While you drag a token, the ruler shows the **movement cost** and colors the path by **speed tier**: standard, boost, and over-boost (mechs with Overcharge, or NPCs with Limitless). Free and forced moves get their own colors. All five colors are set in **Ruler Colors**, in the **Colors** tab.
 
-Each waypoint label shows the running cost, the delta from your last click, an ↑/↓ elevation change, and a ⚠ marker on cells that cross difficult terrain. **Per-step Ruler Path** (`rulerPerStepRender`, on by default) draws the path through each grid cell instead of a straight line.
+Each waypoint label shows:
 
-Status effects shape the tiers: **prone** halves speed, **slow** removes boost and over-boost, and **stunned**, **immobilized**, **shut down**, **down and out** or **dazed** stop movement entirely.
+- the running cost and the delta from your last click,
+- an ↑/↓ elevation change,
+- a ⚠ marker on cells that cross difficult terrain.
+
+**Per-step Ruler Path** (`rulerPerStepRender`, on by default) draws the path through each grid cell instead of a straight line.
+
+Status effects shape the tiers:
+
+- **Prone** halves speed.
+- **Slow** removes boost and over-boost.
+- **Stunned**, **immobilized**, **shut down**, **down and out** or **dazed** stop movement entirely.
 
 <br clear="right"/>
 
@@ -63,9 +73,9 @@ It only applies in Ground mode. These always climb:
 
 **Step Over Low Walls** and the **No Step-over** toggles are both in **Ruler & Measures → Lancer Automations Ruler**.
 
-Elevation also feeds combat range checks (overwatch, engagement, range) through **Count Elevation in Combat Distance** (`count3DDistance`, on by default), in **Combat & Movement → Movement & Boost**.
+### Difficult terrain
 
-The ruler works with my forks of [Grid-Aware Auras](https://github.com/Agraael/FoundryVTT-Grid-Aware-Auras) and [Terrain Height Tools](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools), plus my [TemplateMacro](https://github.com/Agraael/templatemacro): set difficult terrain by painting it with THT, dropping a GAA aura, or placing a TemplateMacro zone, and the ruler adds the penalty as you cross it.
+The ruler works with my forks of [Grid-Aware Auras](https://github.com/Agraael/FoundryVTT-Grid-Aware-Auras) and [Terrain Height Tools](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools), plus my [TemplateMacro](https://github.com/Agraael/templatemacro). Set difficult terrain by painting it with THT, dropping a GAA aura, or placing a TemplateMacro zone, and the ruler adds the penalty as you cross it.
 
 <img src="../vid/mv-difficult-terrain.gif" width="70%"/>
 
@@ -89,6 +99,8 @@ Press **Z** to swap them for the session. The badge on the last waypoint shows w
 - **One token**: **Disable Auto-elevation from Terrain** in its Token Config **L.A** tab, or Terrain Height Tools' own `ignoreAutoElevation`.
 
 **Auto-insert Climb Waypoints** (`enableClimbWaypoints`, on by default) splits the path with `climb` steps wherever terrain height changes, so the cost is counted at each climb. Fly only splits where it rises.
+
+Elevation also feeds combat range checks (overwatch, engagement, range) through **Count Elevation in Combat Distance** (`count3DDistance`, on by default), in **Combat & Movement → Movement & Boost**.
 
 <br clear="right"/>
 
@@ -150,6 +162,8 @@ A keyboard move in combat gets a **Manual Move** chip on the action tape. It spe
 History clears on combat start. Two extra world settings clear it at the end of each turn (`historyClearOnTurn`) or the start of each round (`historyClearOnRound`). Neither has a UI row, so set them from the console with `game.settings.set('lancer-automations', 'historyClearOnTurn', true)`.
 
 <br clear="right"/>
+
+---
 
 ## Notable options
 

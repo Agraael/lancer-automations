@@ -251,14 +251,27 @@ function _skimsVertex(origin, dest, edge, vx, vy, record)
 
     const thisFar = Math.hypot(edge.a.x - vx, edge.a.y - vy) <= Math.hypot(edge.b.x - vx, edge.b.y - vy) ? edge.b : edge.a;
     let otherFar = null;
+    let fallbackFar = null;
 
     for (const neighbor of neighbors)
     {
         if (neighbor.edge === edge)
             continue;
-        otherFar = Math.hypot(neighbor.edge.a.x - vx, neighbor.edge.a.y - vy) <= Math.hypot(neighbor.edge.b.x - vx, neighbor.edge.b.y - vy) ? neighbor.edge.b : neighbor.edge.a;
-        break;
+
+        const far = Math.hypot(neighbor.edge.a.x - vx, neighbor.edge.a.y - vy) <= Math.hypot(neighbor.edge.b.x - vx, neighbor.edge.b.y - vy) ? neighbor.edge.b : neighbor.edge.a;
+        if (Math.hypot(far.x - thisFar.x, far.y - thisFar.y) < 0.5)
+            continue;
+
+        if (record && neighbor.polyId === record.polyId)
+        {
+            otherFar = far;
+            break;
+        }
+
+        fallbackFar ??= far;
     }
+
+    otherFar ??= fallbackFar;
 
     if (!otherFar)
         return 0;

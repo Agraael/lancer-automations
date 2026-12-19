@@ -18,6 +18,13 @@ export const items = {
                         await api.setLAFlag(doc, key, value);
                 }
             }
+        }, {
+            ...api.presets.setup(),
+            onInit: async function (token, item, api)
+            {
+                for (const lid of item.system?.deployables ?? [])
+                    await api.setExtraDeployableOpts(item, lid, { activationAction: false });
+            }
         }]
     },
 };

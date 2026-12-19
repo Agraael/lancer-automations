@@ -13,6 +13,7 @@
     justify-content: center;
     align-items: flex-start;
     width: 100%;
+    contain: inline-size;
     margin-top: 10px;
     pointer-events: none;
     color: #efefef;
@@ -464,7 +465,6 @@ body.crlngn-ui.crlngn-scene-nav #la-carousel {
     gap: 3px;
     width: calc(var(--lac-size) * 1.25);
     pointer-events: all;
-    z-index: calc(60 - max(var(--j, 0) - var(--peak, 0), var(--peak, 0) - var(--j, 0)));
     clip-path: inset(-8px);
     transition: width 0.2s ease-in-out, transform 0.15s ease-out, clip-path var(--lac-slide) ease-out;
 }
@@ -533,7 +533,7 @@ body.crlngn-ui.crlngn-scene-nav #la-carousel {
 }
 
 #la-carousel .lac-slot:hover {
-    z-index: 100;
+    z-index: 100 !important;
     transform: translateY(-6px) scale(1.04);
 }
 

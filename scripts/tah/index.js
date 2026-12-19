@@ -24,14 +24,17 @@ function enabled()
 }
 
 /** True if actor is any bound token's actor OR its linked pilot. */
-function isRelevantActor(actorId)
+function isRelevantActor(actor)
 {
-    if (hud._actor?.id === actorId)
+    const uuid = actor?.uuid;
+    if (!uuid)
+        return false;
+    if (hud._actor?.uuid === uuid)
         return true;
     return (hud._tokens ?? []).some(token =>
-        token.actor?.id === actorId ||
-        resolvePilot(token)?.id === actorId ||
-        deployableOwnerToken(token)?.actor?.id === actorId
+        token.actor?.uuid === uuid ||
+        resolvePilot(token)?.uuid === uuid ||
+        deployableOwnerToken(token)?.actor?.uuid === uuid
     );
 }
 
@@ -709,7 +712,7 @@ Hooks.on('updateActor', (actor, change) =>
 {
     if (!enabled())
         return;
-    if (!isRelevantActor(actor.id))
+    if (!isRelevantActor(actor))
         return;
     if (getLAFlags(change)?.lockedActions !== undefined || getLAFlags(change)?.perFreqSub !== undefined || change?.system?.core_energy !== undefined)
     {
@@ -728,14 +731,14 @@ for (const hookName of ['updateItem', 'createItem', 'deleteItem', 'createActiveE
     {
         if (!enabled())
             return;
-        if (isRelevantActor(doc.parent?.id))
+        if (isRelevantActor(doc.parent))
             hud.scheduleRefresh();
     });
 }
 
 Hooks.on('updateActiveEffect', (effect, change) =>
 {
-    if (!enabled() || !isRelevantActor(effect.parent?.id))
+    if (!enabled() || !isRelevantActor(effect.parent))
         return;
 
     hud._updateEffectStrip();
@@ -778,7 +781,20 @@ Hooks.on('updateToken', (tokenDoc, change) =>
     const ownerId = deployableOwnerToken(tokenDoc)?.document?.id;
     if (ownerId && (hud._tokens ?? []).some(token => token.id === ownerId))
         hud._updateActionTape?.();
+
+    const numbering = 'hidden' in change || 'name' in change || foundry.utils.hasProperty(change, `flags.${MODULE_ID}.nameNumber`);
+    if (numbering && hud._token && ('name' in change || tokenDoc.name === hud._token.document?.name))
+        hud.scheduleRefresh();
 });
+
+for (const hook of ['createToken', 'deleteToken'])
+{
+    Hooks.on(hook, (tokenDoc) =>
+    {
+        if (enabled() && hud._token && tokenDoc.name === hud._token.document?.name)
+            hud.scheduleRefresh();
+    });
+}
 
 Hooks.on('updateCombat', (combat, change) =>
 {
@@ -804,7 +820,7 @@ Hooks.on('updateCombatant', (combatant, change) =>
     const keys = Object.keys(foundry.utils.flattenObject(change ?? {})).filter(key => key !== '_id');
     const tapeOnly = keys.length > 0 && keys.every(key => key === TAPE_FLAG_PATH || key.startsWith(`${TAPE_FLAG_PATH}.`) || key === `flags.${MODULE_ID}.-=actionTape`);
 
-    if (isRelevantActor(combatant.actorId) && !tapeOnly)
+    if (isRelevantActor(combatant.actor) && !tapeOnly)
         hud.scheduleRefresh();
 });
 
@@ -908,15 +924,6 @@ Hooks.on('forceUpdateTokenActionHud', (options) =>
         return;
     if (hud._token || hud._narrativeMode)
         hud.refresh({ force: !options?.patch });
-});
-
-// Tape-only repaint: the flag write lands on the combatant, and a full refresh would close the columns.
-Hooks.on('updateCombatant', (combatant) =>
-{
-    if (!enabled() || !hud?._token)
-        return;
-    if (combatant.tokenId === (hud._token.document?.id ?? hud._token.id) || combatant.tokenId === deployableOwnerToken(hud._token)?.document?.id)
-        hud._updateActionTape();
 });
 
 // Knob-only repaint: a full refresh would close/reopen the columns (and is suppressed mid-toggle anyway).

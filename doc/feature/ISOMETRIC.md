@@ -22,7 +22,7 @@ Lancer Automations puts its own overlays (stat bars, labels, target reticle, etc
 
 ## Terrain-follow elevation animation
 
-**Follow Terrain Elevation During Animation** (**`iso.elevationAnimation`**) - as a token moves over Terrain Height Tools terrain, its sprite rises and falls to follow the ground. **Isometric Perspective only** (not grape_juice-isometrics).
+**Follow Terrain Elevation During Animation** (**`iso.elevationAnimation`**): as a token moves over Terrain Height Tools terrain, its sprite rises and falls to follow the ground. **Isometric Perspective only** (not grape_juice-isometrics).
 
 ---
 

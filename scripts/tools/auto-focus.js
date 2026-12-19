@@ -184,9 +184,16 @@ export function registerCardFocusFlags()
         {
             const { focusKind, tokens } = resolveFocus(state);
             const tokenIds = [...new Set(tokens.map(token => token?.id).filter(Boolean))];
+            const actorId = state.actor?.id ?? null;
 
             const hookId = tokenIds.length > 0
-                ? Hooks.on('preCreateChatMessage', message => message.updateSource({ 'flags.lancer-automations.focus': { kind: focusKind, tokenIds } }))
+                ? Hooks.on('preCreateChatMessage', (message) =>
+                {
+                    if (actorId && message.speaker?.actor !== actorId)
+                        return;
+                    message.updateSource({ 'flags.lancer-automations.focus': { kind: focusKind, tokenIds } });
+                    Hooks.off('preCreateChatMessage', hookId);
+                })
                 : null;
 
             try

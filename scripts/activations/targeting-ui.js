@@ -206,7 +206,7 @@ function areaHint(pattern)
     const keyLabel = (id) => (firstKeyFor(id) || '').replace(/^Key/, '');
     const tiltHint = pattern === 'line' || pattern === 'cone' ? ` · ${keyLabel('lineTiltDown')}/${keyLabel('lineTiltUp')}: ${pattern === 'cone' ? 'down/up' : 'tilt'}` : '';
     const aimHint = pattern === 'cone' || pattern === 'line' ? 'Drag: aim · ' : '';
-    return `${aimHint}⇧ stack shapes · ${keyLabel('elevationDown')}/${keyLabel('elevationUp')}: elevation${tiltHint} · ${keyLabel('toggleSideView')}: side view · Right-click / Esc cancels`;
+    return `${aimHint}⇧ stack shapes · ${keyLabel('elevationDown')}/${keyLabel('elevationUp')}: elevation${tiltHint} · ${keyLabel('resetShape')}: reset · ${keyLabel('toggleSideView')}: side view · Right-click / Esc cancels`;
 }
 
 function toggleRowHtml(weapon)

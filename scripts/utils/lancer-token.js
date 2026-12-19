@@ -159,6 +159,13 @@ export function hasTurnAvailable(tokenOrActor)
     return combatant?.activations?.value ?? 0;
 }
 
+export async function endRemovedTurn(combat, combatantIds)
+{
+    const current = combat?.combatant;
+    if (current && combatantIds.includes(current.id))
+        await combat.deactivateCombatant(current.id);
+}
+
 // Visibility for "do I render UI over this token". GM bypasses hidden flag.
 export function isTokenVisible(token)
 {

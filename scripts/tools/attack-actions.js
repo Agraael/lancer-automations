@@ -10,8 +10,14 @@ import { consumeAction, spendReactionForTape, activationSpendKind } from "./acti
 import { weaponSizeLevel } from "../tah/item-helpers.js";
 import { beginWeaponAttackFlow, executeBasicAttack } from "./misc-tools.js";
 import { fireChain, orderMount } from "./fire-chain.js";
+import { itemAllTags } from "../combat/per-frequency-tags.js";
 
-async function spendUnlessFree(actor, name, activation)
+export function isSidearmWeapon(weapon)
+{
+    return itemAllTags(weapon).some(tag => tag?.lid === 'tg_sidearm');
+}
+
+export async function spendUnlessFree(actor, name, activation)
 {
     if (claimFreeUse(actor))
         return { free: true, tracker: null, activation };
@@ -225,14 +231,15 @@ export async function executeFight(actorOrToken, bypassWeapon = null)
         return;
 
     const tapeId = foundry.utils.randomID();
+    const fightCost = isSidearmWeapon(weapon) ? 'Quick' : 'Full';
 
     if (sourceToken)
     {
         queueActionFx(() => playFightFX(sourceToken), sourceToken, 'fight');
-        Hooks.callAll('lancer-automations.battelog.action', { token: sourceToken, name: 'FIGHT', actionType: peekCostOption(actor, 'Fight')?.cost ?? 'Full', tapeId });
+        Hooks.callAll('lancer-automations.battelog.action', { token: sourceToken, name: 'FIGHT', actionType: peekCostOption(actor, 'Fight')?.cost ?? fightCost, tapeId });
     }
 
-    const { free, tracker, activation, costSpent } = await spendUnlessFree(actor, 'Fight', 'Full');
+    const { free, tracker, activation, costSpent } = await spendUnlessFree(actor, 'Fight', fightCost);
     if (sourceToken)
         await recordAction(sourceToken, { id: tapeId, name: 'Fight', activation, icon: 'modules/lancer-automations/icons/crossed-slashes.svg', tracker, costSpent, ...(free ? { type: 'free' } : {}) });
     await beginWeaponAttackFlow(weapon, {}, { tapeAnchor: tapeId });

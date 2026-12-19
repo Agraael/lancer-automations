@@ -9,6 +9,7 @@ import { startChoiceCard, cancelChoiceCardByKey } from '../interactive/network.j
 import { mountPickChoices } from '../interactive/combat.js';
 import { getActivationIcon, weaponSkirmishable, getInvadeOptions } from '../tools/misc-tools.js';
 import { chooseInvadePerTarget } from '../interactive/invade-card.js';
+import { openApplyStatusCard } from '../interactive/apply-status-card.js';
 import { getCornerStack } from '../tools/corner-stack.js';
 import { MODULE_ID } from '../tools/constants.js';
 import { carouselPreview, fitCarouselPreview } from '../carousel/carousel.js';
@@ -602,6 +603,40 @@ function openInvade(handle)
     });
 }
 
+function openApplyStatus(handle)
+{
+    const subject = subjectToken();
+    if (!subject)
+        return;
+
+    handle.ready = new Promise((resolve) =>
+    {
+        openApplyStatusCard({
+            source: subject,
+            preview: {
+                tokens: [subject],
+                onReady: (pick) =>
+                {
+                    if (card !== handle)
+                    {
+                        pick.finish(null);
+                        resolve();
+                        return;
+                    }
+
+                    pick.element.addClass(CARD_CLASS);
+                    handle.close = () => pick.finish(null);
+                    resolve();
+                },
+            },
+        }).finally(() =>
+        {
+            forget(handle);
+            resolve();
+        });
+    });
+}
+
 const CARD_KINDS = {
     arrival: { open: handle => openPick(handle, arrivalCard()) },
     skirmish: { open: handle => openPick(handle, skirmishCard()) },
@@ -612,6 +647,7 @@ const CARD_KINDS = {
     invade: { open: openInvade },
     boost: { open: handle => openChoice(handle, boostCard()) },
     hide: { open: handle => openPick(handle, hideCard()) },
+    'apply-status': { open: openApplyStatus },
 };
 
 function laneDemo(hidden = false)

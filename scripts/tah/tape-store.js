@@ -12,7 +12,7 @@ async function applyNow(combatant, op)
     if (op?.kind === 'append' && op.entry)
     {
         entries.push(op.entry);
-        await setLAFlag(combatant, TAPE_FLAG, entries.slice(-MAX_ENTRIES));
+        await setLAFlag(combatant, TAPE_FLAG, entries.slice(-MAX_ENTRIES), { render: false });
         return op.entry;
     }
 
@@ -29,7 +29,7 @@ async function applyNow(combatant, op)
             : (op.data?.tracker ?? current.tracker);
 
         entries[at] = { ...current, ...op.data, ...(tracker ? { tracker } : {}) };
-        await setLAFlag(combatant, TAPE_FLAG, entries);
+        await setLAFlag(combatant, TAPE_FLAG, entries, { render: false });
         return entries[at];
     }
 
@@ -40,7 +40,7 @@ async function applyNow(combatant, op)
             return null;
 
         const [removed] = entries.splice(at, 1);
-        await setLAFlag(combatant, TAPE_FLAG, entries);
+        await setLAFlag(combatant, TAPE_FLAG, entries, { render: false });
         return removed;
     }
 
@@ -54,5 +54,13 @@ export function applyTapeOp(combatant, op)
         .then(() => applyNow(combatant, op));
 
     _queues.set(combatant.id, queued);
+
+    const prune = () =>
+    {
+        if (_queues.get(combatant.id) === queued)
+            _queues.delete(combatant.id);
+    };
+
+    queued.then(prune, prune);
     return queued;
 }

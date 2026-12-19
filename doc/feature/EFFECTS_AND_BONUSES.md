@@ -25,7 +25,7 @@ Its tabs:
 
 ## Standard tab
 
-<img align="right" src="../img/em-standard.png" width="55%"/>
+<img align="right" src="../img/em-standard.png" width="45%"/>
 
 Pick a status from the searchable grid and apply it with:
 
@@ -46,7 +46,7 @@ Hover a status for its description. Save common setups as **presets** from the b
 
 ## Custom tab
 
-<img align="right" src="../img/em-custom.png" width="55%"/>
+<img align="right" src="../img/em-custom.png" width="45%"/>
 
 This tab appears only when the **Temporary Custom Statuses** module is active, as the front-end for its custom statuses. Make an effect with any name, icon, stack count, duration, and active-effect changes (a JSON array of stat changes).
 
@@ -74,7 +74,7 @@ For anything the filters can't express, write a short **evaluate function** that
 
 ## Bonuses
 
-<img align="right" src="../img/em-bonus-tab.png" width="55%"/>
+<img align="right" src="../img/em-bonus-tab.png" width="45%"/>
 
 Bonuses apply mechanical changes to Lancer's roll flows. They persist in one of three ways:
 
@@ -93,7 +93,7 @@ Full API (every type, immunity queries, flow injection) is in [Effects API](../A
 | Type | What it does |
 |------|--------------|
 | **Roll (Acc/Diff)** | Add accuracy or difficulty dice, or a flat modifier, to matching rolls (attacks, checks, saves). |
-| **Damage** | Bonus (default): add extra rows in the Bonus Damage section, per-target or global. Add: append rows to the weapon's Base Damage. Replace: substitute the weapon's Base Damage with a new set. Change Type: remap damage types (per-type from -> to, or a catch-all "All -> X"). Add, Replace, and Change Type are actor-wide only. |
+| **Damage** | **Bonus** (default): add extra rows in the Bonus Damage section, per-target or global.<br>**Add**: append rows to the weapon's Base Damage.<br>**Replace**: substitute the weapon's Base Damage with a new set.<br>**Change Type**: remap damage types (per-type from -> to, or a catch-all "All -> X").<br>Add, Replace, and Change Type are actor-wide only. |
 | **Stat** | Change an actor stat: HP, Heat, Armor, Speed, Evasion, etc. Modes: Add (delta) or Replace (set to `val`). |
 | **Tag** | Add, increment, override, or remove a weapon tag (Accurate, Overkill, ...). |
 | **Range** | Change a weapon's ranges (Range, Threat, Blast, Burst, Cone, Line). |
@@ -119,27 +119,29 @@ Subtype lists per type are in [`addGlobalBonus`](../API_EFFECTS.md#addGlobalBonu
 - **Condition / Apply-to-condition functions**: short synchronous JS gates: whether the bonus applies at all, or whether it applies to one specific target.
 - **Consumption**: the same trigger system as effects above, to deplete charges on events.
 
-Immunity, resistance and vulnerability bonuses take these filters too, and the dialog shows a different set per immunity subtype:
+**Immunity, resistance and vulnerability** bonuses take these filters too, with a different set per immunity subtype:
 
 - Resistance, vulnerability, and the damage, crit, hit and miss immunities get Roll Type, Items (LID) and both code fields.
 - Effect and provoke get the code fields only.
 - Terrain, obstacle and elevation get none.
 
-The roles are reversed: `reactorToken` is you, `target` is the other party.
+Their roles are reversed: `reactorToken` is you, `target` is the other party.
 
-Reroll bonuses get Items (LID), Item ID, Condition and the Limit dropdown. Tokens, Targetter and Apply-to Condition are hidden for them, a reroll has no per-target side.
+**Reroll** bonuses get Items (LID), Item ID, Condition and the Limit dropdown. Tokens, Targetter and Apply-to Condition are hidden for them, a reroll has no per-target side.
 
 ---
 
 ## Attach to items and prototype actors
 
-<img align="right" src="../img/em-item-template.png" width="55%"/>
+<img align="right" src="../img/em-item-template.png" width="45%"/>
 
-Statuses, bonuses, and extras can be attached to an **item** or a **prototype actor** instead of a scene token. The **L.A** button on the item or actor sheet header opens a menu with a count of what is already attached, and its **Add Effect** entry opens the Effect Manager (the menu also holds **Add Extra**, and **Extra Config** on items).
+Statuses, bonuses, and extras can be attached to an **item** or a **prototype actor** instead of a scene token.
 
-Anything attached to an item follows the item: whoever carries it gets the effect, and it goes away if the item is destroyed or removed. Prototype actors work the same way, keyed on the actor: every token spawned from the prototype picks it up.
+The **L.A** button on the item or actor sheet header opens a menu with a count of what is already attached. Its **Add Effect** entry opens the Effect Manager. The menu also holds **Add Extra**, and **Extra Config** on items.
 
-When the owner is a tiered NPC, an entry can be **tier-gated** so it only applies at a chosen tier (T1 / T2 / T3).
+- **Item**: the effect follows the item. Whoever carries it gets the effect, and it goes away if the item is destroyed or removed.
+- **Prototype actor**: the same, keyed on the actor. Every token spawned from the prototype picks it up.
+- **Tiered NPC**: an entry can be **tier-gated** so it only applies at a chosen tier (T1 / T2 / T3).
 
 <br clear="right"/>
 
@@ -166,9 +168,12 @@ One entry that fails skips the whole effect.
 | `aoe` | AoE |
 | `all` | All |
 
-A destroyed or disabled item stops applying them, same for a talent rank not reached or an inactive weapon profile. If an LA automation on the same item adds the same bonus, both apply.
+- A destroyed or disabled item stops applying them, same for a talent rank not reached or an inactive weapon profile.
+- If an LA automation on the same item adds the same bonus, both apply.
 
-They show as a teal **data** kind in the TAH status panel, the [Manage tab](#manage-tab) and the second page of the status wheel, with the name of the item they come from. Turn one off for a token with the eye button, or right-click it on the wheel. An off bonus stays listed, faded (dashed on the wheel), and turns back on the same way.
+They show as a teal **data** kind in the TAH status panel, the [Manage tab](#manage-tab) and the second page of the status wheel, with the name of the item they come from.
+
+Turn one off for a token with the eye button, or right-click it on the wheel. An off bonus stays listed, faded (dashed on the wheel), and turns back on the same way.
 
 ---
 
@@ -182,7 +187,7 @@ When a token holds an immunity bonus and takes matching damage, a **choice card*
 
 ## Manage tab
 
-<img align="right" src="../img/em-manage.png" width="55%"/>
+<img align="right" src="../img/em-manage.png" width="45%"/>
 
 See every effect and bonus on the selected token, nudge stacks with the +/- buttons, or delete them. Bonuses show their full summary, Constant ones included:
 

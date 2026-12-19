@@ -36,21 +36,38 @@ const BAND_START_ICONS = { 'boost': `modules/${MODULE_ID}/icons/speedometer.svg`
 
 let _hatchTexture = null;
 let _hatchRequested = false;
-const _iconRequested = new Set();
+const _pendingIcons = new Map();
 
-function iconTexture(src)
+function drawBandIcon(badge, texture, scale)
 {
-    const cached = /** @type {PIXI.Texture} */ (foundry.canvas.getTexture(src));
-    if (cached?.baseTexture)
-        return cached;
+    // A drag refresh can replace the badge before its icon finishes loading.
+    if (badge.destroyed || !(texture instanceof PIXI.Texture) || !texture.baseTexture?.valid)
+        return;
 
-    if (!_iconRequested.has(src))
+    const icon = new PIXI.Sprite(texture);
+    icon.anchor.set(0.5, 0.5);
+    icon.width = 11 * scale;
+    icon.height = 11 * scale;
+    badge.addChild(icon);
+}
+
+function addBandIcon(badge, src, scale)
+{
+    const cached = foundry.canvas.getTexture(src);
+    if (cached)
+        return drawBandIcon(badge, cached, scale);
+
+    // Share only in-flight loads. Foundry can evict a previously loaded texture between scenes.
+    let pending = _pendingIcons.get(src);
+    if (!pending)
     {
-        _iconRequested.add(src);
-        foundry.canvas.loadTexture(src);
+        pending = foundry.canvas.loadTexture(src)
+            .catch(() => null)
+            .finally(() => _pendingIcons.delete(src));
+        _pendingIcons.set(src, pending);
     }
 
-    return null;
+    pending.then(texture => drawBandIcon(badge, texture, scale));
 }
 
 function _labelZoomBoost()
@@ -1133,17 +1150,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         for (const { range, point } of spots)
         {
             const badge = pathBadge(point.x, point.y, scale);
-            const texture = iconTexture(range.icon || BAND_START_ICONS[range.name]);
-
-            if (texture)
-            {
-                const icon = new PIXI.Sprite(texture);
-                icon.anchor.set(0.5, 0.5);
-                icon.width = 11 * scale;
-                icon.height = 11 * scale;
-                badge.addChild(icon);
-            }
-
+            addBandIcon(badge, range.icon || BAND_START_ICONS[range.name], scale);
             textLayer.addChild(badge);
         }
 
@@ -1172,9 +1179,15 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
         const moves = laApi?.getMoveDataList?.(this.token.document.id) ?? [];
         const sceneDistance = canvas.scene?.dimensions?.distance ?? 1;
 
-        const regularMoves = new Map(
-            moves.filter(moveEntry => moveEntry.isDrag && !moveEntry.isFreeMovement && moveEntry.movementId).map(moveEntry => [moveEntry.movementId, moveEntry])
-        );
+        if (this._laRegularMovesSource !== moves)
+        {
+            this._laRegularMovesSource = moves;
+            this._laRegularMoves = new Map(
+                moves.filter(moveEntry => moveEntry.isDrag && !moveEntry.isFreeMovement && moveEntry.movementId).map(moveEntry => [moveEntry.movementId, moveEntry])
+            );
+        }
+
+        const regularMoves = this._laRegularMoves;
 
         let total = 0;
         const countedOverrides = new Set();
@@ -1249,7 +1262,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
             return this._cumulativeRegularCostThrough(waypoint);
 
         const laApi = game.modules.get(MODULE_ID)?.api;
-        const prior = Number(laApi?.getMovementHistory?.(this.token.document.id)?.intentional?.regular ?? 0);
+        const prior = Number(laApi?.getIntentionalMoveData?.(this.token.document.id)?.moved ?? 0);
         let lastPassed = waypoint.previous;
         while (lastPassed && lastPassed.stage !== 'passed')
             lastPassed = lastPassed.previous;
@@ -1397,7 +1410,7 @@ class LancerTokenRuler extends foundry.canvas.placeables.tokens.TokenRuler
             return this._cumulativeRegularCostThrough(waypoint?.previous ?? waypoint);
 
         const laApi = game.modules.get(MODULE_ID)?.api;
-        const prior = Number(laApi?.getMovementHistory?.(this.token.document.id)?.intentional?.regular ?? 0);
+        const prior = Number(laApi?.getIntentionalMoveData?.(this.token.document.id)?.moved ?? 0);
         let lastPassed = waypoint.previous;
         while (lastPassed && lastPassed.stage !== 'passed')
             lastPassed = lastPassed.previous;
@@ -2061,6 +2074,12 @@ Hooks.once('init', () =>
 });
 
 Hooks.on('canvasPan', () => _applyLabelZoomBoost());
+
+Hooks.on('canvasInit', board =>
+{
+    if (settingOn())
+        board.loadTexturesOptions.additionalSources.push(...Object.values(BAND_START_ICONS));
+});
 
 // HUD only realigns on canvas.pan(); without this kick, waypoint labels stay at the previous scene's offsets after a swap.
 Hooks.on('canvasReady', () =>

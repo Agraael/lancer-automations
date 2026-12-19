@@ -30,6 +30,8 @@ import { isFriendly, isHostile } from "../../combat/overwatch.js";
 import { hiddenFromActor } from "../../combat/hidden-targets.js";
 import { playUiSound, playTargetingMove } from "../../tah/sound.js";
 import { rangePulse, RANGE_PULSE_PRIORITY } from "../range-pulse-manager.js";
+import { createAreaReachRules } from "./pickAreaTargetToggle.js";
+import { weaponPulseRange } from "../../tools/weapon-bonus-utils.js";
 
 /**
  * Prompts the user to select one or more tokens on the canvas.
@@ -120,7 +122,7 @@ export function chooseToken(casterToken, options = {})
         const selectedTokens = new Set();
         const selectionHighlights = [];
 
-        /** @type {Array<{id:number, center:{x:number,y:number}, graphics:any, candidates:Token[], included:Set<string>, ignoreFilter:boolean, elevation:number, elevationOffset:number, hostToken?:any, rotation?:number, tilt?:number, coneAim?:string|null, coneFirer?:any}>} */
+        /** @type {Array<{id:number, center:{x:number,y:number}, graphics:any, affectedKeys:string[], candidates:Token[], included:Set<string>, ignoreFilter:boolean, elevation:number, elevationOffset:number, hostToken?:any, rotation?:number, tilt?:number, coneAim?:string|null, coneFirer?:any, outOfRange:boolean}>} */
         const placements = [];
         let placementSeq = 0;
         let areaController = null;
@@ -555,8 +557,9 @@ export function chooseToken(casterToken, options = {})
             return container;
         };
 
-        const areaOutOfRange = (result) => range !== null && !!casterToken
-            && !isPositionInRange(casterToken, result.hostToken ?? { x: result.labelPt.x, y: result.labelPt.y }, range);
+        const areaReach = range !== null || isConeMode || isLineMode ? weaponPulseRange({ Range: range ?? 0, Blast: areaRange }) : -1;
+        const reachRules = isAreaMode ? createAreaReachRules({ casterToken, castRange: areaReach, pattern, areaRange, originRange: range ?? 0 }) : null;
+        const areaOutOfRange = (result) => reachRules?.colorFor(result) === TG.outOfRange;
 
         const placeArea = (result) =>
         {
@@ -587,6 +590,7 @@ export function chooseToken(casterToken, options = {})
                 tilt: state.tilt,
                 coneAim: isConeMode ? (result.coneAim ?? 'flat') : null,
                 coneFirer: result.coneFirer ?? null,
+                outOfRange: areaOutOfRange(result),
             };
 
             for (const token of result.caught)
@@ -718,9 +722,6 @@ export function chooseToken(casterToken, options = {})
 
             const hasFiltered = !!filter && candidates.some(candidate => candidate.filtered);
 
-            const centerOutOfRange = range !== null && casterToken
-                && !isPositionInRange(casterToken, placement.center, range);
-
             return {
                 id: placement.id,
                 index: idx,
@@ -729,7 +730,7 @@ export function chooseToken(casterToken, options = {})
                 ignoreFilter: placement.ignoreFilter,
                 hasFilter: !!filter,
                 hasFiltered,
-                centerOutOfRange,
+                centerOutOfRange: placement.outOfRange,
                 elevation: Number(placement.elevation) || 0,
                 elevationOffset: Number(placement.elevationOffset) || 0,
                 candidates,
@@ -981,6 +982,7 @@ export function chooseToken(casterToken, options = {})
             {
                 selectedTokens.delete(token);
                 removeSelectionHighlight(token);
+                playUiSound('targetingConfirm');
                 refreshCard();
                 return;
             }
@@ -1002,6 +1004,7 @@ export function chooseToken(casterToken, options = {})
 
             selectedTokens.add(token);
             drawSelectionHighlight(token);
+            playUiSound('targetingConfirm');
             refreshCard();
             if (autoConfirm && count !== -1 && selectedTokens.size >= count)
                 doConfirm();
@@ -1090,7 +1093,8 @@ export function chooseToken(casterToken, options = {})
                 resolveOnClick: false,
                 cancelOnRightClick: true,
                 caughtFilter: filter,
-                colorFor: (result) => (areaOutOfRange(result) ? TG.outOfRange : TG.inRange),
+                colorFor: reachRules.colorFor,
+                verticalLimits: reachRules.verticalLimits,
                 onHover: (result) =>
                 {
                     if (!result)
@@ -1102,7 +1106,11 @@ export function chooseToken(casterToken, options = {})
                     broadcastChoose([...result.affected], result.caught.map(token => token.id), buildAreaLabels(result));
                 },
                 onPlace: placeArea,
-                onCancel: doCancel,
+                onCancel: () =>
+                {
+                    playUiSound('toggle');
+                    doCancel();
+                },
             });
             areaController.start();
             return;
@@ -1116,11 +1124,7 @@ export function chooseToken(casterToken, options = {})
                 playTargetingMove(offset.col, offset.row);
                 moveHandler(event);
             },
-            click: (event) =>
-            {
-                playUiSound('targetingConfirm');
-                clickHandler(event);
-            },
+            click: clickHandler,
             key: keyHandler,
         });
     }), _title);

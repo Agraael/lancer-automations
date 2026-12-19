@@ -7,9 +7,9 @@ import { deleteRouted } from '../tools/routed-update.js';
 import { MODULE_ID } from '../tools/constants.js';
 import { applyStandingUp } from '../tools/movement-tools.js';
 import { resolveGrantedActionRange } from '../interactive/action-overlays.js';
+import { deployableSettings } from '../interactive/deployable-settings.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
 import { isOverwatchSpent } from '../combat/overwatch.js';
-import { pickRowsText } from '../interactive/pick-card.js';
 import { laSequence } from '../fx/sequence.js';
 
 const CODE_INSTEAD = /** @type {const} */ ({ activationType: "code", activationMode: "instead" });
@@ -52,6 +52,42 @@ function overwatchWeaponRules(api, reactorToken, mover)
 
     const filterReason = weapon => localize(isOrdnance(weapon) ? 'LA.choiceCard.ordnanceNoOverwatch' : 'LA.choiceCard.outOfThreat');
     return { weaponFilter, filterReason };
+}
+
+async function pickOverwatchWeapon(reactorToken, mover)
+{
+    const api = game.modules.get(MODULE_ID).api;
+    const { weaponFilter, filterReason } = overwatchWeaponRules(api, reactorToken, mover);
+
+    const fire = await api.startChoiceCard({
+        title: localize('LA.dialogTitle.overwatchCaps'),
+        icon: api.getActivationIcon("reaction"),
+        description: localizeFormat('LA.reaction.overwatchPrompt', { mover: mover.name, reactor: reactorToken.name }),
+        originToken: reactorToken,
+        relatedToken: mover,
+        choices: [
+            { text: localize('LA.tokenHud.label.skirmish'), icon: 'modules/lancer-automations/icons/skirmish.svg' },
+            { text: "Let pass", icon: "fas fa-times" }
+        ]
+    });
+
+    if (fire?.choiceIdx !== 0)
+        return null;
+
+    const groups = await api.choseFiringOrder(reactorToken.actor, {
+        title: 'SKIRMISH',
+        originToken: reactorToken,
+        relatedToken: mover,
+        filterPredicate: weapon => weaponSkirmishable(weapon) && weaponFilter(weapon),
+        filterReason: weapon => (weaponSkirmishable(weapon) ? filterReason(weapon) : localize('LA.choiceCard.barrageOnly')),
+    });
+
+    const first = groups?.[0]?.[0];
+    if (!first)
+        return null;
+
+    const mountIndex = (reactorToken.actor.system?.loadout?.weapon_mounts ?? []).findIndex(mount => (mount.slots ?? []).some(slot => (slot.weapon?.value?.id ?? slot.weapon?.id) === first.id));
+    return mountIndex >= 0 ? { mountIndex, firstWeaponId: first.id } : { weaponId: first.id };
 }
 
 async function joinMechCombat(pilotTokenDoc, mechToken)
@@ -502,55 +538,25 @@ export function getDefaultGeneralAutomationRegistry()
                     if (!mover)
                         return;
 
-                    let preConfirmResponderIds = [];
-
                     const preConfirm = async () =>
                     {
-                        const { weaponFilter, filterReason } = overwatchWeaponRules(api, reactorToken, mover);
-
-                        const mounts = api.mountPickChoices(
-                            reactorToken.actor,
-                            weapon => weaponSkirmishable(weapon) && weaponFilter(weapon),
-                            null,
-                            weapon => (weaponSkirmishable(weapon) ? filterReason(weapon) : localize('LA.choiceCard.barrageOnly'))
-                        );
-
-                        const shots = mounts.flatMap(mount => mount.pickRows.map(row => ({ mount, weapon: row.weapon, text: pickRowsText(row.section, [row]), disabled: mount.disabled })));
-
-                        const result = await api.startChoiceCard({
+                        const fireWith = await api.asOwner(reactorToken, {
                             title: localize('LA.dialogTitle.overwatchCaps'),
-                            icon: api.getActivationIcon("reaction"),
                             description: localizeFormat('LA.reaction.overwatchPrompt', { mover: mover.name, reactor: reactorToken.name }),
-                            originToken: reactorToken,
-                            relatedToken: mover,
-                            owner: reactorToken,
-                            choices: [
-                                ...shots.map(shot => ({ text: shot.text, disabled: shot.disabled })),
-                                { text: "Let pass", icon: "fas fa-times" }
-                            ]
-                        });
+                            relatedToken: mover
+                        }).pickOverwatchWeapon(reactorToken, mover);
 
-                        preConfirmResponderIds = result?.responderIds ?? [];
-                        const picked = shots[result?.choiceIdx];
-
-                        if (picked)
+                        if (fireWith)
                         {
-                            const mountIndex = (reactorToken.actor.system?.loadout?.weapon_mounts ?? []).indexOf(picked.mount.item);
-                            const fireWith = mountIndex >= 0 ? { mountIndex, firstWeaponId: picked.weapon?.id ?? null } : { weaponId: picked.mount.item.id };
-                            await triggerData.startRelatedFlowToReactor(preConfirmResponderIds[0], { moverTokenId: mover.id, ...fireWith });
+                            await triggerData.startRelatedFlowToReactor(null, { moverTokenId: mover.id, ...fireWith });
                             await api.startChoiceCard({
                                 title: localizeFormat('LA.dialogTitle.waitingOverwatch', { name: reactorToken.name.toUpperCase() }),
                                 description: localizeFormat('LA.reaction.overwatchWaiting', { reactor: reactorToken.name, mover: mover.name }),
                                 originToken: reactorToken,
                                 icon: api.getActivationIcon("reaction"),
                                 relatedToken: mover,
-                                userIdControl: null,
-                                choices: [
-                                    { text: "Confirm",
-                                        icon: "fas fa-check",
-                                        callback: async () =>
-                                        {} }
-                                ]
+                                owner: reactorToken,
+                                choices: [{ text: "Finished", icon: "fas fa-check" }]
                             });
                         }
 
@@ -1311,6 +1317,28 @@ export function getDefaultGeneralAutomationRegistry()
                 }
             }]
         },
+        "Down and Out": {
+            category: "LA - General",
+            comments: "Pilot Down and Out at 0 HP",
+            triggers: ["onHpLoss"],
+            triggerDescription: "When a pilot drops to 0 HP",
+            effectDescription: "The pilot becomes Down and Out.",
+            isReaction: false,
+            checkReaction: false,
+            autoActivate: true,
+            triggerSelf: true,
+            triggerOther: false,
+            outOfCombat: true,
+            evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                return reactorToken.actor?.type === 'pilot' && (triggerData.currentHP ?? 1) <= 0 && !api.hasStatus(reactorToken, 'downandout');
+            },
+            ...CODE_INSTEAD,
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                await api.applyEffectsToTokens({ tokens: [reactorToken], effectNames: ['downandout'], duration: { label: 'indefinite' } });
+            }
+        },
         "Immovable": {
             category: "LA - General",
             comments: "Cancel involuntary movement on IMMOVABLE tokens",
@@ -1363,6 +1391,32 @@ export function getDefaultGeneralAutomationRegistry()
                     const excludeTokenId = triggerType === "onTokenRemoved" ? triggerData.triggeringToken?.id : undefined;
                     api.updateAllEngagements({ excludeTokenId });
                 }
+            }
+        },
+        "Wreck Cover": {
+            category: "LA - General",
+            comments: "Update Wreck Hard Cover",
+            triggers: ["onUpdate", "onTokenCreated", "onTokenRemoved", "onTokenVisibility"],
+            triggerDescription: "When a character or a wreck moves, appears or is removed",
+            effectDescription: "Characters inside a wreck, not taller than it, get Hard Cover. It is removed when they leave.",
+            isReaction: false,
+            checkReaction: false,
+            autoActivate: true,
+            awaitActivationCompletion: true,
+            triggerSelf: true,
+            triggerOther: false,
+            outOfCombat: true,
+            evaluate: function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                if (triggerType === "onUpdate")
+                    return api.isPositionChange(triggerData.change);
+                return triggerType === "onTokenCreated" || triggerType === "onTokenRemoved" || triggerType === "onTokenVisibility";
+            },
+            ...CODE_INSTEAD,
+            activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
+            {
+                const excludeTokenId = triggerType === "onTokenRemoved" ? triggerData.triggeringToken?.id : undefined;
+                await api.updateWreckCover({ excludeTokenId });
             }
         },
         "Engagement Interrupt Movement": {
@@ -1892,7 +1946,8 @@ export function getDefaultGeneralAutomationRegistry()
                 const actor = reactorToken.actor;
                 if (actor?.type !== "deployable" || actor.system?.type !== "Mine")
                     return false;
-                return !!triggerData.extraData?.mineTriggeredBy || triggerData.actionName === "Detonate" || triggerData.actionName === actor.name;
+                return !!triggerData.extraData?.mineTriggeredBy || triggerData.actionName === "Detonate" || triggerData.actionName === actor.name
+                    || triggerData.actionName === deployableSettings(reactorToken).activationAction;
             },
             activationCode: async function (triggerType, triggerData, reactorToken, item, activationName, api)
             {
@@ -2511,6 +2566,7 @@ export function getDefaultGeneralAutomationRegistry()
 }
 
 export const AutomationsAPI = {
+    pickOverwatchWeapon,
     registerDefaultItemAutomations: registerExternalItemAutomations,
     registerDefaultGeneralAutomations: registerExternalGeneralAutomations,
     // LEGACY NAMES, kept for published automations and user scripts. See the note on AutomationManager.

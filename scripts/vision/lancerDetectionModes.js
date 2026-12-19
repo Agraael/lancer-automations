@@ -1074,16 +1074,36 @@ export function initLancerDetectionModes()
         _markOverlayDirty();
         _drawLosDebug();
     });
-    Hooks.on('controlToken', _losPairsClear);
+    Hooks.on('controlToken', () => setLastOverlaySignature(null));
     // Every edge writer invalidates on its own, so only wall, scene and setting changes drop the edges here.
     for (const hook of ['canvasReady', 'canvasTearDown', 'createWall', 'updateWall', 'deleteWall', 'clientSettingChanged', 'updateSetting'])
         Hooks.on(hook, _losInvalidateAll);
     // Position and elevation live in the pair key. Size, shape and eye-height flags feed the rays but do not.
     Hooks.on('updateToken', (tokenDoc, change) =>
     {
-        if (['width', 'height', 'shape', 'flags'].some(key => key in change))
+        const flags = change.flags ?? {};
+
+        if (['width', 'height', 'shape'].some(key => key in change) || 'wall-height' in flags || '-=wall-height' in flags)
+            _losPairsClear();
+        else if ('flags' in change)
+            setLastOverlaySignature(null);
+    });
+    // Without a wall-height flag the eye height comes from the actor's size and class.
+    Hooks.on('updateActor', (actor, change) =>
+    {
+        if (foundry.utils.hasProperty(change, 'system.size'))
             _losPairsClear();
     });
+
+    for (const hook of ['createItem', 'deleteItem'])
+    {
+        Hooks.on(hook, (item) =>
+        {
+            if (item.parent?.documentName === 'Actor' && ['npcc_squad', 'npct_vehicle'].includes(item.system?.lid))
+                _losPairsClear();
+        });
+    }
+
     Hooks.on('createToken', _onCreateToken);
     Hooks.on('canvasReady', _installSilhouetteOverlayTicker);
     Hooks.on('canvasTearDown', _clearFootprints);

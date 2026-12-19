@@ -15,7 +15,7 @@
                 </div>{{/if}}
         </div>
         <div class="la-info-card-body">
-            {{#if infoItems}}<label class="flexrow la-info-row lancer-border-primary">{{#each infoItems}}<span class="la-card-info-item"><b>{{{label}}}:</b> {{{value}}}</span>{{/each}}</label>{{/if}}
+            {{#if infoItems}}<label class="flexrow la-info-row lancer-border-primary">{{#each infoItems}}<span class="la-card-info-item" data-info="{{label}}"><b>{{{label}}}:</b> {{{value}}}</span>{{/each}}</label>{{/if}}
             {{#if description}}<div class="la-info-description">{{{description}}}</div>{{/if}}
             {{{dynamic}}}
             <div class="dialog-buttons flexrow">

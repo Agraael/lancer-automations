@@ -725,6 +725,7 @@ interface LancerAutomationsAPI {
         duration?: object;
         checkEffectCallback?: Function;
         notify?: boolean | object;
+        source?: Token | null;
         [key: string]: any;
     }, extraOptions?: { consumption?: ConsumptionConfig;[key: string]: any }): Promise<any>;
     /** @deprecated Use applyEffectsToTokens */
@@ -953,8 +954,8 @@ interface LancerAutomationsAPI {
     addExtraDeploymentActor: typeof import("../interactive/deployables.js").addExtraDeploymentActor;
     removeExtraDeploymentActor: typeof import("../interactive/deployables.js").removeExtraDeploymentActor;
     getActorDeployables: typeof import("../interactive/deployables.js").getActorDeployables;
-    getExtraDeployableOpts(target: any, key: string): { range?: number; count?: number; tier?: 1 | 2 | 3 } | null;  // scripts/interactive/deployables.js
-    setExtraDeployableOpts(target: any, key: string, opts: { range?: number | null; count?: number | null; tier?: 1 | 2 | 3 | null }): Promise<any>;  // scripts/interactive/deployables.js
+    getExtraDeployableOpts(target: any, key: string): { range?: number; count?: number; tier?: 1 | 2 | 3; activationAction?: string | false } | null;  // scripts/interactive/deployables.js
+    setExtraDeployableOpts(target: any, key: string, opts: { range?: number | null; count?: number | null; tier?: 1 | 2 | 3 | null; activationAction?: string | false | null }): Promise<any>;  // scripts/interactive/deployables.js
     isPrimaryActionHidden(item: any): boolean;  // scripts/interactive/deployables.js
     setHidePrimaryAction: typeof import("../interactive/deployables.js").setHidePrimaryAction;
     consumeExtraAction(actor: any, actionName: string): Promise<boolean>;  // scripts/interactive/deployables.js

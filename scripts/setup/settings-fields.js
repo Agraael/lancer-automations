@@ -221,9 +221,9 @@ const RULER_MEASURE_FIELDS = [
 
     { type: 'section', label: 'LA.settingsMenus.section.tacticalDistanceLabels.label', collapsible: true, collapsed: true },
     { key: 'enableTacticalDistance', type: 'select', label: 'LA.settingsMenus.enableTacticalDistance.label', hint: 'LA.settingsMenus.enableTacticalDistance.hint' },
-    { key: 'tacticalLabelPosition', type: 'select', label: 'LA.settingsMenus.tacticalLabelPosition.label', requires: 'enableTacticalDistance!=off' },
-    { key: 'tacticalMinZoomScale', type: 'slider', label: 'LA.settingsMenus.tacticalMinZoomScale.label', min: 0, max: 4, step: 0.1, hint: 'LA.settingsMenus.tacticalMinZoomScale.hint', requires: 'enableTacticalDistance!=off' },
-    { key: 'tacticalElevationStep', type: 'number', label: 'LA.settingsMenus.tacticalElevationStep.label', hint: 'LA.settingsMenus.tacticalElevationStep.hint', requires: 'enableTacticalDistance!=off' },
+    { key: 'tacticalLabelPosition', type: 'select', label: 'LA.settingsMenus.tacticalLabelPosition.label' },
+    { key: 'tacticalMinZoomScale', type: 'slider', label: 'LA.settingsMenus.tacticalMinZoomScale.label', min: 0, max: 4, step: 0.1, hint: 'LA.settingsMenus.tacticalMinZoomScale.hint' },
+    { key: 'tacticalElevationStep', type: 'number', label: 'LA.settingsMenus.tacticalElevationStep.label', hint: 'LA.settingsMenus.tacticalElevationStep.hint' },
 
     { type: 'section', label: 'LA.settingsMenus.section.advancedMeasure.label', collapsible: true, collapsed: true },
     { key: 'ctrlRulerMode', type: 'select', label: 'LA.settingsMenus.ctrlRulerMode.label', hint: 'LA.settingsMenus.ctrlRulerMode.hint' },
@@ -660,7 +660,9 @@ const SOUNDS_FIELDS = [
     { key: 'tah.battleLog.themeVolume',
         type: 'slider',
         label: 'LA.settingsMenus.tah.battleLog.themeVolume.label',
-        min: 0.5, max: 2, step: 0.05,
+        min: 0.5,
+        max: 2,
+        step: 0.05,
         hint: 'LA.settingsMenus.tah.battleLog.themeVolume.hint' },
 
     { type: 'section', label: 'LA.settingsMenus.section.uiSounds.label', collapsible: true, collapsed: true },
@@ -827,6 +829,8 @@ const VISION_FIELDS = [
 
 const PERFORMANCE_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.vision.label', hint: 'LA.settingsMenus.section.vision.hint' },
+    { key: 'visibilityBlur', type: 'select' },
+    { key: 'visionFromEdgeCenterBackground', type: 'boolean' },
     { key: 'visionAnimationThrottleFps', type: 'number' },
     { key: 'tacticalDistanceThrottleFps', type: 'number' },
     { key: 'dragVisionRefreshFps', type: 'number' },
@@ -940,6 +944,7 @@ const laTour = (key) => ({ type: 'tour', module: MODULE_ID, key });
 const TUTORIALS_FIELDS = [
     { type: 'section', label: 'LA.settingsMenus.section.setup.label', hint: 'LA.settingsMenus.section.setup.hint' },
     { type: 'button', key: 'openOnboarding', label: 'LA.settingsMenus.openOnboarding.label', icon: 'fas fa-wand-magic-sparkles', hint: 'LA.settingsMenus.openOnboarding.hint', onClick: () => runSettingsOnboarding() },
+    { key: 'playerLoginNotices', type: 'boolean', label: 'LA.settingsMenus.playerLoginNotices.label', hint: 'LA.settingsMenus.playerLoginNotices.hint' },
     { type: 'section', label: 'LA.settingsMenus.section.tutorialsStart.label', hint: 'LA.settingsMenus.section.tutorialsStart.hint' },
     laTour('config-tour'),
     laTour('tah-tour'),
@@ -1128,6 +1133,7 @@ const COLORS_FIELDS = [
     { key: 'color.inRange', type: 'color', label: 'LA.settingsMenus.color.inRange.label' },
     { key: 'color.target', type: 'color', label: 'LA.settingsMenus.color.target.label' },
     { key: 'color.reference', type: 'color', label: 'LA.settingsMenus.color.reference.label' },
+    { key: 'color.turn', type: 'color', label: 'LA.settingsMenus.color.turn.label' },
     { key: 'color.outOfRange', type: 'color', label: 'LA.settingsMenus.color.outOfRange.label' },
     { key: 'color.placed', type: 'color', label: 'LA.settingsMenus.color.placed.label' },
     { key: 'color.noHost', type: 'color', label: 'LA.settingsMenus.color.noHost.label' },

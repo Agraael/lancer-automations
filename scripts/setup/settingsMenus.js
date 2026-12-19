@@ -6,11 +6,11 @@ import { _extFormKey, _extNamespaceActive, _visibleTabs, _groupSections, _dropEm
 import { bindKeybindingEditor, bindConfigSearch } from './settings-listeners.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { localize, localizeFormat } from '../tools/string-utils.js';
-import { getFCSData, repairFCSForcedValues, setFCSForceBulk, toggleFCSClientUnlock, toggleFCSForce } from './fcs.js';
+import { getFCSData, getFCSMode, repairFCSForcedValues, setFCSForceBulk, toggleFCSClientUnlock, toggleFCSForce } from './fcs.js';
 import { isExecutorGM } from '../tools/misc-tools.js';
 import { getFCCData, getFCCModeKey, toggleFCCForce } from './fcc.js';
 import { isFreshWorld, runSettingsOnboarding } from './settings-onboarding.js';
-import { afterFirstRun } from './first-run-queue.js';
+import { afterFirstRun, playerLoginNoticesOff } from './first-run-queue.js';
 import { LADialog } from '../tools/la-dialog.js';
 import { addResizeIcon } from '../tools/dom-utils.js';
 
@@ -432,7 +432,13 @@ async function _noticeNewSettings()
 
     const newKeys = new Set([...(getModuleSetting(SETTING_NEW_KEYS) ?? []), ...fresh]);
     await game.settings.set(MODULE_ID, SETTING_NEW_KEYS, [...newKeys]);
-    const count = _visibleTabs().reduce((sum, tab) => sum + _newCount(_tabItems(tab, newKeys)), 0);
+    if (playerLoginNoticesOff())
+        return;
+
+    const fcs = game.user.isGM ? null : getFCSData();
+    const countKeys = new Set([...newKeys].filter(key => getFCSMode(`${MODULE_ID}.${key}`, fcs) !== 'hard'));
+    const count = _visibleTabs().reduce((sum, tab) => sum + _newCount(_tabItems(tab, countKeys)), 0);
+
     if (!count)
         return;
     await afterFirstRun();

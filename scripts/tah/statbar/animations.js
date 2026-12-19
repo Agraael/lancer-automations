@@ -993,6 +993,7 @@ const HIDE_DROP = 0.3;
 const CASCADE_STEP_MS = 35;
 const CASCADE_MAX_MS = 150;
 let _cascadeTimers = [];
+const _flashTimers = new Map();
 
 export function _reduceMotion()
 {
@@ -1020,22 +1021,37 @@ export function scheduleFlashFade(tok)
     const revealed = !!statBarAccess(tok) && isTokenVisible(tok);
 
     if (fadeTarget && revealed)
+    {
+        const fading = _fadeState.get(tok.id);
+
+        if (fading)
+        {
+            canvas.app.ticker.remove(fading.tick);
+            _fadeState.delete(tok.id);
+            const hub = _overlayHubs.get(tok.id)?.hub;
+            if (hub && !hub.destroyed)
+                hub.pivot.y = 0;
+        }
+
         fadeTarget.alpha = 1;
+    }
 
     const flashEntry = _overlayHubs.get(tok.id);
 
     if (flashEntry)
         flashEntry.barsShown = shouldShowBars(tok);
 
-    setTimeout(() =>
+    clearTimeout(_flashTimers.get(tok.id));
+    _flashTimers.set(tok.id, setTimeout(() =>
     {
+        _flashTimers.delete(tok.id);
         _flashingTokens.delete(tok.id);
         Hooks.callAll('lancer-automations.statBarFlash', tok.id, false);
         if (tok?.destroyed)
             return;
         if (!shouldShowBars(tok))
             fadeBars(tok, 0);
-    }, FLASH_TOTAL_MS + FLASH_LINGER_MS);
+    }, FLASH_TOTAL_MS + FLASH_LINGER_MS));
 }
 
 // Flash every extra bar whose value changed between snapshots. Returns true if any flashed.
@@ -1075,6 +1091,7 @@ export function animateActorChanges(actor)
         try
         {
             tok.drawBars();
+            tok.renderFlags?.delete('refreshBars');
         }
         catch (e)
         {

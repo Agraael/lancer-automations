@@ -46,7 +46,10 @@ Every one has its own toggle under **Visual effects**, all under a single master
 
 ## Auto-status icons
 
-Some statuses are applied straight from the actor's numbers: the danger-zone overlay at heat ≥ 50%, plus burn, overshield, infection, and cascading whenever those values rise above zero. Each has its own toggle under **Auto-status icons**.
+Some statuses are applied straight from the actor's numbers. Each has its own toggle under **Auto-status icons**.
+
+- The danger-zone overlay at heat ≥ 50%.
+- Burn, overshield, infection, and cascading whenever those values rise above zero.
 
 ---
 
@@ -66,9 +69,15 @@ Corner marks are drawn on the footprint of tokens with **Guardian** or **Bulwark
 
 Two cues make height readable from straight above: one drawn on the tokens, one on the terrain.
 
-**Ground shadow strength** (**`tokenGroundShadowOpacity`**, default 0 = off) casts each token's own silhouette on the ground, thrown further and blurred softer the higher it stands. A token resting on whatever is beneath it casts nothing, so a shadow always means "this is above the ground it sits on". Solid terrain counts as ground, so a mech standing on a plateau casts none until it leaves the plateau.
+### Token ground shadow
 
-**Ground shadow distance** (**`tokenGroundShadowThrow`**, default 9) is the pixels of offset per grid cell of elevation on a grid of 100.
+**Ground shadow strength** (**`tokenGroundShadowOpacity`**, default 0 = off) casts each token's own silhouette on the ground, thrown further and blurred softer the higher it stands.
+
+- A token resting on whatever is beneath it casts nothing, so a shadow always means "this is above the ground it sits on".
+- Solid terrain counts as ground, so a mech standing on a plateau casts none until it leaves the plateau.
+- **Ground shadow distance** (**`tokenGroundShadowThrow`**, default 9) is the pixels of offset per grid cell of elevation on a grid of 100.
+
+### Terrain relief
 
 On the terrain side, [my Terrain Height Tools fork](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools) adds:
 
@@ -146,6 +155,8 @@ Most things at the table make a sound: HUD clicks, token hover / select / target
 Each family has a master volume, and every event inside it can be muted on its own. Click the speaker icon next to an event to preview it.
 
 <br clear="right"/>
+
+---
 
 ## Notable options
 

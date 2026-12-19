@@ -340,16 +340,27 @@ export async function onDamageStep(state)
 
     const actionData = attackActionData(state, weapon);
     const aoe = isAoeDamage(state);
+    const archaic = itemAllTags(weapon).some(tag => tag?.lid === 'tg_archaic');
+    const zeroDamage = damages => damages.map(damage => ({ ...damage, ...(damage.val !== undefined ? { val: 0 } : {}), ...(damage.amount !== undefined ? { amount: 0 } : {}) }));
 
     for (const targetInfo of targets)
     {
         const targetToken = targetInfo.target;
         const isCrit = targetInfo.crit || false;
         const isHit = targetInfo.hit || isCrit;
+        const archaicVsMech = archaic && targetToken.actor?.type === 'mech';
+        let immunities = null;
+
+        if (archaicVsMech)
+        {
+            targetInfo.damage = zeroDamage(targetInfo.damage ?? []);
+            targetInfo.bonus_damage = Array.isArray(targetInfo.bonus_damage) ? zeroDamage(targetInfo.bonus_damage) : targetInfo.bonus_damage;
+            broadcastFloatTokenText(targetToken, 'Immune', 0xcccccc);
+        }
 
         if (targetInfo.damage && targetToken.actor)
         {
-            const immunities = getApplicableImmunityBonuses(targetToken.actor, 'damage', state, { ownerTokenId: targetToken.id, otherToken: token })
+            immunities = getApplicableImmunityBonuses(targetToken.actor, 'damage', state, { ownerTokenId: targetToken.id, otherToken: token })
                 .filter(bonus => bonusCoversDamage(bonus, aoe));
 
             targetInfo.laImmunity = immunities.map(bonus => bonus.id).filter(Boolean);
@@ -369,15 +380,22 @@ export async function onDamageStep(state)
         if (targetToken.actor)
         {
             // Rides into the damage card via printDamageCard's spread, so every client sees the same verdict.
-            targetInfo.laResistance = getApplicableDefenseBonuses(targetToken.actor, 'resistance', state, { ownerTokenId: targetToken.id, otherToken: token })
-                .filter(bonus => bonusCoversDamage(bonus, aoe))
-                .map(bonus => bonus.id)
-                .filter(Boolean);
-            targetInfo.laVulnerability = getApplicableDefenseBonuses(targetToken.actor, 'vulnerability', state, { ownerTokenId: targetToken.id, otherToken: token })
-                .filter(bonus => bonusCoversDamage(bonus, aoe))
-                .map(bonus => bonus.id)
-                .filter(Boolean);
+            const resistances = getApplicableDefenseBonuses(targetToken.actor, 'resistance', state, { ownerTokenId: targetToken.id, otherToken: token })
+                .filter(bonus => bonusCoversDamage(bonus, aoe) && bonus.id);
+
+            const vulnerabilities = getApplicableDefenseBonuses(targetToken.actor, 'vulnerability', state, { ownerTokenId: targetToken.id, otherToken: token })
+                .filter(bonus => bonusCoversDamage(bonus, aoe) && bonus.id);
+
+            const typesOf = bonuses => [...new Set(bonuses.flatMap(bonus => (bonus.damageTypes ?? []).map(type => type.toLowerCase())).filter(type => type !== 'aoe' || aoe))];
+
+            targetInfo.laResistance = resistances.map(bonus => bonus.id);
+            targetInfo.laVulnerability = vulnerabilities.map(bonus => bonus.id);
             targetInfo.laAoe = aoe;
+            targetInfo.laVerdict = {
+                ...(archaicVsMech ? { immune: ['kinetic', 'energy', 'explosive', 'burn', 'heat', 'infection'] } : immunities ? { immune: typesOf(immunities.filter(bonus => bonus.id)) } : {}),
+                resist: [...new Set([...['kinetic', 'energy', 'explosive', 'burn', 'heat', 'infection'].filter(type => targetToken.actor.system?.resistances?.[type]), ...typesOf(resistances)])],
+                vulnerable: typesOf(vulnerabilities),
+            };
         }
 
         if (Array.isArray(targetInfo.bonus_damage) && targetToken.actor)

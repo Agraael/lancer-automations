@@ -190,6 +190,21 @@ export function createPlacedShapeStore()
 
     const holdsCell = (shape, cellKey) => shape.cells.includes(cellKey) || shape.origin === cellKey;
 
+    const dropShape = (index) =>
+    {
+        const [removed] = shapes.splice(index, 1);
+
+        for (const node of removed.nodes)
+        {
+            if (node.parent)
+                node.parent.removeChild(node);
+            node.destroy();
+        }
+
+        rebuildMirrors();
+        return true;
+    };
+
     const rebuildMirrors = () =>
     {
         cells.length = 0;
@@ -264,7 +279,7 @@ export function createPlacedShapeStore()
             const shapeLabels = buildAreaLabels(result);
             const originOffset = result.labelPt ? pixelToOffset(result.labelPt.x, result.labelPt.y) : null;
             const origin = originOffset ? `${originOffset.col},${originOffset.row}` : null;
-            shapes.push({ cells: [...result.affected], origin, labels: shapeLabels, nodes, band: placedBand(result) });
+            shapes.push({ result, cells: [...result.affected], origin, labels: shapeLabels, nodes, band: placedBand(result) });
             rebuildMirrors();
             return shapeLabels;
         },
@@ -293,23 +308,16 @@ export function createPlacedShapeStore()
         {
             for (let index = shapes.length - 1; index >= 0; index--)
             {
-                if (!holdsCell(shapes[index], cellKey))
-                    continue;
-
-                const [removed] = shapes.splice(index, 1);
-
-                for (const node of removed.nodes)
-                {
-                    if (node.parent)
-                        node.parent.removeChild(node);
-                    node.destroy();
-                }
-
-                rebuildMirrors();
-                return true;
+                if (holdsCell(shapes[index], cellKey))
+                    return dropShape(index);
             }
 
             return false;
+        },
+        removeShape(result)
+        {
+            const index = shapes.findIndex(shape => shape.result === result);
+            return index >= 0 && dropShape(index);
         },
         destroy()
         {

@@ -45,6 +45,8 @@ export const items = {
                 await api.addItemFlags(item, { deployRange: 1 });
                 for (const tier of [1, 2, 3])
                     await api.addDeployableSpec(item, engineerTurretSpec(tier, false), { tier });
+                for (const lid of CORE_TURRET_LIDS)
+                    await api.setExtraDeployableOpts(item, lid, { activationAction: false });
                 await api.setHidePrimaryAction(item);
             }
         }, turretDeployOverlayAutomation, coreTurretAttackAutomation, turretShutdownOnDeathAutomation]

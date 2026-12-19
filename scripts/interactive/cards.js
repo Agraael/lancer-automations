@@ -29,7 +29,29 @@ function _elevationKeyLabels()
         tiltUp: labelOf(firstKeyFor('lineTiltUp')),
         tiltDown: labelOf(firstKeyFor('lineTiltDown')),
         sideView: labelOf(firstKeyFor('toggleSideView')),
+        reset: labelOf(firstKeyFor('resetShape')),
     };
+}
+
+function _shapeToggleText()
+{
+    const toggle = (key) => ({ label: localize(`LA.measure.toggle.${key}`), hint: localize(`LA.measure.toggle.${key}Hint`) });
+    return { elevation: toggle('elevation'), terrain: toggle('terrain'), spread: toggle('spread') };
+}
+
+function _shapeKeyHints(pattern, shapeEngine)
+{
+    const keys = _elevationKeyLabels();
+    const aimed = shapeEngine && (pattern === 'cone' || pattern === 'line');
+    const shifts = !shapeEngine || pattern !== 'burst';
+
+    return [
+        shifts && `${keys.down}/${keys.up}: shift elevation`,
+        aimed && 'Drag: aim',
+        aimed && `${keys.tiltDown}/${keys.tiltUp}: ${pattern === 'cone' ? 'down/up' : 'tilt'}`,
+        shapeEngine && shifts && `${keys.reset}: reset`,
+        shapeEngine && `${keys.sideView}: side view`,
+    ].filter(Boolean);
 }
 
 export const _cardDefaults = {
@@ -206,7 +228,8 @@ export function _createInfoCard(type, opts)
 
         if (shownRange !== null && shownRange !== undefined)
             infoItems.push({ label: 'Range', value: shownRange });
-        infoItems.push({ label: 'Count', value: count === -1 ? '&infin;' : count });
+        if (type !== "teleport")
+            infoItems.push({ label: 'Count', value: count === -1 ? '&infin;' : count });
 
         if (type === "placeZone")
         {
@@ -223,21 +246,15 @@ export function _createInfoCard(type, opts)
     {
         const isAreaPattern = opts.pattern === 'blast' || opts.pattern === 'burst' || opts.pattern === 'cone' || opts.pattern === 'line';
         const showAutoElev = opts.pattern === 'blast' || opts.pattern === 'cone' || opts.pattern === 'line'; // burst pins elevation to its host token
-        const showQEHint = opts.pattern === 'blast' || opts.pattern === 'cone' || opts.pattern === 'line';
-        const showRotateHint = opts.pattern === 'cone' || opts.pattern === 'line';
-        const showTiltHint = opts.pattern === 'line' || opts.pattern === 'cone';
 
         dynamicHtml = renderLATemplateSync('cards/choose-token.html', {
             hasSelection: !!opts.hasSelection,
             isArea: isAreaPattern,
             showAutoElev,
-            showQEHint,
-            showRotateHint,
-            showTiltHint,
             showLosToggle: !!opts.showLosToggle,
             losOn,
-            keys: _elevationKeyLabels(),
-            tiltLabel: opts.pattern === 'cone' ? 'down/up' : 'tilt',
+            toggles: _shapeToggleText(),
+            keyHints: isAreaPattern ? _shapeKeyHints(opts.pattern, true) : [],
         });
     }
     else if (LIST_CARD_TYPES.has(type))
@@ -278,7 +295,8 @@ export function _createInfoCard(type, opts)
             autoElevation: opts.autoElevation !== false,
             showLosToggle: !!opts.showLosToggle,
             losOn,
-            keys: type === "placeZone" ? _elevationKeyLabels() : null,
+            toggles: _shapeToggleText(),
+            keyHints: type === "placeZone" ? _shapeKeyHints(String(opts.zoneType ?? '').toLowerCase(), !!opts.shapeEngine) : [],
         });
     }
 
@@ -347,14 +365,32 @@ export function _createInfoCard(type, opts)
     cardEl.find('[data-action="confirm"]').on('click', () => onConfirm());
     cardEl.find('[data-action="confirm-vote"]').on('click', () => opts.onConfirmVote?.());
     cardEl.find('[data-action="cancel"]').on('click', () => onCancel());
+
+    const setInfoValue = (label, value) =>
+    {
+        const row = cardEl.find('.la-info-row');
+        const item = row.find(`[data-info="${label}"]`);
+
+        if (value === null)
+            return item.remove();
+
+        const content = `<b>${label}:</b> ${value}`;
+
+        if (item.length)
+            return item.html(content);
+        return row.prepend(`<span class="la-card-info-item" data-info="${label}">${content}</span>`);
+    };
+
     cardEl.find('[data-role="placetoken-range"]').on('change', (ev) =>
     {
         const raw = String($(ev.currentTarget).val() ?? '').trim();
+        setInfoValue('Range', raw === '' ? null : Number(raw));
         opts.onRangeChange?.(raw === '' ? null : Number(raw));
     });
     cardEl.find('[data-role="placetoken-count"]').on('change', (ev) =>
     {
         const raw = String($(ev.currentTarget).val() ?? '').trim();
+        setInfoValue('Count', raw === '' ? '&infin;' : Number(raw));
         opts.onCountChange?.(raw === '' ? -1 : Number(raw));
     });
     cardEl.find('[data-role="placetoken-los"]').on('change', function ()
@@ -559,9 +595,9 @@ export function _updateInfoCard(cardEl, type, cardState)
         {
             listEl.append(renderLATemplateSync('cards/zone-rows.html', { zones: cardState.placedZones.map((_zone, idx) => idx + 1) }));
 
-            listEl.find('.la-selected-target').on('click', function ()
+            listEl.find('.la-selected-target-remove').on('click', function ()
             {
-                const zoneIdx = $(this).data('zone-index');
+                const zoneIdx = $(this).closest('.la-selected-target').data('zone-index');
                 if (cardState.onDeleteZone)
                     cardState.onDeleteZone(zoneIdx);
             });

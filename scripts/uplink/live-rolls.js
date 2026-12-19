@@ -32,6 +32,7 @@ const CHANNEL = 'module.lancer-automations';
 // The stream doubles as heartbeat, so it sends every Nth watch tick unchanged.
 const STREAM_EVERY_TICKS = 3;
 const REMOTE_STALE_MS = 5000;
+const SNAPSHOT_HEARTBEAT_MS = 1800;
 const REMOTE_SWEEP_MS = 2000;
 
 const _slots = new Map();
@@ -137,8 +138,15 @@ function watchTick()
         if (entry.visible && _streamCounter % STREAM_EVERY_TICKS === 0)
         {
             const snapshot = captureSnapshot(entry.kind, entry.state);
-            if (snapshot)
+            const sig = snapshot ? JSON.stringify(snapshot) : null;
+            const now = Date.now();
+
+            if (snapshot && (sig !== entry.sentSig || now - (entry.sentAt ?? 0) >= SNAPSHOT_HEARTBEAT_MS))
+            {
+                entry.sentSig = sig;
+                entry.sentAt = now;
                 emit('uplinkRollSnapshot', { rollId: entry.id, snapshot });
+            }
         }
     }
 

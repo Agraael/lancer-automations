@@ -456,12 +456,11 @@ export function canProvokeReaction(triggering, reactor, reasonOut = null)
 
     const api = game.modules.get(MODULE_ID)?.api;
 
-    const hasStatus = (token, statusId) =>
-    {
-        if (api?.findEffectOnToken && api.findEffectOnToken(token, statusId))
-            return true;
-        return !!token.actor?.effects?.some(effect => effect.statuses?.has(statusId) && !effect.disabled);
-    };
+    const hasStatus = (token, statusId) => !!token.actor?.effects?.some(effect => effect.active
+        && (effect.statuses?.has(statusId)
+            || effect.name?.toLowerCase() === statusId
+            || effect.flags?.['temporary-custom-statuses']?.originalName?.toLowerCase() === statusId
+            || effect.flags?.[MODULE_ID]?.effect === statusId));
 
     const hasProvokeImmunity = (token, other) =>
         !!api?.getGateImmunityBonuses && api.getGateImmunityBonuses(token.actor, "provoke", { ownerToken: token, otherToken: other }).length > 0;

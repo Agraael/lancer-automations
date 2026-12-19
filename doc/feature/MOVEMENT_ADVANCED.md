@@ -52,7 +52,9 @@ If neither is enough, the move is rejected, and the message tells you to press t
 
 **Pathfind Drag Movement** (`pathfindDragMovement`) routes a dragged token around hostile bodies and tall terrain instead of straight through them. A live overlay shows how far it can still reach as you drag.
 
-It is on by default, and the settings row only shows with both **Lancer ruler** (`enableBuiltinSpeedProvider`) and **Per-step Ruler Path** (`rulerPerStepRender`) on. While the setting is on, press **X** to flip it for the current session.
+- It is on by default.
+- The settings row only shows with both **Lancer ruler** (`enableBuiltinSpeedProvider`) and **Per-step Ruler Path** (`rulerPerStepRender`) on.
+- While the setting is on, press **X** to flip it for the current session.
 
 ---
 
@@ -68,7 +70,9 @@ On hex grids, native regions with movement behaviors can occasionally drift the 
 
 ## Debug
 
-- **Movement** (`debugMovement`, Debug tab) draws the cells a move passes through and the terrain/climb/penalty overlays during a move, and logs the per-cell cost. Do not confuse it with the **Debug Movement** keybind of the same name in the Control tab, which is the B toggle that makes one move skip automation.
+**Movement** (`debugMovement`, Debug tab) draws the cells a move passes through and the terrain/climb/penalty overlays during a move, and logs the per-cell cost.
+
+Not to be confused with the **Debug Movement** keybind in the Control tab, the B toggle that makes one move skip automation.
 
 ---
 

@@ -640,7 +640,7 @@ export async function choseMount(actorOrToken, numberToChoose = 1, filterPredica
     });
 }
 
-export function choseFiringOrder(actorOrToken, { count = 1, filterPredicate = null, title = null, selectionValidator = null, filterReason = null } = {})
+export function choseFiringOrder(actorOrToken, { count = 1, filterPredicate = null, title = null, selectionValidator = null, filterReason = null, originToken = null, relatedToken = null } = {})
 {
     const actor = /** @type {Actor} */ ((/** @type {Token} */ (actorOrToken))?.actor || actorOrToken);
     if (!actor)
@@ -712,6 +712,8 @@ export function choseFiringOrder(actorOrToken, { count = 1, filterPredicate = nu
     return startPickCard({
         title: title || `CHOOSE ${isMech ? 'MOUNT' : 'WEAPON'}`,
         origin: actor.name,
+        originToken,
+        relatedToken,
         description: instruction,
         hint: MOUNT_DETAIL_HINT,
         fitRows: true,

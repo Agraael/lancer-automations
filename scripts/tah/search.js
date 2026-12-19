@@ -98,7 +98,7 @@ function catLabel(label)
  * @param {any[]} results  From `collectSearchResults`.
  * @param {{ el: any, makeRow: Function, token: any, onCtrlRightClick?: Function|null, view?: string, animate?: boolean }} ctx
  */
-export function openSearchResults(col, results, { el, makeRow, token, onCtrlRightClick = null, view = 'results', animate = true })
+export function openSearchResults(col, results, { el, makeRow, token, runItem, onCtrlRightClick = null, view = 'results', animate = true })
 {
     const label = col.find('.la-hud-col-label');
     const sameView = col.is(':visible') && label.attr('data-col') === view;
@@ -148,7 +148,7 @@ export function openSearchResults(col, results, { el, makeRow, token, onCtrlRigh
             row.on('mouseenter', () => playUiSound('hover'));
             row.on('click', () =>
             {
-                playUiSound('open'); item.onClick(row);
+                playUiSound('open'); runItem(item, row);
             });
             row.on('contextmenu', ev =>
             {

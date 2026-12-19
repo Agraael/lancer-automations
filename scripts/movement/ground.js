@@ -8,17 +8,25 @@ export function isSolidToken(token)
     return !!doc && !!getLAFlag(doc, 'solid');
 }
 
+export function isDifficultTerrainToken(token)
+{
+    const doc = token?.document ?? token;
+    return !!doc && !!getLAFlag(doc, 'difficultTerrain') && !isSolidToken(doc);
+}
+
 let _solidIndex = null;
+let _difficultIndex = null;
 
 function invalidateSolidIndex()
 {
     _solidIndex = null;
+    _difficultIndex = null;
 }
 
 for (const hook of /** @type {any[]} */ (['canvasReady', 'createToken', 'updateToken', 'deleteToken', 'updateActor']))
     Hooks.on(hook, invalidateSolidIndex);
 
-function buildSolidIndex()
+function buildTokenIndex(matches)
 {
     const sceneDistance = canvas.scene?.dimensions?.distance || 1;
     const gridless = canvas.grid?.type === CONST.GRID_TYPES.GRIDLESS;
@@ -28,7 +36,7 @@ function buildSolidIndex()
     for (const token of canvas.tokens?.placeables ?? [])
     {
         const doc = token.document;
-        if (doc.hidden || !isSolidToken(doc))
+        if (doc.hidden || !matches(doc))
             continue;
 
         const bottom = (doc.elevation ?? 0) / sceneDistance;
@@ -61,8 +69,29 @@ function solidEntries()
 {
     if (!canvas?.ready)
         return [];
-    _solidIndex ??= buildSolidIndex();
+    _solidIndex ??= buildTokenIndex(isSolidToken);
     return _solidIndex;
+}
+
+export function difficultTokenAtCell(col, row, excludeTokenId = null)
+{
+    if (!canvas?.ready)
+        return false;
+
+    _difficultIndex ??= buildTokenIndex(isDifficultTerrainToken);
+    const key = `${col},${row}`;
+    let center = null;
+
+    return _difficultIndex.some(entry =>
+    {
+        if (entry.id === excludeTokenId)
+            return false;
+        if (entry.cells)
+            return entry.cells.has(key);
+
+        center ??= canvas.grid.getCenterPoint({ i: row, j: col });
+        return entry.bounds.contains(center.x, center.y);
+    });
 }
 
 export function solidTokenBandsAtCell(col, row, excludeTokenId = null)
@@ -139,7 +168,7 @@ export function blocksBody(mover, other)
     const otherDoc = other?.document;
     if (!otherDoc || otherDoc.hidden || other.id === mover?.id)
         return false;
-    if (getLAFlag(otherDoc, 'isWreck') || isSolidToken(otherDoc))
+    if (getLAFlag(otherDoc, 'isWreck') || isSolidToken(otherDoc) || isDifficultTerrainToken(otherDoc))
         return false;
 
     const actor = other.actor;

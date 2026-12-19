@@ -23,7 +23,7 @@ import {
 
 import {
     isAltHeld, setAltHeld,
-    _lastValues, _overlayHubs,
+    _lastValues, _overlayHubs, _countFrom,
     getHubOverlay, resetHubOverlay,
     setOriginalDrawBars,
 } from './statbar/state.js';
@@ -552,6 +552,12 @@ export function initTokenStatBar()
         });
     }
 
+    Hooks.on(`${MODULE_ID}.intelChanged`, () =>
+    {
+        redrawAllBars();
+        refreshVisibleLancerTokens();
+    });
+
     // Alt-key peek.
     window.addEventListener('keydown', (ev) =>
     {
@@ -635,6 +641,12 @@ export function initTokenStatBar()
                 }
             }
         });
+    });
+
+    Hooks.on('deleteToken', (tokenDoc) =>
+    {
+        _lastValues.delete(tokenDoc.id);
+        _countFrom.delete(tokenDoc.id);
     });
 
     // Cleanup on token removal.

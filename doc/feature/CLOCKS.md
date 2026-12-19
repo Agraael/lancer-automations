@@ -18,9 +18,9 @@ Each clock has:
 
 Right-click a clock to change these, reset it or remove it.
 
-A full clock stays full until the GM resets or removes it. When it fills, a chat message goes to everyone who can see it.
-
-Players can see the clocks shown to them, but can't change them.
+- A full clock stays full until the GM resets or removes it.
+- When it fills, a chat message goes to everyone who can see it.
+- Players can see the clocks shown to them, but can't change them.
 
 ---
 

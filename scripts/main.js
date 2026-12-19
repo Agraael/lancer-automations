@@ -54,7 +54,7 @@ import {
 } from "./combat/grid-helpers.js";
 import { TerrainAPI } from "./combat/terrain-utils.js";
 import { laTokenHeight, laTokenGameplayHeight } from "./tools/token-height.js";
-import { isSolidToken, solidTokenTopAt } from "./movement/ground.js";
+import { isSolidToken, isDifficultTerrainToken, solidTokenTopAt } from "./movement/ground.js";
 import { initReinforcements, scheduleReinforcement, getReinforcements, removeReinforcement, updateReinforcement, landReinforcements } from "./combat/reinforcements.js";
 import { initReinforcementMarkers } from "./combat/reinforcement-markers.js";
 import { initReinforcementSelect } from "./combat/reinforcement-select.js";
@@ -78,6 +78,8 @@ import { initBlindedVision } from "./vision/blindedVision.js";
 import { initLancerDetectionModes, hasLineOfSight } from "./vision/lancerDetectionModes.js";
 import { smokeZoneGraphics, healCloudGraphics, importTemplateMacroPresets } from "./setup/tmac-presets.js";
 import { initVisionDisableOnSelect } from "./vision/vision-disable-on-select.js";
+import { initVisibilityBlur } from "./vision/visibility-blur.js";
+import { initHoverFade } from "./vision/hover-fade.js";
 import { initDragOriginSources } from "./vision/dragOriginSources.js";
 import { initDeltaStatusGuard } from "./vision/deltaStatusGuard.js";
 
@@ -238,7 +240,7 @@ import { V3DataAPI } from "./tools/v3-data.js";
 import { itemAttachmentChips } from "./bonuses/status-tooltip.js";
 import { FlagsAPI, getLAFlag, getLAFlags } from "./tools/flag-utils.js";
 import { LAAuras, AurasAPI } from "./tools/aura.js";
-import { preWreck, canvasReadyWreck, tileHUDButton, initWreckTokenConfig } from "./tools/wreck.js";
+import { preWreck, canvasReadyWreck, tileHUDButton, initWreckTokenConfig, registerStackViewerTokens, updateWreckCover } from "./tools/wreck.js";
 import { isTemplateActor, TemplateActorsAPI } from "./tools/template-actors.js";
 import { WorldClocksAPI } from "./tools/world-clocks.js";
 import { initAutoFocus, registerCardFocusFlags } from "./tools/auto-focus.js";
@@ -268,6 +270,7 @@ import {
     isCombatant,
     isCurrentTurnActive,
     hasTurnAvailable,
+    endRemovedTurn,
 } from "./utils/lancer-token.js";
 
 // Integrations / Alt-struct / Tests
@@ -640,6 +643,8 @@ Hooks.on('init', () =>
     initBlindedVision(); // Blinded status clamps the token's sight to one space
     registerActionLimitsHooks();
     initVisionDisableOnSelect();
+    initVisibilityBlur();
+    initHoverFade();
     initDragOriginSources();
     initDeltaStatusGuard();
     initDestroyedMeshGuard();
@@ -901,7 +906,7 @@ Hooks.once('ready', async () =>
                     if (updates.length)
                         combat.updateEmbeddedDocuments('Combatant', updates);
                     if (deletions.length)
-                        combat.deleteEmbeddedDocuments('Combatant', deletions);
+                        endRemovedTurn(combat, deletions).then(() => combat.deleteEmbeddedDocuments('Combatant', deletions));
                 }
             }, 'MIXED');
         }
@@ -1457,6 +1462,8 @@ Hooks.on('ready', async () =>
         laTokenHeight,
         laTokenGameplayHeight,
         isSolidToken,
+        isDifficultTerrainToken,
+        updateWreckCover,
         solidTokenTopAt,
         smokeZoneGraphics,
         healCloudGraphics,
@@ -1556,11 +1563,13 @@ Hooks.on('ready', async () =>
     runStartupScripts(game.modules.get(MODULE_ID).api);
     Hooks.callAll('lancer-automations.ready', game.modules.get(MODULE_ID).api);
     automationsRegistered = true;
+
     if (isExecutorGM())
     {
         for (const token of canvas.tokens?.placeables ?? [])
             await resetChangedSetups(token);
     }
+
     runDeprecationScans();
 
     registerExtraTrackableAttributes();
@@ -1582,6 +1591,7 @@ Hooks.on('ready', async () =>
     initActionExtras();
     initPerFrequencyHooks();
     initWreckTokenConfig();
+    registerStackViewerTokens();
 
     if (getModuleSetting('allowHalfSizeTokens'))
         patchHalfSizeTokens();
@@ -2091,7 +2101,8 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
                 return types;
             };
 
-            const immuneTypes = judgedTypes(getImmunityBonuses(actor, "damage"), targetResult?.laImmunity);
+            const verdict = targetResult?.laVerdict;
+            const immuneTypes = Array.isArray(verdict?.immune) ? new Set(verdict.immune) : judgedTypes(getImmunityBonuses(actor, "damage"), targetResult?.laImmunity);
 
             const immuneAll = coversAll(immuneTypes);
             if (immuneAll)
@@ -2103,15 +2114,18 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
                     tagsHtml += chip(`Immune to ${typeLabel(damageType)}`, 'mdi mdi-shield');
             });
 
-            const resistTypes = new Set();
+            const resistTypes = new Set(Array.isArray(verdict?.resist) ? verdict.resist : []);
 
-            for (const type of [...CONCRETE_DMG_TYPES, ...OUTSIDE_ALL_TYPES])
+            if (!Array.isArray(verdict?.resist))
             {
-                if (actor.system?.resistances?.[type])
-                    resistTypes.add(type);
-            }
+                for (const type of [...CONCRETE_DMG_TYPES, ...OUTSIDE_ALL_TYPES])
+                {
+                    if (actor.system?.resistances?.[type])
+                        resistTypes.add(type);
+                }
 
-            judgedTypes(getResistanceBonuses(actor), targetResult?.laResistance).forEach(damageType => resistTypes.add(damageType));
+                judgedTypes(getResistanceBonuses(actor), targetResult?.laResistance).forEach(damageType => resistTypes.add(damageType));
+            }
 
             const resistAll = coversAll(resistTypes);
             if (resistAll)
@@ -2124,7 +2138,7 @@ Hooks.on('renderChatMessageHTML', (app, htmlOrEl, data) =>
                     tagsHtml += chip(`Resist ${capitalizedType}`, 'mdi mdi-shield-half-full');
             });
 
-            const vulnerableTypes = judgedTypes(getVulnerabilityBonuses(actor), targetResult?.laVulnerability);
+            const vulnerableTypes = Array.isArray(verdict?.vulnerable) ? new Set(verdict.vulnerable) : judgedTypes(getVulnerabilityBonuses(actor), targetResult?.laVulnerability);
 
             const vulnerableAll = coversAll(vulnerableTypes);
             if (vulnerableAll)

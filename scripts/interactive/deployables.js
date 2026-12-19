@@ -19,6 +19,9 @@ import { deployableArtEnabled, thrownWeaponArt, WEAPON_ART_ANCHOR_Y } from "../t
 import { socketRequestWithAck } from "../socket.js";
 import { buildDeployableData, createActorInDeployableFolder, findDeployableSpec } from "./deployable-specs.js";
 import { noteRemovedToken } from "../tah/tape-changes.js";
+import { recordAction, patchTapeEntry, undoTapeEntry } from "../tah/action-tape.js";
+import { spendUnlessFree } from "../tools/attack-actions.js";
+import { executeItemActivation } from "../tools/misc-tools.js";
 import { deployableOwnerToken } from "./deployable-owner.js";
 import { getDeployableIcon } from "../tah/item-helpers.js";
 
@@ -649,33 +652,127 @@ export async function placeDeployable(options = /** @type {any} */({}))
     return result;
 }
 
+function deployActionIndex(item, lid)
+{
+    return (item?.system?.actions ?? []).findIndex(entry => (entry?.deployables ?? []).some(dep => (dep?.lid ?? dep) === lid));
+}
+
+export function deployCost(item, lid, actor, depInfo = getDeployableInfoSync(lid, actor))
+{
+    return item?.system?.actions?.[deployActionIndex(item, lid)]?.activation || depInfo?.activation || 'Quick';
+}
+
+function deployFlowOptions(item, lid)
+{
+    if (!item)
+        return null;
+
+    const actionIdx = deployActionIndex(item, lid);
+
+    if (actionIdx >= 0)
+        return { path: `system.actions.${actionIdx}` };
+
+    if (item.is_talent?.())
+    {
+        const rankIdx = (item.system?.ranks ?? []).findIndex(rank => (rank?.deployables ?? []).includes(lid));
+        return { path: `ranks.${rankIdx >= 0 ? rankIdx : Math.max(0, (item.system?.curr_rank ?? 1) - 1)}` };
+    }
+
+    if (item.is_mech_system?.() || item.is_weapon_mod?.() || (item.is_npc_feature?.() && !item.is_weapon?.()))
+        return { flowName: 'SystemFlow' };
+    return null;
+}
+
+function lancerSpendsLimited()
+{
+    const options = game.settings.get('lancer', 'automationOptions') ?? {};
+    return options.limited_loading !== false && options.attacks !== false;
+}
+
+function deployedRecords(placed)
+{
+    return (Array.isArray(placed) ? placed : [placed])
+        .map(token => token?.document ?? token)
+        .filter(doc => doc?.id && doc.parent?.id)
+        .map(doc => ({ sceneId: doc.parent.id, tokenId: doc.id, name: doc.name }));
+}
+
+async function settleDeployFlow(flow, placed, sourceToken, item, usesBefore)
+{
+    const tapeId = flow?.state?.la_extraData?.tapeId ?? null;
+
+    if (placed)
+    {
+        const created = deployedRecords(placed);
+
+        if (tapeId && sourceToken && created.length)
+            await patchTapeEntry(sourceToken, tapeId, { created });
+        return;
+    }
+
+    if (tapeId && sourceToken && await undoTapeEntry(sourceToken, tapeId))
+        return;
+    if (usesBefore !== null && item?.system?.uses?.value !== usesBefore)
+        await item.update({ 'system.uses.value': usesBefore });
+}
+
 /**
  * Find a deployable by LID and place it interactively using placeDeployable.
  * @param {Actor} actor - The owner actor
  * @param {string} deployableLid - The LID of the deployable
  * @param {Object|null} parentItem - The item that grants the deployable (for use consumption)
  * @param {boolean} consumeUse - Whether to consume a use from parentItem
+ * @param {{ spendAction?: boolean }} [options] - spendAction: deploy as an activation that spends the deploy cost
  * @returns {Promise<void>}
  */
-export async function deployDeployable(actor, deployableLid, parentItem, consumeUse)
+export async function deployDeployable(actor, deployableLid, parentItem, consumeUse, { spendAction = false } = {})
 {
     const depInfo = getDeployableInfoSync(deployableLid, actor);
     const sceneId = canvas?.scene?.id;
     const tokens = actor.getActiveTokens?.() || [];
     const sourceToken = tokens.find(token => token?.scene?.id === sceneId) || tokens[0] || null;
+    const flowOptions = spendAction ? deployFlowOptions(parentItem, deployableLid) : null;
+    const usesBefore = parentItem?.system?.uses?.value ?? null;
+    const chip = { tapeName: stripDeployOwner(depInfo?.name ?? deployableLid), tapeIcon: getDeployableIcon(depInfo) };
+    let flow = null;
 
-    if (sourceToken && depInfo?.activation)
-        playActionFxByActivation(depInfo.activation, sourceToken, stripDeployOwner(depInfo.name));
-    await _printDeployableCard(parentItem);
+    if (flowOptions)
+    {
+        const cost = flowOptions.path?.startsWith('system.actions.') ? {} : { costActivation: deployCost(parentItem, deployableLid, actor, depInfo) };
+        const run = await executeItemActivation(parentItem, flowOptions, { ...cost, ...chip, sourceTokenId: sourceToken?.id ?? null });
+
+        if (!run.completed)
+            return;
+        flow = run.flow;
+    }
+    else
+    {
+        if (sourceToken && depInfo?.activation)
+            playActionFxByActivation(depInfo.activation, sourceToken, stripDeployOwner(depInfo.name));
+        await _printDeployableCard(parentItem);
+    }
+
     const extraOpts = getExtraDeployableOpts(parentItem ?? actor, deployableLid) || {};
-    await placeDeployable({
+    const useSpent = flow ? !parentItem.is_talent?.() && lancerSpendsLimited() : _printFlowConsumedUses(parentItem);
+
+    const placed = await placeDeployable({
         deployable: deployableLid,
         ownerActor: actor,
         systemItem: parentItem,
-        consumeUse: (consumeUse ?? false) && !_printFlowConsumedUses(parentItem),
+        consumeUse: (consumeUse ?? false) && !useSpent,
         range: extraOpts.range ?? null,
         count: extraOpts.count ?? null,
     });
+
+    if (flow)
+        return settleDeployFlow(flow, placed, sourceToken, parentItem, usesBefore);
+    if (!placed || !spendAction)
+        return;
+
+    const { free, tracker, activation, costSpent } = await spendUnlessFree(actor, [chip.tapeName, parentItem?.name].filter(Boolean), deployCost(parentItem, deployableLid, actor, depInfo));
+
+    if (sourceToken)
+        await recordAction(sourceToken, { name: chip.tapeName, icon: chip.tapeIcon, activation, item: parentItem, tracker, costSpent, created: deployedRecords(placed), ...(free ? { type: 'free' } : {}) });
 }
 
 // The card printed above already spends the use when treatGenericPrintAsActivation is on (tg_limited), so don't double-consume here.

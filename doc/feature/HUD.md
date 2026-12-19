@@ -10,12 +10,10 @@ Custom action menu attached to the token: actions, weapons, systems, frame abili
 
 <img align="right" src="../img/hud-overview.png" width="40%"/>
 
-It's on by default, from the **Enable Token Action HUD** setting (**`tahEnabled`**, needs a reload). It attaches near the top-left of the screen:
+It's on by default, from the **Enable Token Action HUD** setting (**`tahEnabled`**, needs a reload). It attaches near the top-left of the screen, and its settings live in the **Token Action HUD** tab.
 
-- **Move it** by dragging, after unlocking it: the HUD starts locked, so click the 🔒 on the title bar first. It stays unlocked until you select another token. The **reset** button puts it back. Stays above open actor sheets (`tah.aboveActorSheets`).
-- Categories open on **hover** by default, or set **Open Menus** (**`tah.openMode`**) to **On click**. With hover, `tah.hoverCloseDelay` controls how long the menu lingers after the mouse leaves. `tah.maxColumnItems` makes long columns scroll.
-
-Its settings live in the **Token Action HUD** tab.
+- Categories open on **hover** by default, or on click with **Open Menus** (**`tah.openMode`**).
+- To move it, see [HUD position](#search-favorites-macros-and-hud-position).
 
 <br clear="right"/>
 
@@ -27,17 +25,23 @@ Its settings live in the **Token Action HUD** tab.
 
 The bar at the top of the HUD shows:
 
-- the **token name** ("N TOKENS" when several are selected). Click it to open the actor sheet. Names past 500 px are cut and scroll on hover,
-- a **license chip** before the name: LL for pilots and their mechs, T for NPCs,
-- a **combat toggle** (the swords icon) to add or remove the token from combat. In combat it turns red, joined to the chip,
-- an optional **team / disposition stripe** at the end of the bar (`tah.showDisposition`, uses Token Factions teams if installed, otherwise the disposition). Hover it to show the label,
+- the **token name** ("N TOKENS" when several are selected). Click it to open the actor sheet. Names past 500 px are cut and scroll on hover.
+- a **license chip** before the name: LL for pilots and their mechs, T for NPCs.
+- a **combat toggle** (the swords icon) to add or remove the token from combat. In combat it turns red, joined to the chip.
+- an optional **team / disposition stripe** at the end of the bar (`tah.showDisposition`). It uses Token Factions teams if installed, otherwise the disposition. Hover it to show the label.
 - a **portrait** above the bar: token art, actor portrait, or none. It's set per actor type (**Mech / Pilot / NPC / Deployable Portrait**), and overridable per token in the L.A tab of the token config.
 
 ---
 
 ## Stats bar
 
-A compact readout under the header: **HP**, structure, overshield, repairs, and **movement** (used/cap in combat, or speed outside it), then **heat**, stress, pilot bond stress, overcharge, and reaction, with burn and infection at the end. Heat turns amber with the Danger Zone icon from half the cap, with red stripes at the cap. HP gets the same stripes at 10% or less. Rest on the bar to slide out a **secondary row**: armor, evasion, e-defense, tech attack, save, sensor range, and core power.
+A compact readout under the header:
+
+- **HP**, structure, overshield, repairs, and **movement** (used/cap in combat, or speed outside it).
+- **Heat**, stress, pilot bond stress, overcharge, and reaction, with burn and infection at the end.
+- Heat turns amber with the Danger Zone icon from half the cap, with red stripes at the cap. HP gets the same stripes at 10% or less.
+
+Rest on the bar to slide out a **secondary row**: armor, evasion, e-defense, tech attack, save, sensor range, and core power.
 
 <img src="../img/hud-stats.png" width="70%"/>
 
@@ -50,9 +54,9 @@ A compact readout under the header: **HP**, structure, overshield, repairs, and 
 Appears while combat is running:
 
 - **Activation pips**: click to spend one (start your turn), right-click to toggle availability by hand.
-- An **end-turn** button (right-click to end the turn *and* give back one activation).
+- An **end-turn** button. Right-click ends the turn *and* gives back one activation.
 - **Action-status icons** (protocol / move / full / quick / reaction / free) you can toggle.
-- Buttons to **reset actions**, **revert your last move**, and **clear movement history** (movement itself lives in [Movement](./MOVEMENT.md)).
+- Buttons to **reset actions**, **revert your last move**, and **clear movement history**. Movement itself is in [Movement](./MOVEMENT.md).
 
 <br clear="right"/>
 
@@ -80,13 +84,10 @@ The left column lists categories. Opening one cascades its items out to the righ
 | **Statuses** | Opens the status panel (below) |
 | **Macros** | Your pinned macros (`tah.macroList`), right-click a slot to edit it |
 
-Counters show their value with ▲ ▼ arrows.
+- Counters show their value with ▲ ▼ arrows.
+- An action with two costs (e.g. Quick or Full) asks which one to spend.
 
-An action with two costs (e.g. Quick or Full) asks which one to spend.
-
-Toggle `tah.showAidHandleInteractSqueeze` to show or hide the **Aid**, **Handle**, **Interact**, and **Squeeze** entries in the Actions category. These come from PPG (Prototype Pattern Group).
-
-See also: movement actions → [Movement](./MOVEMENT.md), resurrect → [Wrecks](./WRECK.md), reinforcement → [Gameplay Automation](./GAMEPLAY_AUTOMATION.md), scan → [Gameplay Automation](./GAMEPLAY_AUTOMATION.md).
+See also: movement actions → [Movement](./MOVEMENT.md), resurrect → [Wrecks](./WRECK.md), reinforcement and scan → [Gameplay Automation](./GAMEPLAY_AUTOMATION.md).
 
 ---
 
@@ -94,7 +95,11 @@ See also: movement actions → [Movement](./MOVEMENT.md), resurrect → [Wrecks]
 
 <img align="right" src="../img/hud-popup.png" width="45%"/>
 
-Right-click any item for a **detail popup** with its description, tags, range / activation, and action-type icon. Items with v3 LCP data (from Lancer NPC Import) also show that data as chips under the matching text, like on the sheets. Rows with a popup show a small triangle in their corner on hover. Clicking a weapon in the Weapons menu doesn't attack: use the **Attack** button in its popup. With the free move key (V) on, the click rolls a plain attack. Menu rows and popups also carry the small markers below.
+Right-click any item for a **detail popup** with its description, tags, range / activation, and action-type icon.
+
+- Items with v3 LCP data (from Lancer NPC Import) also show that data as chips under the matching text, like on the sheets.
+- Rows with a popup show a small triangle in their corner on hover.
+- Clicking a weapon in the Weapons menu doesn't attack: use the **Attack** button in its popup. With the free move key (V) on, the click rolls a plain attack.
 
 <br clear="right"/>
 
@@ -112,14 +117,7 @@ Right-click any item for a **detail popup** with its description, tags, range / 
 
 **Disable / destroy toggles** appear on items that support them (grayed when off, colored when on).
 
-**Status badges** show an item as:
-
-- available
-- active
-- destroyed (striped)
-- locked by a status (faded)
-
-Clicking a locked item still fires it, with a warning.
+**Status badges** show an item as available, active, destroyed (striped), or locked by a status (faded). Clicking a locked item still fires it, with a warning.
 
 ---
 
@@ -127,12 +125,14 @@ Clicking a locked item still fires it, with a warning.
 
 <img align="right" src="../img/hud-status-panel.png" width="45%"/>
 
-Press Shift+Z (or click the Statuses row) to open it. Search and toggle statuses on a grid: left-click adds or increments a stack, right-click removes one. When a status comes from several sources, a sub-manager lets you adjust each one. The panel also:
+Press **Shift+Z** (or click the Statuses row) to open it. Search and toggle statuses on a grid: left-click adds or increments a stack, right-click removes one. When a status comes from several sources, a sub-manager lets you adjust each one.
 
-- lists the token's **bonuses** with the item or actor they come from (a trash button removes them, an eye button turns off a [v3 data bonus](./EFFECTS_AND_BONUSES.md#bonuses-from-v3-lcp-data)),
-- links to the **Effect Manager** (see [Effects & Bonuses](./EFFECTS_AND_BONUSES.md)),
-- has a **clear-all-effects** button,
-- has a **Custom** group for your custom statuses (with Temporary Custom Statuses installed), a **+ New status** tile, and your Effect Manager presets.
+The panel also has:
+
+- the token's **bonuses** with the item or actor they come from. A trash button removes one, an eye button turns off a [v3 data bonus](./EFFECTS_AND_BONUSES.md#bonuses-from-v3-lcp-data).
+- a link to the **Effect Manager** (see [Effects & Bonuses](./EFFECTS_AND_BONUSES.md)).
+- a **clear-all-effects** button.
+- a **Custom** group for your custom statuses (with Temporary Custom Statuses installed), a **+ New status** tile, and your Effect Manager presets.
 
 <br clear="right"/>
 
@@ -148,7 +148,7 @@ The token's last ~40 action cards, newest first. Click one to expand the full ca
 
 ## Glossary panel
 
-The scans you've run, shown with portraits and names and searchable by name. Click one to open its scan journal entry. (The scan tools themselves are in [Gameplay Automation](./GAMEPLAY_AUTOMATION.md).)
+The scans you've run, with portraits and names, searchable by name. Click one to open its scan journal entry. The scan tools themselves are in [Gameplay Automation](./GAMEPLAY_AUTOMATION.md).
 
 <img src="../img/hud-glossary.png" width="70%"/>
 
@@ -158,13 +158,13 @@ The scans you've run, shown with portraits and names and searchable by name. Cli
 
 <img align="right" src="../img/hud-search.png" width="35%"/>
 
-**Search**: press Shift+F (or click the search icon in the Menu band) to filter every category at once. Matches update as you type, and Enter uses the selected one, or the first.
+**Search**: press **Shift+F** (or click the search icon in the Menu band) to filter every category at once. Matches update as you type, and Enter uses the selected one, or the first.
 
 <br clear="right"/>
 
 <img align="right" src="../img/hud-favorites.png" width="35%"/>
 
-**Favorites**: Ctrl+right-click an item to pick its wheel (1 to 3). The star in the Menu band gathers your favorites, and Shift+X opens or closes that column.
+**Favorites**: Ctrl+right-click an item to pick its wheel (1 to 3). The star in the Menu band gathers your favorites, and **Shift+X** opens or closes that column.
 
 <br clear="right"/>
 
@@ -176,11 +176,7 @@ The scans you've run, shown with portraits and names and searchable by name. Cli
 
 **Status Wheel**: press **G** for the token's statuses and your starred ones. Click to apply, right-click to remove. The second page holds constant and v3 data bonuses: right-click removes a constant bonus, or turns a data bonus off and on.
 
-<br clear="right"/>
-
 **Wheel size**: *Wheel Radius Offset* under Opening & Layout moves the ring in or out.
-
-<br clear="right"/>
 
 <img align="right" src="../img/hud-macro-slot.png" width="45%"/>
 
@@ -190,7 +186,7 @@ The scans you've run, shown with portraits and names and searchable by name. Cli
 
 <img align="right" src="../img/hud-lock.png" width="35%"/>
 
-**HUD position**: hover the title bar to show the 🔒, click it to unlock, then drag the HUD where you want it. ↺ puts it back at the default spot. It locks again when you select another token.
+**HUD position**: the HUD starts locked. Hover the title bar to show the 🔒, click it to unlock, then drag the HUD where you want it. ↺ puts it back at the default spot. It locks again when you select another token.
 
 <br clear="right"/>
 
@@ -200,13 +196,17 @@ The scans you've run, shown with portraits and names and searchable by name. Cli
 
 With **`tah.keyboardNav`** on (default), you can drive the whole HUD from the keyboard:
 
-- **Shift+WASD** moves a cursor through the menus: up/down within a column, left/right to step into a submenu or back out. The first press starts from the row under the mouse.
-- **Shift+1** to **Shift+9** jump to that row (small numbers mark them).
-- **Shift+E** activates the focused row (left-click), **Shift+Q** opens its context action (right-click).
-- **Escape** closes the popup, then the cursor.
-- The cursor clears after a spell of no input. **`tah.keyboardNavResetDelay`** sets how long it lingers.
+| Key | Does |
+|:--|:--|
+| **Shift+WASD** | Moves a cursor through the menus: up/down within a column, left/right into a submenu or back out. The first press starts from the row under the mouse. |
+| **Shift+1** to **Shift+9** | Jump to that row (small numbers mark them). |
+| **Shift+E** | Activates the focused row (left-click). |
+| **Shift+Q** | Opens its context action (right-click). |
+| **Escape** | Closes the popup, then the cursor. |
 
-The nav keys are rebindable under **TAH: Move / Activate / Context / Row / Back Out** in Foundry's Configure Controls. Bare W/A/S/D/Q/E nudge the selected token. Turn on **`tah.preventWasdMovement`** to block that during nav.
+The cursor clears after a spell of no input, **`tah.keyboardNavResetDelay`** sets how long it lingers. The nav keys are rebindable under **TAH: Move / Activate / Context / Row / Back Out** in Foundry's Configure Controls.
+
+Bare W/A/S/D/Q/E nudge the selected token. Turn on **`tah.preventWasdMovement`** to block that during nav.
 
 ---
 
@@ -220,7 +220,11 @@ The nav keys are rebindable under **TAH: Move / Activate / Context / Row / Back 
 
 <img align="right" src="../vid/hud-measures.gif" width="35%"/>
 
-**Range measures**: toggles in the Utility → Measures menu, run through the [Advanced Measure tool](./ATTACK_TARGETING.md#advanced-measure-tool). **Threat**, **Sensors** and **Max Reach** pin a range ring on the token, and it stays until you toggle it off, even with the measure toolbar closed. A **Custom** measure lets you set a size and pin it the same way. When the Lancer ruler is on, **Movement** turns on the toolbar's movement reach.
+**Range measures**: toggles in the Utility → Measures menu, run through the [Advanced Measure tool](./ATTACK_TARGETING.md#advanced-measure-tool).
+
+- **Threat**, **Sensors** and **Max Reach** pin a range ring on the token. It stays until you toggle it off, even with the measure toolbar closed.
+- **Custom** lets you set a size and pin it the same way.
+- **Movement** turns on the toolbar's movement reach, when the Lancer ruler is on.
 
 <br clear="right"/>
 
@@ -242,13 +246,15 @@ Combatants as cards in team lanes at the top of the screen. Turn it on with **En
 
 - Lanes use the teams from [my Token Factions fork](https://github.com/Agraael/foundryvtt-token-factions), otherwise dispositions.
 - Card bars follow the canvas [visibility rules](./TOKEN_DISPLAY.md#visibility-and-defaults).
-- Controls work like Carousel Combat Tracker. Double-click a card to activate it. Double-click the acting card to end its turn.
+- Controls work like Carousel Combat Tracker. Double-click a card to activate it, double-click the acting card to end its turn.
 - **Add Event** (GM) adds a timed entry that expires after its duration in rounds.
 - Planned [reinforcements](./GAMEPLAY_AUTOMATION.md#reinforcement) get their own slots, and deployables show as chips under their owner's card.
 - Clicking a card you don't own pans to that token.
 - **Leave Battlefield** is in its menu, and the **DROP ON MAP** bar opens from it.
 
 Per-player options: **Portrait Size**, **Carousel Length**, **Deck Max Overlap** (overlap before the strip scrolls) and **Deck Slide**.
+
+---
 
 ## Notable options
 
@@ -257,14 +263,14 @@ Per-player options: **Portrait Size**, **Carousel Length**, **Deck Max Overlap**
 | **Token HUD buttons** | One toggle each for the buttons on Foundry's own token HUD: Status Effects, Combat State, Target State, and Revert Last Movement / Reset Movement History. |
 | **Custom Status HUD Button** | Mirrors the Temporary Custom Statuses setting: adds its status button to Foundry's token HUD. |
 | **Narrative TAH** | When no token is selected, show a narrative HUD linkable to a pilot. |
-| **TAH Above Actor Sheets** | Keep the TAH on top of open actor sheets. |
+| **TAH Above Actor Sheets** (`tah.aboveActorSheets`) | Keep the TAH on top of open actor sheets. |
 | **Show Team / Disposition Indicator** | Colored stripe on the title bar: team if Token Factions advanced teams is active, otherwise disposition. |
 | **Open Menus** | Open categories on hover or on click. |
-| **Hover Close Delay (seconds)** | How long the HUD stays open after the mouse leaves. |
-| **Max items per column** | Rows per column before it scrolls (20 by default, 0 = no cap, top menu never capped). |
+| **Hover Close Delay (seconds)** (`tah.hoverCloseDelay`) | How long the HUD stays open after the mouse leaves. |
+| **Max items per column** (`tah.maxColumnItems`) | Rows per column before it scrolls (20 by default, 0 = no cap, top menu never capped). |
 | **HUD Scale** | Size of the Token Action HUD, its popups and the measure toolbar. |
 | **Mech / Pilot / NPC / Deployable Portrait** | Artwork above the name bar, per actor type: none, token art, or actor portrait. Tokens can override it in the L.A tab. |
 | **Mechs Use Pilot Art** | Draw the linked pilot's image instead of the mech's. |
 | **Portrait Scale** | Size of the portrait. |
 | **Weapon Range Preview** | Show weapon range on the map when hovering items in the HUD. Works standalone, no extra module needed. |
-| **Aid / Handle / Interact / Squeeze Actions** | Show these actions in the Actions category. They come from PPG (Prototype Pattern Group). |
+| **Aid / Handle / Interact / Squeeze Actions** (`tah.showAidHandleInteractSqueeze`) | Show these actions in the Actions category. They come from PPG (Prototype Pattern Group). |

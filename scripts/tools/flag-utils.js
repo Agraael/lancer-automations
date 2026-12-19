@@ -20,15 +20,16 @@ export function getLAFlag(doc, key, fallback)
  * @param {any} doc Document to write to.
  * @param {string} key Flag key, without the namespace.
  * @param {any} value Value to store.
+ * @param {object|null} [options] Update options, e.g. `{ render: false }`.
  * @returns {Promise<any>|undefined} The update promise, or undefined with no document.
  */
-export function setLAFlag(doc, key, value)
+export function setLAFlag(doc, key, value, options = null)
 {
     if (!doc?.setFlag)
         return undefined;
     if (!needsGMWrite(doc))
-        return doc.setFlag(MODULE_ID, key, value);
-    return updateRouted(doc, { flags: { [MODULE_ID]: { [key]: value } } });
+        return options ? doc.update({ flags: { [MODULE_ID]: { [key]: value } } }, options) : doc.setFlag(MODULE_ID, key, value);
+    return updateRouted(doc, { flags: { [MODULE_ID]: { [key]: value } } }, options ?? {});
 }
 
 function needsGMWrite(doc)

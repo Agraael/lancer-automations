@@ -80,6 +80,8 @@ function durationCode(duration, single)
     {
         case 'end': return single ? `api.untilEndOfTurn(${single})` : `{ label: 'end', turns: 1, rounds: 0 }`;
         case 'start': return single ? `api.untilStartOfTurn(${single})` : `{ label: 'start', turns: 1, rounds: 0 }`;
+        case 'myEnd': return 'api.untilEndOfTurn(reactorToken)';
+        case 'myStart': return 'api.untilStartOfTurn(reactorToken)';
         case 'round': return 'api.untilEndOfRound()';
         case 'encounter': return 'api.untilEndOfEncounter()';
         case 'permanent': return `{ label: 'permanent' }`;
@@ -87,7 +89,7 @@ function durationCode(duration, single)
     }
 }
 
-const DURATION_OPTIONS = [['end', 'until end of its next turn'], ['start', 'until start of its next turn'], ['round', 'until end of round'], ['encounter', 'until end of encounter'], ['indefinite', 'until removed'], ['permanent', 'permanent']];
+const DURATION_OPTIONS = [['end', 'until end of its next turn'], ['start', 'until start of its next turn'], ['myEnd', 'until end of my next turn'], ['myStart', 'until start of my next turn'], ['round', 'until end of round'], ['encounter', 'until end of encounter'], ['indefinite', 'until removed'], ['permanent', 'permanent']];
 
 export const BLOCKS = [
     {

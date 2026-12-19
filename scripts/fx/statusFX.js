@@ -1176,6 +1176,7 @@ const EFFECT_MAP = [
     { name: 'Slowed',     key: 'slowed',    preset: slowedEffect,    filterIds: ['SlowedBands'], staleFilterIds: ['SlowedWave', 'SlowedGlow'] },
     { name: 'Bolster',    key: 'bolstered', preset: bolsteredEffect, filterIds: ['BolsteredBand'] },
     { name: 'Shut Down',  key: 'shutDown',  preset: shutDownEffect,  filterIds: ['ShutDownSoak'] },
+    { name: 'Down and Out', key: 'shutDown', preset: shutDownEffect.map(filter => ({ ...filter, filterId: 'DownAndOutSoak' })), filterIds: ['DownAndOutSoak'] },
     { name: 'Disengage',  key: 'disengage', preset: disengageEffect, filterIds: ['DisengageRounds'] },
     { name: 'Throttled',  key: 'throttled', preset: throttledEffect, filterIds: ['ThrottledCracks', 'ThrottledGlow', 'ThrottledAdjust'] },
     { name: 'Immobilized', key: 'immobilized', preset: immobilizedEffect, filterIds: ['ImmobilizedChainSets'], staleFilterIds: ['ImmobilizedChains', 'ImmobilizedGlow'] },

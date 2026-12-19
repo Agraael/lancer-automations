@@ -68,6 +68,8 @@ export const items = {
                 const fortified = !!api.findItemByLid(token, "npc-rebake_npcf_deployable_fortifications_engineer");
                 for (const tier of [1, 2, 3])
                     await api.addDeployableSpec(item, engineerTurretSpec(tier, true, fortified), { tier });
+                for (const lid of REBAKE_TURRET_LIDS)
+                    await api.setExtraDeployableOpts(item, lid, { activationAction: false });
                 await api.setHidePrimaryAction(item);
             }
         }, rebakeTurretDeployAutomation, turretEndOfTurnAutomation, turretDestroyOnDeathAutomation]

@@ -93,11 +93,10 @@ function bakeGraphicsToTexture(gfx, resolution = BAKE_RESOLUTION)
             multisample: PIXI.MSAA_QUALITY?.HIGH ?? 4,
         });
 
-        // Mipmaps: GPU uses pre-filtered downsamples instead of 1-of-N nearest sampling (the moiré source).
+        // Mipmaps reduce moiré. Forcing anisotropy makes PIXI query the GPU on each bar rebuild.
         if (tex.baseTexture)
         {
             tex.baseTexture.mipmap = PIXI.MIPMAP_MODES?.ON ?? 1;
-            tex.baseTexture.anisotropicLevel = 16;
             tex.baseTexture.scaleMode = PIXI.SCALE_MODES?.LINEAR ?? 1;
             tex.baseTexture.update();
         }
@@ -732,6 +731,9 @@ export function drawStatHub()
                 canvas.app.ticker.remove(tick);
                 return;
             }
+
+            if (osGfx.worldAlpha <= 0)
+                return;
 
             osGfx.clear();
             const phase = (performance.now() % periodMs) / periodMs;

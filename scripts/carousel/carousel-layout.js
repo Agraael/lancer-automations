@@ -99,14 +99,25 @@ export function indexSlots(strip)
     }
 }
 
-export function setPeak(cards, peak)
+export function setPeak(cards, peak, reindexed = false)
 {
-    cards.style.setProperty('--peak', String(peak));
-    [...cards.children].forEach((slot, index) =>
+    // On hover only cards between the two peaks can change sides.
+    const previous = Number(cards.dataset.peak) || 0;
+    if (!reindexed && previous === peak)
+        return;
+    cards.dataset.peak = String(peak);
+    const first = reindexed ? 0 : Math.min(previous, peak);
+    const last = reindexed ? cards.children.length - 1 : Math.max(previous, peak);
+
+    for (let index = 0; index < cards.children.length; index++)
     {
+        const slot = /** @type {HTMLElement} */ (cards.children[index]);
+        slot.style.zIndex = String(60 - Math.abs(index - peak));
+        if (index < first || index > last)
+            continue;
         slot.classList.toggle('win-l', index < peak);
         slot.classList.toggle('win-r', index > peak);
-    });
+    }
 }
 
 export function resetPeaks(strip, keep = null)
@@ -114,7 +125,7 @@ export function resetPeaks(strip, keep = null)
     for (const cards of strip.querySelectorAll('.lac-cards'))
     {
         if (cards !== keep)
-            setPeak(cards, Number(cards.dataset.rest) || 0);
+            setPeak(cards, Number(cards.dataset.rest) || 0, true);
     }
 }
 
@@ -333,9 +344,11 @@ export function rollCards(root, up)
         return [];
 
     const frames = up ? [{ clipPath: ROLL_OPEN }, { clipPath: ROLL_SHUT }] : [{ clipPath: ROLL_SHUT }, { clipPath: ROLL_OPEN }];
+
     const timing = up
         ? { duration: ROLL_UP_MS, easing: 'ease-in', fill: /** @type {const} */ ('forwards') }
         : { duration: ROLL_DOWN_MS, easing: 'ease-out', delay: FLIP_MS / 2, fill: /** @type {const} */ ('backwards') };
+
     return [...root.querySelectorAll('.lac-cards')].map(cards => cards.animate(frames, timing));
 }
 
@@ -357,11 +370,13 @@ export function flipFold(root, mutate)
     {
         const old = before.get(foldKey(element));
         const rect = element.getBoundingClientRect();
+
         if (!old?.width || !rect.width)
             continue;
 
         const dx = (old.left - rect.left) / scale;
         const dy = (old.top - rect.top) / scale;
+
         if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)
             element.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: FLIP_MS, easing: 'ease-in-out' });
     }

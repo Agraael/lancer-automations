@@ -1,4 +1,6 @@
 export const FILES = [
+    'core/mech/gms/core-bonus/integrated-weapon.js',
+    'core/mech/gms/core-bonus/universal-compatibility.js',
     'core/mech/gms/frame/everest.js',
     'core/mech/gms/system/pattern-a-jericho-deployable-cover.js',
     'core/mech/gms/system/pattern-a-smoke-charges.js',
@@ -8,5 +10,11 @@ export const FILES = [
     'core/mech/gms/system/turret-drones.js',
     'core/mech/gms/system/type-3-projected-shield.js',
     'core/mech/gms/system/type-i-flight-system.js',
+    'core/pilot/armor/mobility-hardsuit.js',
+    'core/pilot/armor/stealth-hardsuit.js',
+    'core/pilot/gear/corrective.js',
+    'core/pilot/gear/frag-grenades.js',
+    'core/pilot/gear/patch.js',
+    'core/pilot/gear/thermite-charge.js',
     'core/pilot/talent/leader/leader.js',
 ];

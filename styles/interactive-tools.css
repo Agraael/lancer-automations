@@ -7318,6 +7318,13 @@ body.crlngn-ui.crlngn-scene-nav #ui-top > #la-reinforcement-bar:first-child {
     font-size: 0.9em;
 }
 
+.la-own-economy > label > select {
+    width: auto;
+    max-width: 130px;
+    height: 20px;
+    font-size: 0.9em;
+}
+
 .la-ec-inline {
     margin-bottom: 6px;
     padding: 4px 6px;
@@ -11725,4 +11732,8 @@ body.crlngn-ui.crlngn-app-dialogs.theme-dark .application.application:where(.la-
 
 .la-detail-popup .la-dp-cost-btn [data-cost-pip] {
     cursor: pointer;
+}
+
+.lancer-sw-btn.lancer-sw-btn--all {
+    border-style: dashed;
 }

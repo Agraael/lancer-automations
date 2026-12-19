@@ -18,7 +18,10 @@ The **Wrecks** tab.
 
 <img align="right" src="../img/wr-wreck.png" width="45%"/>
 
-When a token's structure hits 0, the module drops its wreck in place and clears the original. The dead token leaves the combat tracker (**`enableRemoveFromCombat`**), and a destroyed squad is marked **MIA** (**`squadLostOnDeath`**).
+When a token's structure hits 0, the module drops its wreck in place and clears the original.
+
+- The dead token leaves the combat tracker (**`enableRemoveFromCombat`**).
+- A destroyed squad is marked **MIA** (**`squadLostOnDeath`**).
 
 <br clear="right"/>
 
@@ -34,12 +37,22 @@ The dead token gets an auto-detected category: **Mech**, **Vehicle** (any NPC ca
 
 ## Wreck terrain
 
-A wreck can leave something on its footprint: **THT difficult terrain** (needs Terrain Height Tools, painting the type set by **`wreckTerrainType`**) or a **movement +1 aura**. The aura itself draws on stock Grid-Aware Auras, only its movement penalty needs the GAA fork. It's set per category, so mech hulls can clog the field while corpses don't.
+What a wreck leaves on its footprint is set per category (**Wreck Difficult Terrain**), so mech hulls can clog the field while corpses don't.
 
-The aura also gives **hard cover** to tokens inside it that are not taller than the wreck.
+| Choice | What it does |
+|:--|:--|
+| **Difficult terrain (movement +1, hard cover)** | The wreck token itself becomes difficult terrain. Needs the **Token** wreck mode. Default for mechs, vehicles and monstrosities. |
+| **THT Difficult Terrain** | Paints the THT terrain type set by **`wreckTerrainType`** under the wreck (needs Terrain Height Tools). It's erased when the wreck is deleted. |
+| **Nothing** | Leaves nothing. Default for humans and biologicals. |
 
-- Needs **Enable effect automation** on in Grid-Aware Auras.
-- Wrecks made before 4.8.0 don't have it.
+A difficult terrain wreck needs no other module:
+
+- It's passable, and costs 1 extra movement per space entered on the Lancer ruler.
+- Characters inside it that are not taller than it get **hard cover**, removed when they leave. That's the **Wreck Cover** automation, in **LA - General**.
+- LA draws it on its footprint, with **Wreck Terrain Color** and **Wreck Terrain Opacity**.
+- It shows in the terrain stack viewer of [my THT fork](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools).
+
+Any token can be difficult terrain the same way: tick **Difficult Terrain** in the Movement section of its Token Config **L.A** tab.
 
 ---
 
@@ -60,13 +73,18 @@ The image, effect, and sound fields also accept a **folder** path: a random file
 
 ## Resurrect
 
-Wreck **tiles** get a **Resurrect** button in the **Tile HUD** that brings the original token back, fully restored, and deletes the tile. Wreck **tokens** get a **Resurrect** entry in the LA token HUD, under **Utility → Gameplay**, which does the same. No macro needed either way.
+Resurrect brings the original token back, fully restored, and deletes the wreck. No macro needed.
+
+- Wreck **tiles**: the **Resurrect** button in the **Tile HUD**.
+- Wreck **tokens**: the **Resurrect** entry in the LA token HUD, under **Utility → Gameplay**.
 
 ---
 
 ## FX & sound
 
-The explosion animation is **`enableWreckAnimation`**, the sound follows **`wreckMasterVolume`** (0 mutes it), and **`disableHumanDeathSound`** keeps corpses quiet.
+- **`enableWreckAnimation`**: the explosion animation.
+- **`wreckMasterVolume`**: the explosion sound volume, 0 mutes it.
+- **`disableHumanDeathSound`**: keeps corpses quiet.
 
 ---
 
@@ -92,20 +110,24 @@ The explosion animation is **`enableWreckAnimation`**, the sound follows **`wrec
     └── ... same subfolders
 ```
 
-`s1`, `s2` and `s3` hold the wreck images for size-1, size-2 and size-3 tokens, and size 4+ falls back to `s3`. `effects` holds the explosion animations and `audio` the explosion sounds, both with the same category subfolders.
-
-**Mech assets go directly in the parent folder, not in a subfolder**: mech images in `s1` / `s2` / `s3`, mech effects in `effects`, mech sounds in `audio`.
+- `s1`, `s2` and `s3` hold the wreck images for size-1, size-2 and size-3 tokens. Size 4+ falls back to `s3`.
+- `effects` holds the explosion animations and `audio` the explosion sounds, both with the same category subfolders.
+- **Mech assets go directly in the parent folder, not in a subfolder**: mech images in `s1` / `s2` / `s3`, mech effects in `effects`, mech sounds in `audio`.
 
 <img src="../img/wr-folders.png" width="70%"/>
 
-On a wreck, the module picks a random file from the folder that matches the token's category (and size, for images). Pilot uses the human folder. Empty folders fall back, squad → human → biological, monstrosity → biological, vehicle → the bare `s{size}` mech pool.
+On a wreck, the module picks a random file from the folder that matches the token's category (and size, for images):
 
-A per-token image, effect, or sound set in the Token Config L.A tab overrides all of it.
+- Pilot uses the human folder.
+- Empty folders fall back: squad → human → biological, monstrosity → biological, vehicle → the bare `s{size}` mech pool.
+- A per-token image, effect, or sound set in the Token Config L.A tab overrides all of it.
+
+---
 
 ## Notable options
 
 | Option | What it does |
 |:--|:--|
 | **Wreck Automation** | Automate wrecking on structure reaching 0. |
-| **Wreck Aura Color** | Line and fill color of the aura left on a wreck. Applies to new wrecks. |
-| **Wreck Aura Opacity** | Fill opacity of the wreck aura, the outline scales with it. |
+| **Wreck Terrain Color** | Color of the marking on difficult terrain tokens, wrecks included. |
+| **Wreck Terrain Opacity** | Strength of the marking. 0 hides it. |

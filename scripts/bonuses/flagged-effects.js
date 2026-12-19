@@ -606,6 +606,7 @@ export async function removeEffectsByName(targetID, effectName, originID = null,
  * @param {number} [options.duration.rounds] - Number of rounds before expiration
  * @param {Function} [options.checkEffectCallback=null] - Optional custom function to check if effect already exists
  * @param {Object|boolean} [options.notify=true] - Optional notification options
+ * @param {Token|null} [options.source] - Token that sends the status, where the FX arrow starts. null: no arrow. Omitted: the duration's turn token
  * @param {SetEffectOptions} [extraOptions={}] - Extra options forwarded to setEffect
  * @returns {Promise<Array<Token>>} Array of valid tokens that received the effect(s)
  */
@@ -618,7 +619,8 @@ export async function applyEffectsToTokens(options = {}, extraOptions = {})
         duration: rawDuration = {},
         checkEffectCallback = null,
         notify = true,
-        refresh = false
+        refresh = false,
+        source
     } = /** @type {any} */ (options);
 
     if (refresh)
@@ -658,6 +660,7 @@ export async function applyEffectsToTokens(options = {}, extraOptions = {})
         ui.notifications.warn(localizeFormat('LA.notify.outOfCombatEncounter', { names: effectLabels }));
 
     const validTokens = [];
+    let missingGm = false;
 
     for (const token of tokens)
     {
@@ -776,6 +779,13 @@ export async function applyEffectsToTokens(options = {}, extraOptions = {})
 
         if (effectsToApplyToToken.length === 0)
             continue;
+
+        if (!game.user.isGM && !token.document?.isOwner && !hasExecutorGM())
+        {
+            missingGm = true;
+            continue;
+        }
+
         validTokens.push(token);
 
         const tokenID = token.id;
@@ -821,8 +831,11 @@ export async function applyEffectsToTokens(options = {}, extraOptions = {})
 
         // bonus-linked effects get their own ping from addGlobalBonus
         if (!extraOptions.linkedBonusId)
-            playStatusAddedFX(token, canvas.tokens?.get?.(sourceID) ?? null);
+            playStatusAddedFX(token, source === undefined ? canvas.tokens?.get?.(sourceID) ?? null : source);
     }
+
+    if (missingGm)
+        ui.notifications.warn(localize('LA.notify.thereMustBeAnActiveGmFor'));
 
     return validTokens;
 }

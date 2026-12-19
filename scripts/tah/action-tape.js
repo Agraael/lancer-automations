@@ -114,7 +114,7 @@ async function sendTapeOp(combatant, op)
 /**
  * Append one action to the token's tape. No-op out of combat.
  * @param {any} token
- * @param {{id?: string, name: string, activation?: string, item?: any, deployable?: any, icon?: string|null, type?: string, tracker?: {before: any, after: any}|null, move?: boolean, moveKind?: 'move'|'free'|'forced'|'manual', boost?: boolean, changes?: any}} action
+ * @param {{id?: string, name: string, activation?: string, item?: any, deployable?: any, icon?: string|null, type?: string, tracker?: {before: any, after: any}|null, move?: boolean, moveKind?: 'move'|'free'|'forced'|'manual', boost?: boolean, changes?: any, created?: {sceneId: string, tokenId: string, name: string}[]}} action
  * @returns {Promise<string|null>} The entry id, shared with the Battle Log event of the same action.
  */
 function deployableChipName(deployableActor, name)
@@ -166,6 +166,8 @@ export async function recordAction(source, action)
         entry.changes = action.changes;
     if (action.costSpent)
         entry.costSpent = action.costSpent;
+    if (action.created?.length)
+        entry.created = action.created;
     await sendTapeOp(combatant, { kind: 'append', entry });
     return entry.id;
 }
@@ -277,6 +279,21 @@ async function restoreRemovedTokens(records)
             await scene.createEmbeddedDocuments('Token', [record.data]);
         else
             game.socket.emit(`module.${MODULE_ID}`, { action: 'createTokens', payload: { sceneId: record.sceneId, tokenDataArray: [record.data] } });
+    }
+}
+
+async function removeCreatedTokens(records)
+{
+    for (const record of records ?? [])
+    {
+        const tokenDoc = game.scenes.get(record.sceneId)?.tokens.get(record.tokenId);
+        if (!tokenDoc)
+            continue;
+
+        if (game.user.isGM)
+            await tokenDoc.delete();
+        else
+            game.socket.emit(`module.${MODULE_ID}`, { action: 'recallDeployable', payload: { sceneId: record.sceneId, tokenId: record.tokenId } });
     }
 }
 
@@ -470,11 +487,16 @@ function planUndo(token, entry)
         back.push(localize('LA.tape.back.heat'));
     if (cost?.use && !restore.back.includes('LA.tape.back.uses'))
         back.push(localize('LA.tape.back.uses'));
-    if (!back.length)
-        return { ...plan, label: localize('LA.tape.undoPlain') };
 
-    const what = new Intl.ListFormat(game.i18n.lang, { type: 'conjunction' }).format(back);
-    return { ...plan, label: localizeFormat('LA.tape.undo', { what }) };
+    const listFormat = new Intl.ListFormat(game.i18n.lang, { type: 'conjunction' });
+    const createdNames = (entry.created ?? []).map(record => record.name).filter(Boolean);
+    const removedNames = createdNames.length ? listFormat.format(createdNames) : null;
+
+    if (!back.length)
+        return { ...plan, label: removedNames ? localizeFormat('LA.tape.undoRemovesOnly', { removed: removedNames }) : localize('LA.tape.undoPlain') };
+
+    const what = listFormat.format(back);
+    return { ...plan, label: removedNames ? localizeFormat('LA.tape.undoRemoves', { what, removed: removedNames }) : localizeFormat('LA.tape.undo', { what }) };
 }
 
 export async function undoTapeEntry(token, id)
@@ -530,6 +552,7 @@ async function undoNow(token, id)
     await removeAppliedEffects(entry.effects);
     await restoreRemovedEffects(plan.removed);
     await restoreRemovedTokens(entry.tokens);
+    await removeCreatedTokens(entry.created);
 
     if (entry.costSpent)
     {

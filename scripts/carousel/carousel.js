@@ -7,6 +7,7 @@ import { isAltHeld } from '../tah/statbar/state.js';
 import { FLASH_HOLD_MS, FLASH_SHRINK_MS } from '../tah/statbar/config.js';
 import { isTokenVisible } from '../utils/lancer-token.js';
 import { buildCarouselView, EVENT_FLAG, cardStatusEntries } from './carousel-view.js';
+import { statBarAccess } from '../tah/tokenStatBar.js';
 import { effectTooltipData, showStatusTooltip, moveStatusTooltip, durationText } from '../bonuses/status-tooltip.js';
 import { playUiSound } from '../tah/sound.js';
 import { slotHtml, headHtml, sideButtonsHtml, foldButtonHtml, incomingSlotHtml } from './carousel-html.js';
@@ -98,6 +99,9 @@ let _folding = false;
 let _hoveredToken = null;
 let _hoveredSlotId = null;
 let _canvasHoverId = null;
+let _hoverFrame = null;
+let _peakLane = null;
+const _hoverChanges = new Set();
 let _statusTip = null;
 let _statusChip = null;
 let _depChip = null;
@@ -106,6 +110,7 @@ let _buttonsHtml = { left: null, right: null };
 const _shown = new Map();
 const _laneLeft = new Map();
 const _peeking = new Set();
+let _depSight = null;
 const _thumbsPending = new Set();
 const _thumbsFailed = new Set();
 
@@ -134,7 +139,7 @@ function scheduleRender()
 
 function inViewedCombat(actor)
 {
-    return !!actor && !!game.combat?.combatants.some(combatant => combatant.actor === actor || combatant.actorId === actor.id);
+    return !!actor && !!game.combat?.combatants.some(combatant => combatant.actor?.uuid === actor.uuid);
 }
 
 function shownOnCarousel(actor)
@@ -326,6 +331,7 @@ function onClick(event)
 
     if (!slot || !combatant?.token)
         return;
+
     const token = combatant.token.object;
     if (combatant.token.isOwner)
         ui.combat._onCombatantMouseDown(event, slot);
@@ -388,9 +394,9 @@ function onPointerOver(event)
 
     const cards = event.target.closest('.lac-cards');
     const slot = event.target.closest('.lac-slot');
-    resetPeaks(strip, cards);
-    if (cards && slot)
-        setPeak(cards, Number(slot.style.getPropertyValue('--j')) || 0);
+
+    if (slot || !cards)
+        movePeak(slot);
     _hoveredSlotId = slot?.dataset.id ?? (cards ? _hoveredSlotId : null);
     const depChip = event.target.closest('.lac-dep');
     if (slot)
@@ -404,9 +410,7 @@ function onPointerOver(event)
 
 function onPointerLeave(event)
 {
-    const strip = _root?.querySelector('.lac-strip');
-    if (strip)
-        resetPeaks(strip);
+    movePeak(null);
     _hoveredSlotId = null;
     hoverTokenOut(event);
     hoverMarker(null);
@@ -468,6 +472,11 @@ function unmount()
     _currentId = undefined;
     _hoveredSlotId = null;
     _canvasHoverId = null;
+    if (_hoverFrame !== null)
+        cancelAnimationFrame(_hoverFrame);
+    _hoverFrame = null;
+    _peakLane = null;
+    _hoverChanges.clear();
     _depChip = null;
     _depCycle.clear();
     _shown.clear();
@@ -495,24 +504,68 @@ function applyLiveClasses()
 
 function seatDeployableChips(strip)
 {
-    for (const deps of strip.querySelectorAll('.lac-deps'))
+    const seats = [...strip.querySelectorAll('.lac-deps')].map(deps =>
     {
         const bar = deps.previousElementSibling?.classList.contains('lac-bar') ? deps.previousElementSibling : null;
-        deps.style.setProperty('--lac-bar-h', `${bar?.offsetHeight ?? 0}px`);
+        return [deps, bar?.offsetHeight ?? 0];
+    });
+
+    for (const [deps, height] of seats)
+        deps.style.setProperty('--lac-bar-h', `${height}px`);
+}
+
+function movePeak(slot)
+{
+    const lane = slot?.parentElement ?? null;
+    if (_peakLane && _peakLane !== lane)
+        setPeak(_peakLane, Number(_peakLane.dataset.rest) || 0);
+    _peakLane = lane;
+    if (lane)
+        setPeak(lane, Number(slot.style.getPropertyValue('--j')) || 0);
+}
+
+function flushHover()
+{
+    _hoverFrame = null;
+    const strip = _root?.querySelector('.lac-strip');
+
+    if (!strip)
+    {
+        _hoverChanges.clear();
+        return;
     }
+
+    const inside = _root.matches(':hover');
+    const active = !inside && _canvasHoverId ? strip.querySelector(`.lac-slot[data-token-id="${CSS.escape(_canvasHoverId)}"]`) : null;
+
+    // Measure scroll bounds before changing the lane's stacking and clipping.
+    if (active)
+        revealSlot(strip, active);
+
+    for (const id of _hoverChanges)
+    {
+        const token = canvas.ready ? canvas.tokens.get(id) : null;
+        const hovered = !!token?.hover && (!inside || token === _hoveredToken);
+
+        for (const slot of strip.querySelectorAll(`.lac-slot[data-token-id="${CSS.escape(id)}"]`))
+            slot.classList.toggle('is-hovered', hovered);
+    }
+
+    _hoverChanges.clear();
+    if (!inside)
+        movePeak(active);
 }
 
 function applyPeaks(strip)
 {
+    _peakLane = null;
     resetPeaks(strip);
 
     const selector = _hoveredSlotId
         ? `.lac-slot[data-id="${CSS.escape(_hoveredSlotId)}"]`
         : (_canvasHoverId ? `.lac-slot[data-token-id="${CSS.escape(_canvasHoverId)}"]` : null);
 
-    const hovered = selector ? strip.querySelector(selector) : null;
-    if (hovered)
-        setPeak(hovered.parentElement, Number(hovered.style.getPropertyValue('--j')) || 0);
+    movePeak(selector ? strip.querySelector(selector) : null);
 }
 
 function requestThumbnails(view, combat)
@@ -550,16 +603,23 @@ function laneItems(view, size, memory = { currentId: _currentId, laneLeft: _lane
             const shown = memory.shown.get(card.id);
             const old = card.bar && shown?.values ? shown.values : {};
 
-            const html = slotHtml(card, lane, {
+            const options = {
                 size,
                 started: view.started,
                 old,
                 oldReaction: shown?.reaction ?? undefined,
                 justActivated: currentChanged && card.active,
-            });
+            };
 
             const key = JSON.stringify({ ...card, values: undefined, needsThumb: undefined, color: lane.color, size, started: view.started });
-            return { id: card.id, key, html };
+            return {
+                id: card.id,
+                key,
+                get html()
+                {
+                    return slotHtml(card, lane, options);
+                },
+            };
         });
 
         for (const card of lane.incoming)
@@ -658,6 +718,7 @@ function render()
     mount();
     if (!_root)
         return;
+
     const folded = !!getModuleSetting(SETTING_FOLDED);
     _root.classList.toggle('is-empty', !view.lanes.length);
     _root.classList.toggle('is-folded', folded);
@@ -848,28 +909,42 @@ export function initCarousel()
             _peeking.add(tokenId);
         else
             _peeking.delete(tokenId);
-        scheduleRender();
+
+        const token = canvas.tokens?.get(tokenId);
+        if (token && statBarAccess(token) === 'full')
+            applyLiveClasses();
+        else
+            scheduleRender();
     });
     Hooks.on('hoverToken', (token, hovered) =>
     {
-        if (hovered && !_root?.matches(':hover'))
+        if (!_root)
+            return;
+        if (hovered && !_root.matches(':hover'))
             _canvasHoverId = token.id;
         else if (!hovered && _canvasHoverId === token.id)
             _canvasHoverId = null;
-        applyLiveClasses();
-        const strip = _root?.querySelector('.lac-strip');
-        if (!strip)
-            return;
-        applyPeaks(strip);
-        if (hovered && !_root.matches(':hover'))
-            revealSlot(strip, strip.querySelector(`.lac-slot[data-token-id="${CSS.escape(token.id)}"]`));
+        _hoverChanges.add(token.id);
+        if (_hoverFrame === null)
+            _hoverFrame = requestAnimationFrame(flushHover);
     });
     Hooks.on('targetToken', applyLiveClasses);
-    Hooks.on('sightRefresh', applyLiveClasses);
+    Hooks.on('sightRefresh', () =>
+    {
+        applyLiveClasses();
+        if (game.user.isGM)
+            return;
+
+        const sight = `${canvas.scene?.id}|${(canvas.tokens?.placeables ?? []).filter(token => token.actor?.type === 'deployable' && token.isVisible).map(token => token.id).join(',')}`;
+        if (_depSight !== null && sight !== _depSight)
+            scheduleRender();
+        _depSight = sight;
+    });
     Hooks.on('controlToken', () =>
     {
         applyLiveClasses();
-        scheduleRender();
+        if (!game.user.isGM)
+            scheduleRender();
     });
 
     const onAlt = event =>

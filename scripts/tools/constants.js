@@ -4,7 +4,7 @@ export const MODULE_ID = 'lancer-automations';
 // Eye height of the target an empty hex is judged for under the trig rule, shared by the pulse and the sweep peek.
 export const LOS_TARGET_ABOVE = 1;
 
-export const PILOT_LINKED_ITEM_TYPES = ['talent', 'bond'];
+export const PILOT_LINKED_ITEM_TYPES = ['talent', 'bond', 'core_bonus'];
 export const COMBAT_VIEW_KEYS = ['round', 'turn', 'active', 'scene', 'combatants'];
 export const RUNS_ON_CHOICES = ['mech', 'pilot', 'both'];
 export const CUSTOM_STATUS_ICON = 'systems/lancer/assets/icons/white/d20-framed.svg';

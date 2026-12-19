@@ -1,15 +1,16 @@
 import { laRenderModBody, laRenderCoreBonusBody, laRenderCoreSystemBody, laFormatDetailHtml, laRenderActionDetail, laRenderActions, laPopupSectionLabel, laRenderDeployables, laRenderTags, stripDeployOwner } from '../interactive/detail-renderers.js';
-import { weaponSkirmishable, executeSkirmish, executeBarrage, executeFight, executeImprovisedAttack, executeSimpleActivation, executeItemActivation, executeBasicAttack, executeDamageRoll, executeTechAttack, executeInvade, getInvadeOptions, executeReactorMeltdown, executeReactorExplosion, executeFall, executeStandingUp, executeTeleport, getActorActionItems, coreGrantedActions, coreActivationAction, hasReactionAvailable, getWeaponProfiles_WithBonus, getActorMaxThreat } from '../tools/misc-tools.js';
+import { weaponSkirmishable, executeSkirmish, executeBarrage, executeFight, executeImprovisedAttack, executeSimpleActivation, executeItemActivation, executeBasicAttack, executeDamageRoll, executeTechAttack, executeInvade, getInvadeOptions, executeReactorMeltdown, executeFall, executeStandingUp, executeTeleport, getActorActionItems, coreGrantedActions, coreActivationAction, hasReactionAvailable, getWeaponProfiles_WithBonus, getActorMaxThreat } from '../tools/misc-tools.js';
 import { FREQ_SPECS, rankSubKey, traitSubKey, getSubUsed, actionSubKey, actionWithFrequency, actorActionSubKey, subHasLimits } from '../combat/per-frequency-tags.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { getLAFlag, setLAFlag, unsetLAFlag, getLAFlags } from '../tools/flag-utils.js';
-import { corePowerState, resolvePilot, shortOverchargeTerm, rankParts, mountLabel } from '../utils/lancer-token.js';
+import { corePowerState, resolvePilot, shortOverchargeTerm, rankParts, mountLabel, isWeaponItem } from '../utils/lancer-token.js';
 import { MODULE_ID, BOOST_DETAIL, BASIC_DETAIL } from '../tools/constants.js';
-import { openThrowMenu, clearMovementHistory, revertMovement, openChoiceMenu } from '../interactive/combat.js';
-import { pickUpThrownWeapon, removeDeployableToken, recallThroughOwner, openDeployableMenu, recallDeployable, getItemDeployables, getActorDeployables, deployDeployable, reloadOneWeapon, resolveDeployable, getDeployableInfoSync, endItemActivation, promptLinkOrUnlinkActor, linkTierGate, gateActions, getHeldActions, resolveGrant, resolveDeployRangeCount, isPrimaryActionHidden } from '../interactive/deployables.js';
+import { openThrowMenu, openChoiceMenu } from '../interactive/combat.js';
+import { pickUpThrownWeapon, removeDeployableToken, recallThroughOwner, openDeployableMenu, recallDeployable, getItemDeployables, getActorDeployables, deployDeployable, deployCost,reloadOneWeapon, resolveDeployable, getDeployableInfoSync, endItemActivation, promptLinkOrUnlinkActor, linkTierGate, gateActions, getHeldActions, resolveGrant, resolveDeployRangeCount, isPrimaryActionHidden } from '../interactive/deployables.js';
 import { applyActionOverlays } from '../interactive/action-overlays.js';
 import { hasRootAutomation, rootActivationHidden } from '../interactive/root-activation.js';
 import { billingActor } from '../interactive/deployable-owner.js';
+import { deployableSettings } from '../interactive/deployable-settings.js';
 import { activationSpendKinds } from '../tools/action-economy.js';
 import { chooseOvercharge } from '../tools/overcharge-choice.js';
 import { runActorAction, runExtraAction, nativeActionPath } from '../activations/run-action.js';
@@ -21,6 +22,7 @@ import { TriggerUseAmmoFlow } from '../setup/lancer-modif.js';
 import { knockBackToken } from '../interactive/tools/moveTokenRuler.js';
 import { openHaseContestCard } from '../interactive/tools/haseContest.js';
 import { openForceCheckCard } from '../interactive/tools/forceCheck.js';
+import { openApplyStatusCard } from '../interactive/apply-status-card.js';
 import { getEnvironmentActor } from '../tools/template-actors.js';
 import { toggleReinforcementBar } from '../combat/reinforcement-bar.js';
 import { LEAVING_ICON, isLeaving, toggleLeaving } from '../combat/leave-battlefield.js';
@@ -51,6 +53,7 @@ import { weaponPopupOptions } from './weapon-popup.js';
 import { executeGenerateScan } from '../tools/scan.js';
 import { _resolveExtraBarValues, updateExtraBarValue } from './tokenStatBar.js';
 import { localize, localizeFormat, escapeHtml, signedNumber } from '../tools/string-utils.js';
+import { isSidearmWeapon } from '../tools/attack-actions.js';
 import { cancelButton } from '../tools/dialog-utils.js';
 import { htmlToElement } from '../tools/dom-utils.js';
 import { renderLATemplateSync } from '../tools/template-utils.js';
@@ -76,6 +79,7 @@ const TOOL_ROWS = {
     basicAttack: { name: 'Basic Attack', labelKey: 'LA.tokenHud.label.basicAttack', icon: 'mdi mdi-target', detail: 'Tool: roll a bare attack against one target.' },
     basicTech: { name: 'Basic Tech', labelKey: 'LA.tokenHud.label.basicTech', icon: ICON_TECH_QUICK, techAttack: true, detail: 'Tool: roll a bare TECH ATTACK against one target\'s E-DEFENSE. No effect applied.' },
     damage: { name: 'Damage', labelKey: 'LA.tokenHud.label.damage', icon: 'mdi mdi-flare', detail: 'Tool: apply arbitrary damage to your target(s).' },
+    applyStatus: { name: 'Apply Status', labelKey: 'LA.tokenHud.label.applyStatus', icon: 'systems/lancer/assets/icons/white/accuracy.svg', detail: 'Tool: apply statuses to your target(s).' },
     contest: { name: 'Contest', labelKey: 'LA.tokenHud.label.contest', icon: 'mdi mdi-ab-testing', detailKey: 'LA.tokenHud.detail.contest' },
     forceCheck: { name: 'Force Check', labelKey: 'LA.tokenHud.label.forceCheck', icon: 'mdi mdi-alert-circle-check-outline', detailKey: 'LA.tokenHud.detail.forceCheck' },
     returnDeployable: { name: 'Return to Owner', labelKey: 'LA.tokenHud.label.returnToOwner', icon: 'modules/lancer-automations/icons/up-card.svg', detailKey: 'LA.tokenHud.detail.returnDeployable' },
@@ -513,10 +517,10 @@ export class HudCategories
         });
     }
 
-    _lockableAttack(actionRow, weaponName)
+    _lockableAttack(actionRow, weaponName, activationOverride = null)
     {
         const [name, activation] = WEAPON_ATTACK_ACTION[actionRow.label] ?? [];
-        return this._lockable(name ? this._lockable(actionRow, name, activation) : actionRow, weaponName);
+        return this._lockable(name ? this._lockable(actionRow, name, activationOverride ?? activation) : actionRow, weaponName);
     }
 
     _pilotHasTokenOnScene()
@@ -569,7 +573,7 @@ export class HudCategories
             const linked = !!this._actor;
             const isNarrativeNpc = this._actor?.type === 'npc';
             return [
-                this._catNarrativeEnvironment(),
+                ...(game.user.isGM ? [this._catNarrativeEnvironment()] : []),
                 ...(linked ? [isNarrativeNpc ? this._catNpcFrame() : this._catPilot()] : []),
                 ...(linked ? [this._catSkills()] : []),
                 ...(linked ? [this._catResources()] : []),
@@ -740,20 +744,17 @@ export class HudCategories
     {
         const sys = actor.system;
         const items = [];
+        const activationAction = deployableSettings(this._token).activationAction;
 
         // Main activation action (the deployable itself)
-        if (sys.activation)
+        if (sys.activation && activationAction == null)
         {
             const deployAction = applyActionOverlays(actor, [{ name: actor.name, activation: sys.activation, detail: sys.detail ?? '' }])[0];
-
-            const mineRange = sys.type === 'Mine'
-                ? (deployAction.range?.length ? deployAction.range : [{ type: 'Burst', val: Number(getLAFlag(actor, 'mineDetectionRadius') ?? 1) || 1 }])
-                : null;
 
             items.push({
                 label: localize('LA.tokenHud.label.activation'),
                 icon: getActivationIcon(deployAction),
-                hoverData: { actor, item: null, action: mineRange ? { ...deployAction, range: mineRange, ignoresLineOfSight: true } : deployAction, category: 'Actions' },
+                hoverData: { actor, item: null, action: deployAction, category: 'Actions' },
                 onClick: () => executeSimpleActivation(actor, { title: actor.name, action: deployAction, detail: sys.detail ?? '' }),
                 onRightClick: this._actionPopup(deployAction),
             });
@@ -837,6 +838,7 @@ export class HudCategories
         items.push(this._toolRow('basicAttack', () => executeBasicAttack(actor), { hoverData: { actor, item: null, action: { name: 'Basic Attack', activation: 'Tool' }, category: 'Actions' } }));
         items.push(this._toolRow('basicTech', () => executeTechAttack(actor, { title: 'Basic Tech', grit: actor.system?.tech_attack, attack_type: 'Tech' }), { hoverData: { actor, item: null, action: { name: 'Basic Tech', activation: 'Tool' }, category: 'Actions' } }));
         items.push(this._toolRow('damage', () => executeDamageRoll(token, [...(game.user?.targets ?? [])], '0', 'Kinetic'), { hoverData: { actor, item: null, action: { name: 'Damage', activation: 'Tool' }, category: 'Actions' } }));
+        items.push(this._toolRow('applyStatus', () => openApplyStatusCard({ source: token }), { hoverData: { actor, item: null, action: { name: 'Apply Status', activation: 'Tool' }, category: 'Actions' } }));
         items.push(this._toolRow('returnDeployable', () => (depFlags.thrownWeapon ? pickUpThrownWeapon(token) : removeDeployableToken(token)), { hoverData: { actor, item: null, action: { name: 'Return to Owner', activation: 'Tool' }, category: 'Actions' } }));
 
         return {
@@ -969,7 +971,8 @@ export class HudCategories
             ...(source ? {} : { labelHtml: extraDotLabel(label) }),
             icon: getDeployableIcon(depInfo),
             ...(activation === undefined ? {} : { activation }),
-            onClick: () => deployDeployable(actor, lid, source, !!source),
+            spendActivation: deployCost(source, lid, actor, depInfo),
+            onClick: () => deployDeployable(actor, lid, source, !!source, { spendAction: true }),
             onRightClick: async (anchorRow) =>
             {
                 const dep = (await resolveDeployable(lid, actor)).deployable;
@@ -1065,6 +1068,7 @@ export class HudCategories
                 this._toolRow('basicAttack', () => executeBasicAttack(actor), { broadcastFn: (_token, bcActor) => executeBasicAttack(bcActor) }),
                 ...(actor.type === 'mech' || actor.type === 'npc' ? [this._techBasicRows().basicTech] : []),
                 this._toolRow('damage', () => executeDamageRoll(token, [...(game.user?.targets ?? [])], '0', 'Kinetic')),
+                this._toolRow('applyStatus', () => openApplyStatusCard({ source: token })),
                 { label: localize('LA.tokenHud.label.throwWeapon'),  icon: 'systems/lancer/assets/icons/thrown.svg',      onClick: () => openThrowMenu(actor),    broadcastFn: (bcToken, bcActor) => openThrowMenu(bcActor), onRightClick: actionPopup({ name: 'Throw Weapon', activation: 'Tool', detail: 'Throw an equipped THROWN weapon, dropping it as a token on the map. Retrieve it with Pickup Weapon.' }) },
             ], { actor, category: 'Attacks' }),
         };
@@ -1197,18 +1201,20 @@ export class HudCategories
                 ...(showAHIS && actor.type !== 'npc' ? [this._simpleItem('Aid', 'modules/lancer-automations/icons/medical-pack.svg', { name: 'Aid', activation: 'Quick' }, 'You assist a mech so it can Stabilize more easily. Choose an adjacent character. On their next turn, they may Stabilize as a quick action. They can choose to take this action even if they normally would not be able to take actions (for example, by being affected by the Stunned condition).')] : []),
                 this._simpleItem('Hide',      'systems/lancer/assets/icons/status_hidden.svg',     { name: 'Hide',      activation: 'Quick'          }, BASIC_DETAIL.hide),
                 this._simpleItem('Search',    'modules/lancer-automations/icons/search.svg',       { name: 'Search',    activation: 'Quick'          }, BASIC_DETAIL.search),
-                this._blockIf(this._simpleItem('Shut Down', 'systems/lancer/assets/icons/status_shutdown.svg',   { name: 'Shut Down', activation: 'Quick'          }, 'When you SHUT DOWN, your mech powers off to end tech effects and cool down. \r \n As a quick action, your mech takes the SHUT DOWN status: \r &bull; all heat is cleared, as is EXPOSED; \r &bull; cascading NHPs return to normal; \r &bull; tech-caused statuses (LOCK ON, etc.) immediately end; \r &bull; the mech gains IMMUNITY to all tech actions and attacks; \r &bull; the mech is STUNNED indefinitely. \r \n The only way to remove SHUT DOWN is to BOOT UP.'), actor.statuses?.has('shutdown'), 'Already SHUT DOWN.'),
                 ...(showAHIS ? [this._simpleItem('Handle',    'modules/lancer-automations/icons/hand-truck.svg',   { name: 'Handle',    activation: 'Protocol/Quick' }, 'As a protocol or quick action, start to handle an adjacent object or willing character by lifting or dragging them. Mechs can drag characters or objects up to twice their SIZE but are SLOWED while doing so. They can also lift characters or objects of equal or lesser SIZE overhead but are IMMOBILIZED while doing so.')] : []),
                 ...(showAHIS ? [this._simpleItem('Interact',  'mdi mdi-gesture-tap',        { name: 'Interact',  activation: 'Protocol/Quick' }, 'Manipulate an object in some way, such as pushing a button, knocking it over, or ripping out wires. You may only Interact 1/turn. If no hostile characters are adjacent to the object, you automatically succeed. Otherwise, make a contested skill check.')] : []),
                 this._simpleItem('Prepare',   'mdi mdi-lightbulb-outline',   { name: 'Prepare',   activation: 'Quick'          }, 'Prepare any other Quick Action and specify a valid trigger in the form "When X then Y". Until the start of your next turn, when it is triggered, you can take this action as a Reaction. While holding a Prepared Action, you may not move or perform any other actions or Reactions. You can\'t prepare an action you already took this turn.'),
-                ...(actor.type !== 'npc' ? [this._blockIf(this._simpleItem('Eject',     'mdi mdi-parachute',    { name: 'Eject',     activation: 'Quick'          }, 'EJECT as a quick action, flying 6 spaces in the direction of your choice; however, this is a single-use system for emergency use only – it leaves your mech IMPAIRED. Your mech remains IMPAIRED and you cannot EJECT again until your next FULL REPAIR.'), this._pilotHasTokenOnScene(), 'The pilot already has a token on this scene.')] : []),
                 this._blockIf(this._lockable({ label: localize('LA.tokenHud.label.standingUp'), icon: 'mdi mdi-eject', onClick: () => executeStandingUp(this._token), broadcastFn: (_t, a) => executeStandingUp(a.getActiveTokens()?.[0]), onRightClick: ap({ name: 'Standing Up', activation: 'Movement', detail: 'Stand up instead of taking your standard move. Removes Prone and grants +Speed movement.' }) }, 'Standing Up', 'Quick'), !actor.statuses?.has('prone'), 'Standing Up requires the PRONE status.'),
             ];
 
-            if (actor.type === 'mech')
-                items.push({ label: localize('LA.tokenHud.label.selfDestruct'), icon: 'mdi mdi-bomb', onClick: () => /** @type {any} */ (executeReactorMeltdown(actor)), broadcastFn: (_t, a) => executeReactorMeltdown(a), onRightClick: ap({ name: 'Self Destruct', activation: 'Quick', detail: 'When you SELF DESTRUCT, you overload your reactor in a final, catastrophic play. \r \n As a quick action, initiate a reactor meltdown. The mech explodes at the end of your next turn, or at the end of one of your turns within the following two rounds (your choice): \r &bull; the mech is annihilated, killing anyone inside; \r &bull; a BURST 2 explosion deals 4d6 explosive damage; \r &bull; characters caught who succeed on an AGILITY save take half damage.' }) });
             if ((actor.type === 'mech' || actor.type === 'npc') && actor.statuses?.has('aided'))
                 items.push(this._stabilizeRow('Quick'));
+
+            items.push(this._blockIf(this._simpleItem('Shut Down', 'systems/lancer/assets/icons/status_shutdown.svg',   { name: 'Shut Down', activation: 'Quick'          }, 'When you SHUT DOWN, your mech powers off to end tech effects and cool down. \r \n As a quick action, your mech takes the SHUT DOWN status: \r &bull; all heat is cleared, as is EXPOSED; \r &bull; cascading NHPs return to normal; \r &bull; tech-caused statuses (LOCK ON, etc.) immediately end; \r &bull; the mech gains IMMUNITY to all tech actions and attacks; \r &bull; the mech is STUNNED indefinitely. \r \n The only way to remove SHUT DOWN is to BOOT UP.'), actor.statuses?.has('shutdown'), 'Already SHUT DOWN.'));
+            if (actor.type !== 'npc')
+                items.push(this._blockIf(this._simpleItem('Eject',     'mdi mdi-parachute',    { name: 'Eject',     activation: 'Quick'          }, 'EJECT as a quick action, flying 6 spaces in the direction of your choice; however, this is a single-use system for emergency use only – it leaves your mech IMPAIRED. Your mech remains IMPAIRED and you cannot EJECT again until your next FULL REPAIR.'), this._pilotHasTokenOnScene(), 'The pilot already has a token on this scene.'));
+            if (actor.type === 'mech')
+                items.push({ label: localize('LA.tokenHud.label.selfDestruct'), icon: 'mdi mdi-bomb', onClick: () => /** @type {any} */ (executeReactorMeltdown(actor)), broadcastFn: (_t, a) => executeReactorMeltdown(a), onRightClick: ap({ name: 'Self Destruct', activation: 'Quick', detail: 'When you SELF DESTRUCT, you overload your reactor in a final, catastrophic play. \r \n As a quick action, initiate a reactor meltdown. The mech explodes at the end of your next turn, or at the end of one of your turns within the following two rounds (your choice): \r &bull; the mech is annihilated, killing anyone inside; \r &bull; a BURST 2 explosion deals 4d6 explosive damage; \r &bull; characters caught who succeed on an AGILITY save take half damage.' }) });
             return this._enrichHoverData(items, { actor, category: 'Actions' });
         };
 
@@ -1222,13 +1228,14 @@ export class HudCategories
         const basicChildren = () =>
         {
             const items = [
-                this._blockIf(this._simpleItem('Boot Up',   'modules/lancer-automations/icons/boot.svg',      { name: 'Boot Up',   activation: 'Full' }, 'You can BOOT UP a mech that you are piloting as a full action, clearing SHUT DOWN and restoring your mech to a powered state.'), !actor.statuses?.has('shutdown'), 'Boot Up requires the SHUT DOWN status.'),
                 this._simpleItem('Disengage', 'mdi mdi-run-fast', { name: 'Disengage', activation: 'Full' }, 'Until the end of your current turn, you ignore engagement and your movement does not provoke reactions.'),
-                ...(actor.type !== 'npc' ? [this._blockIf(this._simpleItem('Dismount',  'mdi mdi-location-exit',  { name: 'Dismount',  activation: 'Full' }, 'When you DISMOUNT, you climb off of a mech. You can DISMOUNT as a full action. When you DISMOUNT, you are placed in an adjacent space – if there are no free spaces, you cannot DISMOUNT. Additionally, you can also DISMOUNT willing allied mechs or vehicles you have MOUNTED.'), this._pilotHasTokenOnScene(), 'The pilot already has a token on this scene.')] : []),
             ];
 
             if ((actor.type === 'mech' || actor.type === 'npc') && !actor.statuses?.has('aided'))
                 items.push(this._stabilizeRow('Full'));
+            if (actor.type !== 'npc')
+                items.push(this._blockIf(this._simpleItem('Dismount',  'mdi mdi-location-exit',  { name: 'Dismount',  activation: 'Full' }, 'When you DISMOUNT, you climb off of a mech. You can DISMOUNT as a full action. When you DISMOUNT, you are placed in an adjacent space – if there are no free spaces, you cannot DISMOUNT. Additionally, you can also DISMOUNT willing allied mechs or vehicles you have MOUNTED.'), this._pilotHasTokenOnScene(), 'The pilot already has a token on this scene.'));
+            items.push(this._blockIf(this._simpleItem('Boot Up',   'modules/lancer-automations/icons/boot.svg',      { name: 'Boot Up',   activation: 'Full' }, 'You can BOOT UP a mech that you are piloting as a full action, clearing SHUT DOWN and restoring your mech to a powered state.'), !actor.statuses?.has('shutdown'), 'Boot Up requires the SHUT DOWN status.'));
             return this._enrichHoverData(items, { actor, category: 'Actions' });
         };
 
@@ -1484,9 +1491,12 @@ export class HudCategories
         };
 
         const items = [
+            { isSectionLabel: true, label: localize('LA.tokenHud.label.environmentRolls') },
             this._toolRow('basicAttack', fromEnvironment(environment => executeBasicAttack(environment)), { detail: localize('LA.tokenHud.detail.environmentAttack') }),
             this._toolRow('basicTech', fromEnvironment(environment => executeTechAttack(environment, { title: 'Basic Tech', grit: environment.system?.tech_attack, attack_type: 'Tech' })), { detail: localize('LA.tokenHud.detail.environmentTech') }),
             this._toolRow('damage', fromEnvironment(environment => executeDamageRoll(environment, [...(game.user?.targets ?? [])], '0', 'Kinetic')), { detail: localize('LA.tokenHud.detail.environmentDamage') }),
+            { isSectionLabel: true, label: localize('LA.tokenHud.label.tools') },
+            this._toolRow('applyStatus', () => openApplyStatusCard()),
             this._toolRow('contest', () => openHaseContestCard()),
             this._toolRow('forceCheck', () => openForceCheckCard()),
         ];
@@ -1584,22 +1594,17 @@ export class HudCategories
     _catNarrativeUtility(linked)
     {
         const actor = this._actor;
+        const hasActor = linked && !!actor;
 
         const items = [
-            { label: localize('LA.tokenHud.label.glossary'), icon: 'systems/lancer/assets/icons/compendium.svg', isGlossaryPanel: true },
+            ...(game.user.isGM ? [{ label: localize('LA.tokenHud.label.reinforcement'), icon: 'modules/lancer-automations/icons/rally-the-troops.svg', onClick: () => toggleReinforcementBar(), onRightClick: this._actionPopup({ name: 'Reinforcement', activation: 'Tool', detail: localize('LA.tokenHud.detail.reinforcement') }) }] : []),
             this._utilityRow('effectManager'),
-            this._utilityRow('vote', null, { icon: 'modules/lancer-automations/icons/vote.svg' }),
+            ...(hasActor && actor.type === 'pilot' ? [this._utilityRow('rest', { actor })] : []),
             this._utilityRow('downtime'),
-            { label: localize('LA.tokenHud.label.reinforcement'), icon: 'modules/lancer-automations/icons/rally-the-troops.svg', onClick: () => toggleReinforcementBar(), onRightClick: this._actionPopup({ name: 'Reinforcement', activation: 'Tool', detail: localize('LA.tokenHud.detail.reinforcement') }) },
+            ...(hasActor ? [this._utilityRow('reserve', actor), this._utilityRow('clocksBurdens', actor)] : []),
+            { label: localize('LA.tokenHud.label.glossary'), icon: 'systems/lancer/assets/icons/compendium.svg', isGlossaryPanel: true },
+            this._utilityRow('vote', null, { icon: 'modules/lancer-automations/icons/vote.svg' }),
         ];
-
-        if (linked && actor)
-        {
-            items.push(this._utilityRow('reserve', actor));
-            items.push(this._utilityRow('clocksBurdens', actor));
-            if (actor.type === 'pilot')
-                items.push(this._utilityRow('rest', { actor }));
-        }
 
         return {
             label: localize('LA.tokenHud.label.utility'),
@@ -1615,63 +1620,81 @@ export class HudCategories
 
         const actor = this._actor;
         const isMechOrNpc = actor?.type === 'mech' || actor?.type === 'npc';
+        const hasPilotTools = actor?.type !== 'npc' && actor?.type !== 'deployable';
 
-        const gameplayItems = [
-            { label: localize('LA.tokenHud.label.fullRepair'),
-                icon: 'modules/lancer-automations/icons/auto-repair.svg',
-                onClick: async () =>
+        const fullRepairRow = {
+            label: localize('LA.tokenHud.label.fullRepair'),
+            icon: 'modules/lancer-automations/icons/auto-repair.svg',
+            onClick: async () =>
+            {
+                const targets = (this._tokens?.length ? this._tokens : [token]).filter(Boolean);
+                const actors = [...new Set(targets.map(target => target.actor).filter(Boolean))];
+
+                if (actors.length <= 1)
                 {
-                    const targets = (this._tokens?.length ? this._tokens : [token]).filter(Boolean);
-                    const actors = [...new Set(targets.map(target => target.actor).filter(Boolean))];
-
-                    if (actors.length <= 1)
-                    {
                     /** @type {any} */ (actors[0] ?? actor)?.beginFullRepairFlow();
-                        return;
-                    }
+                    return;
+                }
 
-                    const ok = await LADialog.confirm({
-                        title: localize('LA.dialogTitle.fullRepair'),
-                        content: localizeFormat('LA.tokenHud.confirmFullRepair', { count: actors.length, names: actors.map(repairActor => escapeHtml(repairActor.name)).join(', ') }),
-                    });
+                const ok = await LADialog.confirm({
+                    title: localize('LA.dialogTitle.fullRepair'),
+                    content: localizeFormat('LA.tokenHud.confirmFullRepair', { count: actors.length, names: actors.map(repairActor => escapeHtml(repairActor.name)).join(', ') }),
+                });
 
-                    if (!ok)
-                        return;
+                if (!ok)
+                    return;
 
-                    // fire the flow hooks per actor so Lancer Weapon FX plays per token; skip the per-actor dialog
-                    const step = /** @type {any} */ (game).lancer?.flowSteps?.get('executeFullRepair');
+                // fire the flow hooks per actor so Lancer Weapon FX plays per token; skip the per-actor dialog
+                const step = /** @type {any} */ (game).lancer?.flowSteps?.get('executeFullRepair');
 
-                    for (const a of actors)
-                    {
-                        if (!step)
-                        {
-                            await /** @type {any} */ (a).loadoutHelper?.fullRepair(); continue;
-                        }
-
-                        const flow = { state: { name: 'FullRepairFlow', actor: a, item: null, currentStep: 'executeFullRepair', data: { title: '', description: '', tags: [] } } };
-                        Hooks.callAll('lancer.preFlow.FullRepairFlow', flow);
-                        const done = await step(flow.state);
-                        Hooks.callAll('lancer.postFlow.FullRepairFlow', flow, done !== false);
-                    }
-                },
-                onRightClick: this._actionPopup({ name: 'Full Repair', activation: 'Tool', detail: localize('LA.tokenHud.detail.fullRepair') }) },
-            { label: localize('LA.tokenHud.label.linkToToken'),
-                icon: 'modules/lancer-automations/icons/pin.svg',
-                onClick: async () =>
+                for (const a of actors)
                 {
-                    const api = /** @type {any} */ (game.modules.get(MODULE_ID))?.api;
-                    const picked = await api?.chooseToken?.(token, { count: 1, includeSelf: false, title: localize('LA.dialogTitle.linkToToken'), description: `Which token should ${escapeHtml(token.name)} be linked to?`, icon: 'cci cci-deployable' });
+                    if (!step)
+                    {
+                        await /** @type {any} */ (a).loadoutHelper?.fullRepair(); continue;
+                    }
 
-                    if (!picked || !picked.length)
-                        return;
+                    const flow = { state: { name: 'FullRepairFlow', actor: a, item: null, currentStep: 'executeFullRepair', data: { title: '', description: '', tags: [] } } };
+                    Hooks.callAll('lancer.preFlow.FullRepairFlow', flow);
+                    const done = await step(flow.state);
+                    Hooks.callAll('lancer.postFlow.FullRepairFlow', flow, done !== false);
+                }
+            },
+            onRightClick: this._actionPopup({ name: 'Full Repair', activation: 'Tool', detail: localize('LA.tokenHud.detail.fullRepair') }),
+        };
 
-                    const target = picked[0];
-                    await setLAFlag(token.document,'ownerActorUuid', target.actor.uuid);
-                    await setLAFlag(token.document,'ownerName', target.actor.name ?? '');
-                    await unsetLAFlag(token.document,'ownerUnlinked');
-                },
-                onRightClick: this._actionPopup({ name: 'Link to Token', activation: 'Tool', detail: localize('LA.tokenHud.detail.linkToToken') }) },
+        const linkToTokenRow = {
+            label: localize('LA.tokenHud.label.linkToToken'),
+            icon: 'modules/lancer-automations/icons/pin.svg',
+            onClick: async () =>
+            {
+                const api = /** @type {any} */ (game.modules.get(MODULE_ID))?.api;
+                const picked = await api?.chooseToken?.(token, { count: 1, includeSelf: false, title: localize('LA.dialogTitle.linkToToken'), description: `Which token should ${escapeHtml(token.name)} be linked to?`, icon: 'cci cci-deployable' });
+
+                if (!picked || !picked.length)
+                    return;
+
+                const target = picked[0];
+                await setLAFlag(token.document,'ownerActorUuid', target.actor.uuid);
+                await setLAFlag(token.document,'ownerName', target.actor.name ?? '');
+                await unsetLAFlag(token.document,'ownerUnlinked');
+            },
+            onRightClick: this._actionPopup({ name: 'Link to Token', activation: 'Tool', detail: localize('LA.tokenHud.detail.linkToToken') }),
+        };
+
+        const encounterItems = [
+            { label: localize('LA.tokenHud.label.reinforcement'), icon: 'modules/lancer-automations/icons/rally-the-troops.svg', onClick: () => toggleReinforcementBar(), onRightClick: this._actionPopup({ name: 'Reinforcement', activation: 'Tool', detail: localize('LA.tokenHud.detail.reinforcement') }) },
+            { label: localize('LA.tokenHud.label.generateScan'), icon: 'mdi mdi-qrcode-scan', onClick: () => executeGenerateScan(this._tokens?.length ? this._tokens : [token]), onRightClick: this._actionPopup({ name: 'Generate Scan', activation: 'Tool', detail: localize('LA.tokenHud.detail.generateScan') }) },
+            ...(getLAFlag(token.document,'isWreck') ? [
+                { label: localize('LA.tokenHud.label.resurrect'), icon: 'modules/lancer-automations/icons/angel-outfit.svg', onClick: () => resurrect(token), onRightClick: this._actionPopup({ name: 'Resurrect', activation: 'Tool', detail: localize('LA.tokenHud.detail.resurrect') }) },
+            ] : []),
+            ...(actor?.type === 'npc' ? [
+                { isSectionLabel: true, label: localize('LA.tokenHud.label.npc') },
+                { label: localize('LA.tokenHud.label.recharge'), icon: 'modules/lancer-automations/icons/ammo-box.svg', onClick: () => /** @type {any} */ (actor).beginRechargeFlow(), broadcastFn: (_token, targetActor) => /** @type {any} */ (targetActor).beginRechargeFlow(), onRightClick: this._actionPopup({ name: 'Recharge', activation: 'Tool', detail: localize('LA.tokenHud.detail.recharge') }) },
+                { label: localize('LA.tokenHud.label.reloadWeapon'), icon: 'mdi mdi-magazine-rifle',       onClick: () => reloadOneWeapon(token), broadcastFn: (targetToken) => reloadOneWeapon(targetToken), onRightClick: this._actionPopup({ name: 'Reload Weapon', activation: 'Tool', detail: localize('LA.tokenHud.detail.reloadWeapon') }) },
+            ] : []),
             ...(isMechOrNpc ? [
+                { isSectionLabel: true, label: localize('LA.tokenHud.label.force') },
                 {
                     label: localize('LA.tokenHud.label.structure'),
                     icon: 'systems/lancer/assets/icons/macro-icons/condition_shredded.svg',
@@ -1693,21 +1716,15 @@ export class HudCategories
                     },
                     onRightClick: this._actionPopup({ name: 'Overheat', activation: 'Tool', detail: localize('LA.tokenHud.detail.overheat') }),
                 },
-                { label: localize('LA.tokenHud.label.suicide'),          icon: 'modules/lancer-automations/icons/suicide.svg',   onClick: () => actor?.update({ 'system.structure.value': 0, 'system.stress.value': 0, 'system.hp.value': 0 }), onRightClick: this._actionPopup({ name: 'Suicide', activation: 'Tool', detail: localize('LA.tokenHud.detail.suicide') }) },
-                { label: localize('LA.tokenHud.label.reactorExplosion'), icon: 'modules/lancer-automations/icons/mushroom-cloud.svg', onClick: () => executeReactorExplosion(token), onRightClick: this._actionPopup({ name: 'Reactor Explosion', activation: 'Tool', detail: localize('LA.tokenHud.detail.reactorExplosion') }) },
+                { label: localize('LA.tokenHud.label.suicide'),          icon: 'modules/lancer-automations/icons/suicide.svg',   onClick: () => actor?.update({ 'system.structure.value': 0, 'system.stress.value': 0, 'system.hp.value': 0 }), broadcastFn: (_token, targetActor) => targetActor?.update({ 'system.structure.value': 0, 'system.stress.value': 0, 'system.hp.value': 0 }), onRightClick: this._actionPopup({ name: 'Suicide', activation: 'Tool', detail: localize('LA.tokenHud.detail.suicide') }) },
             ] : []),
-            ...(getLAFlag(token.document,'isWreck') ? [
-                { label: localize('LA.tokenHud.label.resurrect'), icon: 'modules/lancer-automations/icons/angel-outfit.svg', onClick: () => resurrect(token), onRightClick: this._actionPopup({ name: 'Resurrect', activation: 'Tool', detail: localize('LA.tokenHud.detail.resurrect') }) },
-            ] : []),
-            ...(actor?.type === 'npc' ? [
-                { label: localize('LA.tokenHud.label.recharge'), icon: 'modules/lancer-automations/icons/ammo-box.svg', onClick: () => /** @type {any} */ (actor).beginRechargeFlow(), broadcastFn: (_token, targetActor) => /** @type {any} */ (targetActor).beginRechargeFlow(), onRightClick: this._actionPopup({ name: 'Recharge', activation: 'Tool', detail: localize('LA.tokenHud.detail.recharge') }) },
-                { label: localize('LA.tokenHud.label.reloadWeapon'), icon: 'mdi mdi-magazine-rifle',       onClick: () => reloadOneWeapon(token), broadcastFn: (targetToken) => reloadOneWeapon(targetToken), onRightClick: this._actionPopup({ name: 'Reload Weapon', activation: 'Tool', detail: localize('LA.tokenHud.detail.reloadWeapon') }) },
-            ] : []),
-            { label: localize('LA.tokenHud.label.generateScan'), icon: 'mdi mdi-qrcode-scan', onClick: () => executeGenerateScan(this._tokens?.length ? this._tokens : [token]), onRightClick: this._actionPopup({ name: 'Generate Scan', activation: 'Tool', detail: localize('LA.tokenHud.detail.generateScan') }) },
-            this._utilityRow('effectManager'),
-            { label: localize('LA.tokenHud.label.reinforcement'), icon: 'modules/lancer-automations/icons/rally-the-troops.svg', onClick: () => toggleReinforcementBar(), onRightClick: this._actionPopup({ name: 'Reinforcement', activation: 'Tool', detail: localize('LA.tokenHud.detail.reinforcement') }) },
-            { label: localize(isLeaving(actor) ? 'LA.tokenHud.label.stayOnBattlefield' : 'LA.tokenHud.label.leaveBattlefield'), icon: LEAVING_ICON, onClick: () => toggleLeaving(this._tokens?.length ? this._tokens : [token]), onRightClick: this._actionPopup({ name: 'Leave Battlefield', activation: 'Tool', detail: localize('LA.tokenHud.detail.leaveBattlefield') }) },
-            { label: token.document.hidden ? 'Reveal Token' : 'Hide Token', icon: 'systems/lancer/assets/icons/white/status_hidden.svg', onClick: () => token.document.update({ hidden: !token.document.hidden }), onRightClick: this._actionPopup({ name: 'Hide / Reveal Token', activation: 'Tool', detail: localize('LA.tokenHud.detail.hideRevealToken') }) },
+        ];
+
+        const outOfCombatItems = [
+            fullRepairRow,
+            ...(hasPilotTools ? [this._utilityRow('rest', token)] : []),
+            this._utilityRow('downtime'),
+            ...(hasPilotTools ? [this._utilityRow('reserve', token), this._utilityRow('clocksBurdens', token)] : []),
         ];
 
         const ap = action => this._actionPopup(action);
@@ -1716,9 +1733,7 @@ export class HudCategories
             { label: localize('LA.tokenHud.label.knockback'),      icon: 'modules/lancer-automations/icons/push.svg', onClick: () => knockBackToken([token], -1, { title: localize('LA.card.knockback'), description: 'Place each token at its knockback destination.', urgent: false }), onRightClick: ap({ name: 'Knockback', activation: 'Movement', detail: 'Move tokens to picked destinations as forced movement.' }) },
             this._lockable({ label: localize('LA.tokenHud.label.teleport'), icon: 'modules/lancer-automations/icons/teleport.svg', onClick: () => executeTeleport(token), broadcastFn: (_token, targetActor) => executeTeleport(targetActor.getActiveTokens()?.[0]), onRightClick: ap({ name: 'Teleport', activation: 'Movement', detail: 'Teleport to a destination within your speed range. Costs speed in movement.' }) }, 'Teleport'),
             { label: localize('LA.tokenHud.label.fall'), icon: 'modules/lancer-automations/icons/falling.svg', onClick: () => executeFall(token), onRightClick: ap({ name: 'Fall', activation: 'Movement', detail: 'Drop to ground level and take falling damage.' }) },
-            { label: localize('LA.tokenHud.label.resetHistory'),  icon: 'modules/lancer-automations/icons/trash-can.svg', onClick: () => clearMovementHistory(token, false), onRightClick: ap({ name: 'Reset History', activation: 'Movement', detail: 'Clear this token\'s recorded movement history.' }) },
-            { label: localize('LA.tokenHud.label.revertLastMovement'), icon: 'modules/lancer-automations/icons/anticlockwise-rotation.svg', onClick: () => revertMovement(token), onRightClick: ap({ name: 'Revert Last Movement', activation: 'Movement', detail: 'Move the token back along its last recorded move.' }) },
-            { label: localize('LA.tokenHud.label.revertAllMovements'), icon: 'modules/lancer-automations/icons/backward-time.svg', onClick: () => clearMovementHistory(token, true), onRightClick: ap({ name: 'Revert All Movements', activation: 'Movement', detail: 'Move the token back to where its history started.' }) },
+            { label: localize(isLeaving(actor) ? 'LA.tokenHud.label.stayOnBattlefield' : 'LA.tokenHud.label.leaveBattlefield'), icon: LEAVING_ICON, onClick: () => toggleLeaving(this._tokens?.length ? this._tokens : [token]), onRightClick: this._actionPopup({ name: 'Leave Battlefield', activation: 'Tool', detail: localize('LA.tokenHud.detail.leaveBattlefield') }) },
             {
                 inputCell: true,
                 subtype: 'type',
@@ -1735,21 +1750,19 @@ export class HudCategories
             },
         ];
 
+        const miscItems = [
+            this._utilityRow('vote'),
+            linkToTokenRow,
+            { label: localize('LA.tokenHud.label.addExtra'),
+                icon: 'modules/lancer-automations/icons/files.svg',
+                onClick: () => openExtrasDialog(actor),
+                onRightClick: ap({ name: 'Add Extra', activation: 'Tool', detail: 'Attach extra actions, deployables, or resource bars to the actor.' }) },
+        ];
+
         // Ranges section: Advanced Measure state proxies (no GAA auras).
         const threatVal = getActorMaxThreat(actor);
         const sensorVal = actor?.type === 'pilot' ? 5 : getSensorRange_WithBonus(actor);
         const reachVal = getActorMaxReach_WithBonus(actor);
-
-        const amIsActive = () =>
-        {
-            if (!isAdvancedMeasureActive())
-                return false;
-
-            const st = getAdvancedMeasureState();
-            return !!st.pulseEnabled;
-        };
-
-        const amSourceMatches = (source) => amIsActive() && getAdvancedMeasureState().rangeSource === source;
 
         const togglePin = (source, opts) =>
         {
@@ -1797,41 +1810,6 @@ export class HudCategories
                         setAdvancedMeasureState({ movementReachEnabled: false });
                 },
             }] : []),
-            { isSectionLabel: true, label: localize('LA.tokenHud.label.custom') },
-            {
-                inputCell: true,
-                subtype: 'increment',
-                name: 'Size',
-                icon: 'systems/lancer/assets/icons/white/range.svg',
-                noColor: true,
-                min: 1,
-                max: 100,
-                getValue: () => getLAFlag(token.document,'customMeasureSize') ?? 10,
-                onValueChanged: async (newVal) =>
-                {
-                    await setLAFlag(token.document,'customMeasureSize', newVal);
-                    if (amSourceMatches('manual'))
-                        setAdvancedMeasureState({ manualRadius: newVal });
-
-                    if (hasRangePin(token, 'manual'))
-                    {
-                        toggleRangePin(token, 'manual');
-                        toggleRangePin(token, 'manual', { range: newVal });
-                    }
-                },
-            },
-            {
-                inputCell: true,
-                subtype: 'toggle',
-                name: 'Measure',
-                icon: 'systems/lancer/assets/icons/white/range.svg',
-                getValue: () => hasRangePin(token, 'manual'),
-                onToggle: () =>
-                {
-                    const size = getLAFlag(token.document,'customMeasureSize') ?? 10;
-                    togglePin('manual', { range: size });
-                },
-            },
         ];
 
         return {
@@ -1840,27 +1818,13 @@ export class HudCategories
             icon: 'modules/lancer-automations/icons/tinker.svg',
             noCount: true,
             getItems: () => [
-                { label: localize('LA.tokenHud.label.gameplay'),  childColLabel: localize('LA.tokenHud.label.gameplay'),  icon: 'modules/lancer-automations/icons/pawn.svg', getChildren: () => gameplayItems },
+                ...(game.user.isGM ? [{ label: localize('LA.tokenHud.label.encounter'), childColLabel: localize('LA.tokenHud.label.encounter'), icon: 'modules/lancer-automations/icons/pawn.svg', getChildren: () => encounterItems }] : []),
+                { label: localize('LA.tokenHud.label.outOfCombat'), childColLabel: localize('LA.tokenHud.label.outOfCombat'), icon: 'mdi mdi-campfire', getChildren: () => outOfCombatItems },
                 { label: localize('LA.tokenHud.label.movement'),  childColLabel: localize('LA.tokenHud.label.movement'),  icon: 'mdi mdi-arrow-right-bold-hexagon-outline', getChildren: () => movementItems },
-                ...(rangeItems.length > 0 ? [{ label: localize('LA.tokenHud.label.measures'), childColLabel: localize('LA.tokenHud.label.measures'), icon: 'mdi mdi-ruler-square-compass', getChildren: () => rangeItems }] : []),
-                { label: localize('LA.tokenHud.label.log'), icon: 'modules/lancer-automations/icons/checklist.svg', isLogPanel: true },
                 { label: localize('LA.tokenHud.label.glossary'), icon: 'systems/lancer/assets/icons/compendium.svg', isGlossaryPanel: true },
-                { label: localize('LA.tokenHud.label.misc'),
-                    childColLabel: localize('LA.tokenHud.label.misc'),
-                    icon: 'modules/lancer-automations/icons/open-folder.svg',
-                    getChildren: () => [
-                        this._utilityRow('vote'),
-                        this._utilityRow('downtime'),
-                        ...(actor?.type === 'npc' || actor?.type === 'deployable' ? [] : [
-                            this._utilityRow('reserve', token),
-                            this._utilityRow('clocksBurdens', token),
-                            this._utilityRow('rest', token),
-                        ]),
-                        { label: localize('LA.tokenHud.label.addExtra'),
-                            icon: 'modules/lancer-automations/icons/files.svg',
-                            onClick: () => openExtrasDialog(actor),
-                            onRightClick: ap({ name: 'Add Extra', activation: 'Tool', detail: 'Attach extra actions, deployables, or resource bars to the actor.' }) },
-                    ] },
+                { label: localize('LA.tokenHud.label.misc'), childColLabel: localize('LA.tokenHud.label.misc'), icon: 'modules/lancer-automations/icons/open-folder.svg', getChildren: () => miscItems },
+                { label: localize('LA.tokenHud.label.measures'), childColLabel: localize('LA.tokenHud.label.measures'), icon: 'mdi mdi-ruler-square-compass', getChildren: () => rangeItems },
+                { label: localize('LA.tokenHud.label.log'), icon: 'modules/lancer-automations/icons/checklist.svg', isLogPanel: true },
             ],
         };
     }
@@ -3803,7 +3767,7 @@ export class HudCategories
         if (attack.statusKind)
             row.statusKind = attack.statusKind;
 
-        const mountKey = mount ? (this._actor?.system?.loadout?.weapon_mounts ?? []).indexOf(mount) : -1;
+        const mountKey = mount ? (this._actor?.system?.loadout?.weapon_mounts ?? []).indexOf(mount) : this._npcWeaponKey(weapon);
         if (mountKey >= 0)
             row.mountKey = mountKey;
 
@@ -3947,7 +3911,7 @@ export class HudCategories
                         onClick: () => executeFight(actor, weapon),
                         broadcastFn: (_token, otherActor) => executeFight(otherActor, this._equivalentItem(otherActor, weapon)),
                     },
-                ].map(actionRow => this._lockableAttack(actionRow, weapon.name)),
+                ].map(actionRow => this._lockableAttack(actionRow, weapon.name, isSidearmWeapon(weapon) ? 'Quick' : null)),
                 modItem,
                 showPopup: (popup, row) => this._showPopupAt(popup, row),
                 onActivate,
@@ -3968,7 +3932,8 @@ export class HudCategories
         {
             const superHeavy = isSuperHeavy();
             const attackLabel = superHeavy ? 'BARRAGE' : 'SKIRMISH';
-            const partners = weaponSizeLevel(weapon) === 3 || mountIdx < 0 ? [] : this._barragePartners(mount, mounts);
+            const npcPartners = () => (actor.type === 'npc' ? this._npcBarragePartners(weapon) : []);
+            const partners = weaponSizeLevel(weapon) === 3 ? [] : (mountIdx >= 0 ? this._barragePartners(mount, mounts) : npcPartners());
             return patchProfileRefresh([...addRightClicks(addHover(laHudItemChildren(weapon, {
                 defaultActions: [
                     ...[{
@@ -3988,7 +3953,7 @@ export class HudCategories
                             return superHeavy ? executeBarrage(otherActor, otherMount) : executeSkirmish(otherActor, otherMount);
                         },
                     }].map(actionRow => this._lockableAttack(actionRow, weapon.name)),
-                    ...(partners.length ? [this._barrageWithRow(weapon, mount, mounts, partners)] : []),
+                    ...(partners.length ? [this._barrageWithRow(weapon, mount ?? bypassMount, mounts, partners)] : []),
                 ],
                 modItem,
                 showPopup: (popup, row) => this._showPopupAt(popup, row),
@@ -4019,11 +3984,24 @@ export class HudCategories
         });
     }
 
+    _npcBarragePartners(weapon)
+    {
+        return this._actor.items
+            .filter(item => item !== weapon && isWeaponItem(item) && weaponSizeLevel(item) !== 3)
+            .map(item => ({ slots: [{ weapon: { value: item } }] }));
+    }
+
+    _npcWeaponKey(weapon)
+    {
+        return this._actor?.type === 'npc' ? this._actor.items.contents.filter(isWeaponItem).indexOf(weapon) : -1;
+    }
+
     _barrageWithRow(weapon, mount, mounts, partners)
     {
         const actor = this._actor;
         const mountIdx = mounts.indexOf(mount);
         const barrageAction = { name: 'Barrage', activation: 'Full' };
+        const glowKey = (target) => (mounts.includes(target) ? mounts.indexOf(target) : this._npcWeaponKey(this._mountWeapons(target)[0]));
 
         const partnerRow = (partner) =>
         {
@@ -4032,10 +4010,10 @@ export class HudCategories
             const firedWeapons = [...this._mountWeapons(mount), ...this._mountWeapons(partner)];
             const fired = firedWeapons.map(entry => entry.name).join(', ');
             return this._lockCat(this._lockable({
-                label: mountLabel(actor, partner),
+                label: partner.type ? mountLabel(actor, partner) : lead?.name,
                 icon: 'systems/lancer/assets/icons/weapon.svg',
                 favKey: `${weapon.uuid}|BARRAGE_WITH|${lead?.uuid ?? partnerIdx}`,
-                glowMounts: [mountIdx, partnerIdx],
+                glowMounts: [glowKey(mount), glowKey(partner)],
                 hoverData: { actor, item: null, action: barrageAction, category: 'Weapons', weapons: firedWeapons },
                 onClick: () => executeBarrage(actor, [mount, partner], null, { firstWeapon: weapon }),
                 onRightClick: this._actionPopup({ name: 'Barrage', activation: 'Full', detail: `Barrage with: ${fired}` }, null, 'weapon'),
@@ -4047,11 +4025,11 @@ export class HudCategories
             label: 'Barrage',
             text: localize('LA.tokenHud.label.barrageWith'),
             icon: 'modules/lancer-automations/icons/barrage.svg',
-            childColLabel: localize('LA.tokenHud.col.secondMount'),
-            glowMounts: [mountIdx],
+            childColLabel: localize(mountIdx >= 0 ? 'LA.tokenHud.col.secondMount' : 'LA.tokenHud.col.secondWeapon'),
+            glowMounts: [glowKey(mount)],
             hoverData: { actor, item: null, action: barrageAction, category: 'Weapons', weapons: this._mountWeapons(mount) },
             getChildren: () => partners.map(partnerRow),
-            onRightClick: this._actionPopup({ name: 'Barrage', activation: 'Full', detail: `Barrage with: ${ownWeapons} and a second mount.` }, null, 'weapon'),
+            onRightClick: this._actionPopup({ name: 'Barrage', activation: 'Full', detail: `Barrage with: ${ownWeapons} and a second ${mountIdx >= 0 ? 'mount' : 'weapon'}.` }, null, 'weapon'),
         }, 'full');
     }
 

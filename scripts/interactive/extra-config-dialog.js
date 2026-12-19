@@ -88,7 +88,11 @@ export function openExtraConfigDialog(item)
         const deps = [...new Set([...nativeLids, ...getLinkedDeployables(item)])].map(lid =>
         {
             const linkedActor = actorKeys.has(lid) ? /** @type {any} */ (fromUuidSync(lid)) : null;
-            const info = linkedActor ? { name: linkedActor.name, img: linkedActor.img } : (getDeployableInfoSync(lid, item.actor) || {});
+
+            const info = linkedActor
+                ? { name: linkedActor.name, img: linkedActor.img, actions: (linkedActor.system?.actions ?? []).map(action => action?.name).filter(Boolean) }
+                : (getDeployableInfoSync(lid, item.actor) || {});
+
             const safeLid = escapeHtml(lid);
             const opts = getExtraDeployableOpts(item, lid) || {};
             return {
@@ -98,7 +102,7 @@ export function openExtraConfigDialog(item)
                 range: opts.range ?? '',
                 count: opts.count ?? '',
                 tierGate: tierGateApplies(item) ? tierGateControl(opts.tier, `data-lid="${safeLid}"`) : '',
-                ownEconomy: ownEconomyControls(opts, `data-lid="${safeLid}"`),
+                ownEconomy: ownEconomyControls(opts, `data-lid="${safeLid}"`, 38, info.actions ?? []),
             };
         });
 

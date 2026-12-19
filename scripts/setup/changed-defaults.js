@@ -1,7 +1,8 @@
 import { MODULE_ID } from '../tools/constants.js';
 import { getModuleSetting } from '../tools/settings-utils.js';
 import { localize } from '../tools/string-utils.js';
-import { afterFirstRun } from './first-run-queue.js';
+import { afterFirstRun, playerLoginNoticesOff } from './first-run-queue.js';
+import { getFCSData, getFCSMode } from './fcs.js';
 import { CHANGED_DEFAULTS, migrationsDone, pinnedThisLoad, storedSettingValue } from './migrations.js';
 import { choiceLabel, settingLabel } from './settingsMenus.js';
 import { LADialog } from '../tools/la-dialog.js';
@@ -20,10 +21,12 @@ function _valueLabel(key, value)
 function _pendingRows()
 {
     const reviewed = new Set(getModuleSetting(SETTING_REVIEWED) ?? []);
+    const fcs = game.user.isGM ? null : getFCSData();
+
     return CHANGED_DEFAULTS.flatMap(([key, previous]) =>
     {
         const setting = /** @type {any} */ (game.settings.settings.get(`${MODULE_ID}.${key}`));
-        if (!setting || reviewed.has(key) || (setting.scope === 'world' && !game.user.isGM))
+        if (!setting || reviewed.has(key) || (setting.scope === 'world' && !game.user.isGM) || getFCSMode(`${MODULE_ID}.${key}`, fcs) === 'hard')
             return [];
 
         const stored = storedSettingValue(key, setting.scope);
@@ -94,6 +97,9 @@ Hooks.once('ready', async () =>
 {
     await migrationsDone;
     await afterFirstRun();
+    if (playerLoginNoticesOff())
+        return;
+
     const rows = _pendingRows();
 
     if (!rows.length)

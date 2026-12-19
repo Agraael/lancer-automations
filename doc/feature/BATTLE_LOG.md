@@ -12,7 +12,11 @@ So what is it? It tries to track everything that happens during a combat and han
 
 ## Settings
 
-The **Battle Log** tab: **Enable Battle Log** (on by default), **Disable awards**, and **Theme music** (a default, or one per outcome).
+The **Battle Log** tab:
+
+- **Enable Battle Log** (on by default)
+- **Disable awards**
+- **Theme music**: a default, or one per outcome
 
 ---
 
@@ -37,11 +41,21 @@ It is not magic. The log relies entirely on Foundry's encounter system: the comb
 
 A token outside the encounter is not tracked, and skipping rounds or turns throws off the per-round stats and the telemetry charts.
 
-Because of how Foundry works, I can't tell whether you fired something on purpose or by accident. So the more accurately you play, the more accurate the recap. For actions, the log counts an item as "used" the moment it hits the chat.
+Because of how Foundry works, I can't tell whether you fired something on purpose or by accident. So the more accurately you play, the more accurate the recap.
 
-Past that it tracks kills, assists, accuracy, damage, movement, and saves, per token, so every grunt in a squad gets its own line. An assist is a hit or damage you landed on an enemy someone else finished off: the last blow is the kill and everyone else who hurt it gets the assist.
+### What it tracks
 
-Anything done by hand is invisible to it. HP edited on the sheet has no source, so nobody gets credit for that damage. A mech only counts as destroyed when it loses its last structure or stress through the roll, or gets deleted at 0. Toggling a destroyed status yourself does nothing.
+Kills, assists, accuracy, damage, movement, and saves, per token, so every grunt in a squad gets its own line.
+
+- An item counts as "used" the moment it hits the chat.
+- An assist is a hit or damage you landed on an enemy someone else finished off: the last blow is the kill and everyone else who hurt it gets the assist.
+
+### What it can't see
+
+Anything done by hand is invisible to it.
+
+- HP edited on the sheet has no source, so nobody gets credit for that damage.
+- A mech only counts as destroyed when it loses its last structure or stress through the roll, or gets deleted at 0. Toggling a destroyed status yourself does nothing.
 
 To see what was actually recorded, hit **Telemetry debug** in the Battle Log tab. It lists every tracked token, puts a skull on the destroyed ones, and shows the event feed round by round.
 
@@ -72,7 +86,10 @@ Up top sit the awards, medals for how the fight went:
 - best tech hit rate (**HACKER**)
 - most attacks dodged (**GHOST**), and more
 
-Each has a threshold, so it only shows when someone earns it. Each is also worth 1 to 3 points depending on how hard it is, and the **MVP** is whoever ends up with the highest total, damage dealt breaking a tie. A GM pick overrides that. Not your thing? Flip **Disable awards**.
+- Each has a threshold, so it only shows when someone earns it.
+- Each is worth 1 to 3 points depending on how hard it is. The **MVP** is whoever ends up with the highest total, damage dealt breaking a tie. A GM pick overrides that.
+
+Not your thing? Flip **Disable awards**.
 
 ---
 
@@ -80,7 +97,13 @@ Each has a threshold, so it only shows when someone earns it. Each is also worth
 
 <img src="../vid/bl-encounter.gif" width="80%"/>
 
-The enemy side. Each hostile gets a card: whether it died and on which round, who landed the kill and who assisted, and its tier, size, and frame. The nastiest ones pick up a **NEMESIS** or **TOP THREAT** badge.
+The enemy side. Each hostile gets a card with:
+
+- whether it died and on which round
+- who landed the kill and who assisted
+- its tier, size, and frame
+
+The nastiest ones pick up a **NEMESIS** or **TOP THREAT** badge.
 
 ---
 
@@ -89,6 +112,8 @@ The enemy side. Each hostile gets a card: whether it died and on which round, wh
 <img src="../vid/bl-telemetry.gif" width="80%"/>
 
 The nerd tab: per-round line charts of the squad's HP, heat, damage, and kills/assists, from R0 (the start of combat) to the last round. Click a name to isolate one pilot, or toggle the squad total.
+
+---
 
 ## Notable options
 

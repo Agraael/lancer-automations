@@ -6,7 +6,7 @@ import { canSee, unknownLabelFor } from '../tools/intel.js';
 import { isStatBarActive, statBarAccess, getStatHubModel } from '../tah/tokenStatBar.js';
 import { statusIconEntries, statusBadge } from '../bonuses/flagged-effects.js';
 import { hasReaction } from '../utils/lancer-token.js';
-import { deployablesOf } from '../interactive/deployable-owner.js';
+import { deployablesOf, deployableOwnerToken } from '../interactive/deployable-owner.js';
 import { stripDeployOwner } from '../interactive/detail-renderers.js';
 import { actorActionSpent, subHasLimits, actionWithFrequency } from '../combat/per-frequency-tags.js';
 import { getReinforcements, draftToken, reinforcementClock } from '../combat/reinforcements.js';
@@ -72,7 +72,8 @@ function resolveSides(combatants)
             continue;
         }
 
-        const team = teams.find(entry => entry.id === teamOf(combatant));
+        const teamId = teamOf(combatant);
+        const team = teams.find(entry => entry.id === teamId);
 
         if (!team)
         {
@@ -166,7 +167,7 @@ function deployableState(token)
     return limited.length && limited.every(action => actorActionSpent(actor, action)) ? 'used' : 'ready';
 }
 
-function deployableChips(tokenDoc, combatTokenIds)
+function deployableChips(tokenDoc, combatTokenIds, deployablesByOwner)
 {
     if (!tokenDoc?.id || !canvas.ready)
         return [];
@@ -174,7 +175,7 @@ function deployableChips(tokenDoc, combatTokenIds)
     const groups = new Map();
     const barsOn = isStatBarActive();
 
-    for (const token of deployablesOf([tokenDoc.id]))
+    for (const token of deployablesByOwner.get(tokenDoc.id) ?? [])
     {
         const hidden = !!token.document.hidden;
         if (combatTokenIds.has(token.document.id) || !(game.user.isGM || (hidden ? token.isOwner : token.isVisible)))
@@ -199,7 +200,7 @@ function deployableChips(tokenDoc, combatTokenIds)
     return [...groups.values()].sort((left, right) => left.kind - right.kind || left.name.localeCompare(right.name) || left.state.localeCompare(right.state));
 }
 
-function cardData(combatant, combat, currentId, combatTokenIds)
+function cardData(combatant, combat, currentId, combatTokenIds, deployablesByOwner)
 {
     const tokenDoc = combatant.token ?? null;
     const token = tokenDoc?.object ?? null;
@@ -232,7 +233,7 @@ function cardData(combatant, combat, currentId, combatTokenIds)
         event: !!event,
         leaving: !event && isLeaving(actor),
         canPing: !event && combatant.sceneId === canvas.scene?.id && game.user.hasPermission('PING_CANVAS'),
-        deps: event || actor?.type === 'deployable' ? [] : deployableChips(tokenDoc, combatTokenIds),
+        deps: event || actor?.type === 'deployable' ? [] : deployableChips(tokenDoc, combatTokenIds, deployablesByOwner),
     };
 }
 
@@ -308,6 +309,14 @@ export function buildCarouselView(combat)
     }
     const lanes = new Map();
     const combatTokenIds = new Set(combat.combatants.contents.map(combatant => combatant.tokenId).filter(Boolean));
+    const deployablesByOwner = new Map();
+
+    for (const token of canvas.ready ? deployablesOf([...combatTokenIds]) : [])
+    {
+        const ownerId = deployableOwnerToken(token)?.document?.id;
+        deployablesByOwner.set(ownerId, [...(deployablesByOwner.get(ownerId) ?? []), token]);
+    }
+
 
     const laneOf = (id) =>
     {
@@ -318,7 +327,7 @@ export function buildCarouselView(combat)
     };
 
     for (const combatant of combatants)
-        laneOf(combatant.id).cards.push(cardData(combatant, combat, currentId, combatTokenIds));
+        laneOf(combatant.id).cards.push(cardData(combatant, combat, currentId, combatTokenIds, deployablesByOwner));
 
     for (const unit of incoming)
         laneOf(unit.id).incoming.push(incomingCard(unit, combat));

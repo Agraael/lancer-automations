@@ -8,7 +8,9 @@ import { getLAFlag, setLAFlag, unsetLAFlag, getLAFlags } from './flag-utils.js';
 import { getOrCreateTemplateActor } from './template-actors.js';
 import { escapeHtml as _escapeText, localize, localizeFormat } from './string-utils.js';
 import { FLAG_PORTRAIT_MODE, FLAG_PORTRAIT_IMG, FLAG_PORTRAIT_MECH_PILOT, PORTRAIT_MODES, PORTRAIT_PILOT } from '../tah/portrait.js';
-import { isLancerActor, isExecutorGM } from '../utils/lancer-token.js';
+import { isLancerActor, isExecutorGM, hasExecutorGM, endRemovedTurn } from '../utils/lancer-token.js';
+import { isDifficultTerrainToken, isSolidToken } from '../movement/ground.js';
+import { getOccupiedOffsets } from '../combat/grid-helpers.js';
 import { cancelButton } from './dialog-utils.js';
 import { LADialog } from './la-dialog.js';
 import { renderLATemplateSync } from './template-utils.js';
@@ -126,8 +128,6 @@ function _wrapLwfxStructureHook()
 
 Hooks.once('ready', () =>
 {
-    ensureWreckCoverFilter().catch(error => console.error(`${MODULE_ID} | wreck cover filter error:`, error));
-
     if (!getModuleSetting('enableWrecks'))
         return;
     if (!game.modules.get('lancer-weapon-fx')?.active)
@@ -247,90 +247,45 @@ function getWreckTerrainMode(category)
     return (category === 'mech' || category === 'vehicle' || category === 'monstrosity') ? 'aura' : 'none';
 }
 
-const WRECK_COVER_FILTER_ID = 'la-wreck-not-taller';
+const WRECK_COVER_FLAG = 'wreckCover';
 
-async function ensureWreckCoverFilter()
+export async function updateWreckCover(options = {})
 {
-    if (!isExecutorGM() || !game.modules.get('grid-aware-auras')?.active)
-        return;
-
-    const filter = {
-        id: WRECK_COVER_FILTER_ID,
-        name: localize('LA.wreck.coverFilterName'),
-        body: [
-            `const api = game.modules.get('${MODULE_ID}')?.api;`,
-            'if (!api) return false;',
-            'const top = token => (token.document.elevation ?? 0) + api.laTokenGameplayHeight(token.document);',
-            'return top(targetToken) <= top(sourceToken);'
-        ].join('\n')
-    };
-
-    const filters = game.settings.get('grid-aware-auras', 'customAuraTargetFilters') ?? [];
-    const existing = filters.find(entry => entry.id === WRECK_COVER_FILTER_ID);
-
-    if (existing?.name === filter.name && existing?.body === filter.body)
-        return;
-
-    await game.settings.set('grid-aware-auras', 'customAuraTargetFilters', [...filters.filter(entry => entry.id !== WRECK_COVER_FILTER_ID), filter]);
-}
-
-function buildWreckAuraFlag()
-{
-    let color = '#8B4513';
-    let fillOpacity = 0.2;
-
-    try
+    if (!game.user.isGM)
     {
-        color = getModuleSetting('wreckAuraColor') || color;
-        const raw = Number(getModuleSetting('wreckAuraOpacity'));
-        if (Number.isFinite(raw))
-            fillOpacity = Math.min(1, Math.max(0, raw));
+        if (hasExecutorGM())
+            game.socket.emit(`module.${MODULE_ID}`, { action: 'updateWreckCover', payload: { options } });
+        return;
     }
-    catch
-    { /* settings not ready */ }
 
-    const aura = {
-        _v: 3,
-        id: foundry.utils.randomID(),
-        name: 'LA_Wreck_Aura',
-        enabled: true,
-        clientDefaultHidden: false,
-        unified: false,
-        onlyEnabledInCombat: false,
-        keyPressMode: 'DISABLED',
-        keyToPress: 'AltLeft',
-        radius: 0,
-        innerRadius: '',
-        position: 'CENTER',
-        lineType: 0,
-        lineWidth: 4,
-        lineColor: color,
-        lineColorAnimation: null,
-        lineOpacity: Math.min(1, fillOpacity * 4),
-        lineDashSize: 15,
-        lineGapSize: 10,
-        lineDashOffsetAnimation: 0,
-        radiusOffset: 0,
-        fillType: 2,
-        fillColor: color,
-        fillColorAnimation: null,
-        fillOpacity,
-        fillTexture: 'modules/terrain-height-tools/textures/hatching-skullcrossbones.png',
-        fillTextureOffset: { x: 0, y: 0 },
-        fillTextureOffsetAnimation: { x: 5, y: 5 },
-        fillTextureScale: { x: 50, y: 50 },
-        ownerVisibility: { default: true, hovered: true, controlled: true, dragging: true, targeted: true, turn: true },
-        nonOwnerVisibility: { default: true, hovered: true, controlled: true, dragging: true, targeted: true, turn: true },
-        effects: [{ effectId: 'cover_hard', isOverlay: false, targetTokens: WRECK_COVER_FILTER_ID, mode: 'APPLY_WHILE_INSIDE', priority: 0 }],
-        macros: [],
-        sequencerEffects: [],
-        terrainHeightTools: { rulerOnDrag: 'NONE', targetTokens: '', onlyWhenAltPressed: false, onlyWhenTargeted: false },
-        elevationAware: false,
-        movementPenalty: 1,
-        visibilityMode: 'ALWAYS',
-    };
+    const api = game.modules.get(MODULE_ID)?.api;
+    if (!api || !canvas?.ready)
+        return;
 
-    return { 'grid-aware-auras': { auras: [aura] } };
+    const tokens = (canvas.tokens?.placeables ?? []).filter(token => token.id !== options.excludeTokenId);
+    const topOf = doc => (doc.elevation ?? 0) + laTokenGameplayHeight(doc);
+    const cellsOf = token => (getOccupiedOffsets(token) ?? []).map(offset => `${offset.col},${offset.row}`);
+    const isCoverWreck = doc => !!getLAFlag(doc, 'isWreck') && isDifficultTerrainToken(doc);
+
+    const wrecks = tokens
+        .filter(token => !token.document.hidden && isCoverWreck(token.document))
+        .map(token => ({ top: topOf(token.document), cells: new Set(cellsOf(token)) }));
+
+    for (const token of tokens)
+    {
+        const doc = token.document;
+        const system = token.actor?.system;
+        const alive = system?.structure?.value !== 0 && system?.stress?.value !== 0;
+        const eligible = !!token.actor && alive && !getLAFlag(doc, 'isWreck') && !isDifficultTerrainToken(doc);
+        const top = topOf(doc);
+        const cells = eligible ? cellsOf(token) : [];
+        const covered = eligible && wrecks.some(wreck => top <= wreck.top && cells.some(key => wreck.cells.has(key)));
+
+        if (covered && !api.findEffectOnToken(token, 'cover_hard'))
+            await api.applyEffectsToTokens({ tokens: [token], effectNames: ['cover_hard'], notify: false }, { [WRECK_COVER_FLAG]: true });
+        else if (!covered && api.findEffectsOnToken(token, 'cover_hard', { extraFlags: { [WRECK_COVER_FLAG]: true } }).length)
+            await api.removeEffectsByNameFromTokens({ tokens: [token], effectNames: ['cover_hard'], extraFlags: { [WRECK_COVER_FLAG]: true }, notify: false });
+    }
 }
 
 const CATEGORY_FALLBACKS = {
@@ -460,44 +415,82 @@ function getTokenCells(token)
     return game.modules.get(MODULE_ID)?.api?.getTokenCells?.(token) ?? [];
 }
 
-async function spawnDifficultTerrain(token)
+function planDifficultTerrain(token)
 {
     if (!game.modules.get('terrain-height-tools')?.active)
-        return;
+        return null;
 
     const terrainTypeId = getModuleSetting('wreckTerrainType');
-    if (!terrainTypeId)
-        return;
+    const terrainAPI = globalThis.terrainHeightTools;
+
+    if (!terrainTypeId || !terrainAPI)
+        return null;
 
     try
     {
-        const terrainAPI = globalThis.terrainHeightTools;
-        if (!terrainAPI)
-            return;
-
         const rawHeight = laTokenGameplayHeight(token.document);
-        const terrainHeight = Math.floor(rawHeight * 2) / 2;
         const cells = getTokenCells(token);
 
         if (cells.length === 0)
-            return;
+            return null;
 
         // Each cell gets its own elevation based on the ground below it.
-        for (const [row, col] of cells)
-        {
-            const maxHeight = game.modules.get(MODULE_ID)?.api?.getHexGroundElevation?.(col, row, terrainAPI) ?? 0;
-            await terrainAPI.paintCells([[row, col]], {
-                id: terrainTypeId,
-                height: terrainHeight,
-                elevation: maxHeight
-            }, { mode: 'additiveMerge' });
-        }
+        return {
+            typeId: terrainTypeId,
+            height: Math.floor(rawHeight * 2) / 2,
+            cells: cells.map(([row, col]) => [row, col, game.modules.get(MODULE_ID)?.api?.getHexGroundElevation?.(col, row, terrainAPI) ?? 0])
+        };
+    }
+    catch (e)
+    {
+        console.error(`${MODULE_ID} | wreck terrain error:`, e);
+        return null;
+    }
+}
+
+async function spawnDifficultTerrain(plan)
+{
+    try
+    {
+        for (const [row, col, elevation] of plan.cells)
+            await globalThis.terrainHeightTools.paintCells([[row, col]], { id: plan.typeId, height: plan.height, elevation }, { mode: 'additiveMerge' });
     }
     catch (e)
     {
         console.error(`${MODULE_ID} | wreck terrain error:`, e);
     }
 }
+
+async function eraseDifficultTerrain(document)
+{
+    const plan = getLAFlag(document, 'thtTerrain');
+    const terrainAPI = globalThis.terrainHeightTools;
+
+    if (!plan?.cells?.length || !terrainAPI?.eraseCells || !isExecutorGM() || document.parent?.id !== canvas.scene?.id)
+        return;
+
+    const cellsByElevation = new Map();
+
+    for (const [row, col, elevation] of plan.cells)
+    {
+        if (!cellsByElevation.has(elevation))
+            cellsByElevation.set(elevation, []);
+        cellsByElevation.get(elevation).push([row, col]);
+    }
+
+    try
+    {
+        for (const [elevation, cells] of cellsByElevation)
+            await terrainAPI.eraseCells(cells, { bottom: elevation, top: elevation + plan.height, onlyTerrainTypeIds: [plan.typeId] });
+    }
+    catch (e)
+    {
+        console.error(`${MODULE_ID} | wreck terrain erase error:`, e);
+    }
+}
+
+Hooks.on('deleteToken', eraseDifficultTerrain);
+Hooks.on('deleteTile', eraseDifficultTerrain);
 
 // Template actor
 
@@ -561,6 +554,7 @@ export async function updateStructure(token)
         if (game.combat && token.combatant && getModuleSetting('enableRemoveFromCombat'))
         {
             log(`${token.name} is dead, removing from combat.`);
+            await endRemovedTurn(game.combat, [token.combatant._id]);
             await game.combat.combatants.get(token.combatant._id)?.delete();
         }
 
@@ -669,7 +663,7 @@ async function wreckIt(token)
         terrainMode = terrainOverride;
 
     const shouldSpawnTerrain = terrainMode === 'terrain';
-    const shouldAttachAura = terrainMode === 'aura';
+    const shouldMarkDifficult = terrainMode === 'aura';
 
     const imagePath = await _resolveMaybeFolder(getLAFlag(token.document,'wreckImgPath'));
     const effectPath = await _resolveMaybeFolder(getLAFlag(token.document,'wreckEffectPath'));
@@ -703,6 +697,7 @@ async function wreckIt(token)
                 const newHeight = token.document.height * gridSize * wreckScale;
                 const newX = token.document.x - (newWidth - token.w) / 2;
                 const newY = token.document.y - (newHeight - token.h) / 2;
+                const terrainPlan = shouldSpawnTerrain ? planDifficultTerrain(token) : null;
 
                 if (spawnWreckImage && imagePath)
                 {
@@ -712,12 +707,12 @@ async function wreckIt(token)
                         height: newHeight,
                         width: newWidth,
                         texture: { src: imagePath },
-                        flags: { [MODULE_ID]: { isWreck: true, tokenDocument: token.document.toObject() } }
+                        flags: { [MODULE_ID]: { isWreck: true, tokenDocument: token.document.toObject(), ...(terrainPlan ? { thtTerrain: terrainPlan } : {}) } }
                     }]);
                 }
 
-                if (shouldSpawnTerrain)
-                    spawnDifficultTerrain(token);
+                if (terrainPlan)
+                    spawnDifficultTerrain(terrainPlan);
                 await waitForStructureFlow(token.actor?.uuid);
                 token.document.delete();
             })
@@ -733,6 +728,8 @@ async function wreckIt(token)
             {
                 try
                 {
+                    const terrainPlan = shouldSpawnTerrain ? planDifficultTerrain(token) : null;
+
                     if (spawnWreckImage)
                     {
                         const wreckActor = await getOrCreateWreckActor();
@@ -767,13 +764,14 @@ async function wreckIt(token)
                                     [MODULE_ID]: {
                                         isWreck: true,
                                         tokenDocument: token.document.toObject(),
+                                        ...(shouldMarkDifficult ? { difficultTerrain: true } : {}),
+                                        ...(terrainPlan ? { thtTerrain: terrainPlan } : {}),
                                     },
                                     'wall-height': { tokenHeight: laTokenHeight(token.document) },
                                     lancer: {
                                         manual_token_size: token.document.getFlag('lancer', 'manual_token_size') ?? false,
                                     },
                                     ...(wreckFaction.factionsFlag ? { 'token-factions': wreckFaction.factionsFlag } : {}),
-                                    ...(shouldAttachAura && game.modules.get('grid-aware-auras')?.active ? buildWreckAuraFlag() : {}),
                                 }
                             };
 
@@ -793,8 +791,8 @@ async function wreckIt(token)
                         }
                     }
 
-                    if (shouldSpawnTerrain)
-                        spawnDifficultTerrain(token);
+                    if (terrainPlan)
+                        spawnDifficultTerrain(terrainPlan);
                     await waitForStructureFlow(token.actor?.uuid);
                     token.document.delete();
                 }
@@ -1019,6 +1017,21 @@ export function initWreckTokenConfig()
     Hooks.on('renderPrototypeTokenConfig', handler);
 }
 
+export function registerStackViewerTokens()
+{
+    globalThis.terrainHeightTools?.registerStackViewerTokenProvider?.(tokenDoc =>
+    {
+        const height = laTokenGameplayHeight(tokenDoc);
+        if (isSolidToken(tokenDoc))
+            return { height, label: localize('LA.wreck.stackSolid') };
+        if (!isDifficultTerrainToken(tokenDoc))
+            return { height };
+
+        const label = localize(getLAFlag(tokenDoc, 'isWreck') ? 'LA.wreck.sectionWreck' : 'LA.wreck.stackDifficult');
+        return { height, label, color: getModuleSetting('wreckAuraColor') };
+    });
+}
+
 function _renderWreckTab(app, html, data)
 {
     const tokenDoc = app.token ?? app.object;
@@ -1186,7 +1199,7 @@ function _buildWreckSectionHtml(flags)
                     ${terrainOpt('default', 'Default (category setting)')}
                     ${terrainOpt('none', 'Nothing')}
                     ${terrainOpt('terrain', 'THT Difficult Terrain')}
-                    ${terrainOpt('aura', 'Aura (movement +1)')}
+                    ${terrainOpt('aura', 'Difficult terrain (movement +1, hard cover)')}
                 </select>
             </div>
         </div>
@@ -1295,6 +1308,7 @@ function _buildMovementSectionHtml(flags)
 {
     const disableAutoTerrain = !!flags.disableAutoTerrainElevation;
     const solid = !!flags.solid;
+    const difficult = !!flags.difficultTerrain;
     const autoRotate = flags.autoRotate ?? 'default';
     const opt = (value, label) => `<option value="${value}"${autoRotate === value ? 'selected' : ''}>${label}</option>`;
     return `
@@ -1304,6 +1318,13 @@ function _buildMovementSectionHtml(flags)
                 <input type="checkbox" name="flags.${MODULE_ID}.solid" ${solid ? 'checked' : ''}/>
             </div>
             <p class="hint">Acts like solid terrain as tall as the token. Others climb onto it and cannot pass through it, allies included.</p>
+        </div>
+        <div class="form-group">
+            <label>Difficult Terrain</label>
+            <div class="form-fields">
+                <input type="checkbox" name="flags.${MODULE_ID}.difficultTerrain" ${difficult ? 'checked' : ''}/>
+            </div>
+            <p class="hint">Passable. Costs 1 extra movement per space entered. Shows in the THT view.</p>
         </div>
         <div class="form-group">
             <label>Disable Auto-elevation from Terrain</label>

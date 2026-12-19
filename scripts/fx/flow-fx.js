@@ -7,6 +7,7 @@ import { isFriendly } from '../combat/overwatch.js';
 import { laSequence } from './sequence.js';
 import { _weaponFx, _canPlay, _effectVolume, ACTION_FX_PREVIEW } from './fx-kit.js';
 import { playMineDetonationFX } from './shapes.js';
+import { deployableSettings } from '../interactive/deployable-settings.js';
 import { BADGE_FX, badgeItemNameOn, _badgeSvgWithLabel, playFreeActionFX, playCorePowerFX, playProtocolFX, playProfileFX, playModFX, playAttackRollFX, playDamageRollFX, HASE_FX, playStatRollFX, playActivationFX, playReactionFX, playFullActionFX, playQuickActionFX, playPrepareFX, playInteractFX, playHandleFX, playFullTechFX, playQuickTechFX, playInvadeFX } from './badges.js';
 import { playBoostFX } from './core-actions.js';
 
@@ -170,8 +171,7 @@ export function playActionFxByActivation(activation, token, title, { nameOnBadge
 /** Mirrors the dispatch below so callers can name the FX before it plays. */
 function _activationFxKey(activation, token, title)
 {
-    const actor = token?.actor;
-    if (actor?.type === 'deployable' && actor.system?.type === 'Mine' && title === actor.name)
+    if (_isMineDetonation(token, title))
         return 'mineDetonation';
     if (title === 'Boost')
         return 'boost';
@@ -207,11 +207,19 @@ function _statRollFxKey(statPath, skillItem)
     return HASE_FX[String(statPath ?? '').replace(/^system\./, '')] ? 'hase' : 'skill';
 }
 
+function _isMineDetonation(token, title)
+{
+    const actor = token?.actor;
+    if (actor?.type !== 'deployable' || actor.system?.type !== 'Mine')
+        return false;
+    return title === actor.name || title === deployableSettings(token).activationAction;
+}
+
 function _playActionFxForActivation(activation, token, title, nameOnBadge = true)
 {
     const actor = token?.actor;
 
-    if (actor?.type === 'deployable' && actor.system?.type === 'Mine' && title === actor.name)
+    if (_isMineDetonation(token, title))
     {
         if (!getLAFlag(actor,'mineFxDisabled'))
             return playMineDetonationFX(token);

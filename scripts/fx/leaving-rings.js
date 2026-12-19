@@ -142,7 +142,7 @@ export function initLeavingRings()
     });
 
     for (const hook of /** @type {const} */ (['createActiveEffect', 'deleteActiveEffect']))
-        Hooks.on(hook, effect => syncActorRings(effect?.parent));
+        Hooks.on(hook, effect => syncActorRings(effect?.parent?.documentName === 'Item' ? effect.parent.actor : effect?.parent));
 
     if (canvas.ready)
     {

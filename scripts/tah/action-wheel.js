@@ -96,7 +96,7 @@ function buildWheelItem(favorite, favoriteIndex, token)
                 return;
             onHudRowHover({ ...favorite.hoverData, token, isEntering, isLeaving: !isEntering });
         },
-        onSelect: () => favorite.onClick(),
+        onSelect: () => hud.runItem(favorite),
         onRightClick: () => openFavoriteDetails(favorite, favoriteIndex)
     };
 }
@@ -142,8 +142,9 @@ export async function toggleActionWheel()
         return;
     if (token)
     {
-        if (!hud.getFavorites() || hud._token !== token)
-            await hud.bind([token]);
+        const owned = canvas.tokens.controlled.filter(controlledToken => controlledToken.actor?.isOwner);
+        if (!hud.getFavorites() || hud._token !== token || hud._tokens.length !== owned.length)
+            await hud.bind(owned);
     }
     else if (!hud.getFavorites())
         await hud.bindNarrative();

@@ -2,7 +2,10 @@
 
 [← Back to Home](../index.md)
 
-Lancer has no fog of war or vision, but these tools bring Foundry vision closer to Lancer's rules: line of sight sampled from the token's edge, tokens that block sight, and Sensor / Battlefield Awareness detection modes. Line of sight is blocked by walls. The tools work best with fog of war and token vision turned on, though sight-blocking tokens work fine without it. If you'd rather have the whole map explored from the start, my tiny [Reveal Fog Of War](https://github.com/Agraael/VTT_revealFogOFWar_V12) module adds a GM button that does it for the current scene, for all players.
+Lancer has no fog of war or vision, but these tools bring Foundry vision closer to Lancer's rules: line of sight sampled from the token's edge, tokens that block sight, and Sensor / Battlefield Awareness detection modes. Line of sight is blocked by walls.
+
+- The tools work best with fog of war and token vision turned on, though sight-blocking tokens work fine without it.
+- If you'd rather have the whole map explored from the start, my tiny [Reveal Fog Of War](https://github.com/Agraael/VTT_revealFogOFWar_V12) module adds a GM button that does it for the current scene, for all players.
 
 > [!WARNING]
 > **Get a good grasp of [Foundry's lighting system](https://foundryvtt.com/article/lighting/) before you try to set this up.** Everything here builds on it, so walls, token vision and fog of war should already make sense to you.
@@ -54,9 +57,13 @@ From code, [`hasLineOfSight`](../API_SPATIAL.md#line-of-sight) runs the same tes
 
 ## LA-only walls
 
-A wall can be flagged **Blocks LA Line of Sight** in its Wall Config. It then blocks Lancer line of sight, targeting and range previews without blocking Foundry vision, light or fog, whatever its Sight setting. **`lancerLosFlagOnly`** goes further: LA line of sight uses only flagged walls and ignores every other wall.
+These options let you wall a map for Lancer play without the vision and light blocking that regular walls bring:
 
-Together they let you wall a map for Lancer play without the vision and light blocking that regular walls bring. The easiest setup is [my THT fork](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools): terrain types get an **LA line of sight only** option on their auto walls, and shape conversion can set the flag on the walls it creates. Tokens have the same option, **Blocks LA Line of Sight Only** in their Token Config Vision tab.
+- **Blocks LA Line of Sight** (Wall Config): the wall blocks Lancer line of sight, targeting and range previews without blocking Foundry vision, light or fog, whatever its Sight setting.
+- **`lancerLosFlagOnly`**: LA line of sight uses only flagged walls and ignores every other wall.
+- **Blocks LA Line of Sight Only** (Token Config Vision tab): the same option for tokens.
+
+The easiest setup is [my THT fork](https://github.com/Agraael/FoundryVTT-Terrain-Height-Tools): terrain types get an **LA line of sight only** option on their auto walls, and shape conversion can set the flag on the walls it creates.
 
 ---
 
@@ -84,7 +91,10 @@ Icons along a line mark what it crosses: terrain (THT), auras (Grid Aware Auras)
 
 ## Range pulse line of sight
 
-**`rangePulseLos`** (on by default) clips every range pulse (targeting, pickers, deploy, zones, Advanced Measure, hover previews) to what its origin token can see, with the same wall rules as Lancer line of sight. Arcing / Seeking weapons stay unclipped. Each pulse gets a **Line of sight** toggle, and the interactive tools take a `los` option.
+**`rangePulseLos`** (on by default) clips every range pulse (targeting, pickers, deploy, zones, Advanced Measure, hover previews) to what its origin token can see, with the same wall rules as Lancer line of sight.
+
+- Arcing / Seeking weapons stay unclipped.
+- Each pulse gets a **Line of sight** toggle, and the interactive tools take a `los` option.
 
 ---
 
@@ -118,9 +128,13 @@ With **Wall Height** installed it's elevation-aware: a token can see over anothe
 
 ## Token height (Wall Height)
 
-For the elevation-aware blocking above to work, tokens need a height. **Auto Token Height (Wall Height)** (`autoTokenHeight`, on by default) sets each token's height to its size + 0.1, so it peeks over walls and tokens of its own size. The setting is in the Vision tab under **Token Height (Wall Height)**. To set a height by hand, untick **Auto** next to the Token Height field in the token config.
+For the elevation-aware blocking above to work, tokens need a height. These settings are in the Vision tab under **Token Height (Wall Height)**:
 
-**Vehicle Height Adjustment** and **Squad Height Adjustment** lower vehicles and squads (my own interpretation, not an official rule). **Reapply Automatic Heights** updates every existing token at once.
+- **Auto Token Height (Wall Height)** (`autoTokenHeight`, on by default) sets each token's height to its size + 0.1, so it peeks over walls and tokens of its own size.
+- **Vehicle Height Adjustment** and **Squad Height Adjustment** lower vehicles and squads (my own interpretation, not an official rule).
+- **Reapply Automatic Heights** updates every existing token at once.
+
+To set a height by hand, untick **Auto** next to the Token Height field in the token config.
 
 ---
 
@@ -133,7 +147,9 @@ Two detection modes, auto-added to tokens on creation (`lancerVisionAutoAdd`):
 - **Sensors**: blue scanlines, ranged to the actor's `sensor_range`, a precise read of who's on sensors.
 - **Battlefield Awareness**: a fuzzy yellow silhouette at infinite range, for "you know something's there."
 
-When both could see a target, **Sensors win**. Either can be limited to combat (**Sensor: Combat Only** / **Awareness: Combat Only**, `lancerSensorCombatOnly` / `lancerAwarenessCombatOnly`, off by default), and either can read its range from the token's detection-mode entry (`...UseModeRange`).
+- When both could see a target, **Sensors win**.
+- Either can be limited to combat (**Sensor: Combat Only** / **Awareness: Combat Only**, `lancerSensorCombatOnly` / `lancerAwarenessCombatOnly`, off by default).
+- Either can read its range from the token's detection-mode entry (`...UseModeRange`).
 
 A per-token **Detection Visual** (Token Config **L.A** tab) sets how a token reads: **Default**, **Simple Object**, **Visible**, or **Ignore**. Any non-default also turns Sensors off for it.
 
@@ -169,6 +185,8 @@ Recomputing vision is expensive. These settings ease that on busy scenes:
 - **Drag Vision Refresh Rate** (**`dragVisionRefreshFps`**, per client) caps how often vision, lighting and auto-walls update while you drag a token (0 = every step). It defaults to 30 FPS.
 - **Tactical Distance Update Rate** (**`tacticalDistanceThrottleFps`**, per client) caps how often distance labels update while you drag (0 = every frame). It defaults to 30 FPS.
 - **Disable Vision Above N Controlled Tokens** (**`disableVisionAboveControlled`**) turns token vision off while more than N tokens are selected at once (0 = never), so batch-selecting doesn't recompute every token's sight. It defaults to 5, so it's already doing that.
+
+---
 
 ## Notable options
 

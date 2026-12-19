@@ -1,5 +1,5 @@
 import { escapeHtml, localize } from '../tools/string-utils.js';
-import { isExecutorGM } from '../utils/lancer-token.js';
+import { isExecutorGM, endRemovedTurn } from '../utils/lancer-token.js';
 import { departToEdge, nearestEdge } from '../fx/arrival-fx.js';
 import { recordLeft } from '../Battelog/state-capture.js';
 
@@ -73,6 +73,7 @@ export async function leaveUnits(combat, combatants)
 
     const docs = live.map(combatant => combatant.token);
     await departToEdge(docs);
+    await endRemovedTurn(combat, live.map(combatant => combatant.id));
     await combat.deleteEmbeddedDocuments('Combatant', live.map(combatant => combatant.id));
 
     for (const scene of new Set(docs.map(doc => doc.parent)))

@@ -76,6 +76,33 @@ const _saved = {
 
 let _movementReach = null;
 let _movementReachSig = null;
+const _walkCells = new Map();
+const _rangeCells = new Map();
+
+// Keep hover results only while the scene and movement rules are unchanged.
+const measureChanges = ['canvasReady', 'canvasTearDown', 'lancer-automations.dragMoveChanged'];
+
+for (const type of ['Scene', 'Token', 'Actor', 'Item', 'ActiveEffect', 'Wall', 'Tile', 'Drawing', 'Region', 'RegionBehavior', 'Setting', 'Combat', 'Combatant'])
+{
+    for (const action of ['create', 'update', 'delete'])
+        measureChanges.push(action + type);
+}
+
+function clearMeasureCells()
+{
+    _walkCells.clear();
+    _rangeCells.clear();
+}
+
+function measureCache(cache)
+{
+    if (!_open || canvas.tokens?.preview?.children?.length || canvas.tokens?.placeables.some(token => token.animationContexts?.has(token.movementAnimationName)))
+        return null;
+    if (cache.size > 24)
+        cache.clear();
+    return cache;
+}
+
 let _shapeMarker = null;
 let _ctrlCursorWorld = null;
 let _ctrlIndicator = null;
@@ -542,7 +569,7 @@ function rebuildPulse()
     rangePulse.set('advanced-measure', {
         priority: RANGE_PULSE_PRIORITY.MEASURE,
         signature,
-        build: () => createMergedRangeHighlight(entries, { includeSelf: true, glowColor }),
+        build: () => createMergedRangeHighlight(entries, { includeSelf: true, glowColor }, measureCache(_rangeCells)),
     });
 }
 
@@ -563,7 +590,7 @@ function rebuildMovementReach(force = false)
     _movementReachSig = signature;
     if (signature === null)
         return;
-    _movementReach = createMovementReachHighlight(tokens);
+    _movementReach = createMovementReachHighlight(tokens, measureCache(_walkCells));
 }
 
 function destroyMovementReach()
@@ -757,6 +784,7 @@ function onWhiteMarkTokenDeleted(doc)
 
 function onCombatStateChange()
 {
+    clearMeasureCells();
     if (_open)
         rebuildMovementReach(true);
 }
@@ -1210,6 +1238,7 @@ const GHOST_SETTLE_MS = 150;
 
 function onGhostsChanged()
 {
+    clearMeasureCells();
     clearTimeout(_ghostSettleTimer);
     _ghostSettleTimer = setTimeout(() =>
     {
@@ -3037,6 +3066,10 @@ export function openAdvancedMeasure(options)
     watchHotbar();
     document.addEventListener('wheel', onFreeWheel, { capture: true, passive: false });
     Hooks.on('controlToken', onSelectionChange);
+
+    for (const hook of measureChanges)
+        Hooks.on(hook, clearMeasureCells);
+
     Hooks.on('hoverToken', onHoverToken);
     Hooks.on('renderHotbar', onHotbarChange);
     Hooks.on('combatStart', onCombatStateChange);
@@ -3116,6 +3149,11 @@ export function closeAdvancedMeasure()
     playUiSound('details');
     document.removeEventListener('wheel', onFreeWheel, { capture: true });
     Hooks.off('controlToken', onSelectionChange);
+
+    for (const hook of measureChanges)
+        Hooks.off(hook, clearMeasureCells);
+
+    clearMeasureCells();
     Hooks.off('hoverToken', onHoverToken);
     Hooks.off('renderHotbar', onHotbarChange);
     Hooks.off('combatStart', onCombatStateChange);

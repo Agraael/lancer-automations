@@ -8,9 +8,13 @@ Lancer Automations draws its own bars and labels directly on the token, as a rep
 
 ## Settings
 
-The bars and the hover popup live in the **Stat Bars & Hint** tab, in the **Custom Token Stat Bars** and **Token Stat Hint** sections. The halo, hover info and effect icon scale are in **Tokens & Display → Status Icons**, and **Allow Half-Size Tokens** at the top of **Tokens & Display**.
+| Where | Holds |
+|:--|:--|
+| **Stat Bars & Hint** tab | The bars (**Custom Token Stat Bars**) and the hover popup (**Token Stat Hint**). |
+| **Tokens & Display → Status Icons** | The halo, hover info and effect icon scale. |
+| Top of **Tokens & Display** | **Allow Half-Size Tokens**. |
 
-**Enable Custom Token Stat Bars** (`tokenStatBar`) is on by default. It needs a reload, and the bars are turned off while the **Bar Brawl** module is active, so disable that module first.
+**Enable Custom Token Stat Bars** (`tokenStatBar`) is on by default and needs a reload. The bars are turned off while the **Bar Brawl** module is active, so disable that module first.
 
 <img src="../img/td-settings.png" width="70%"/>
 
@@ -30,7 +34,11 @@ Under the token, depending on the actor type:
 - **Armor** ticks beside HP (GM and owners only).
 - For mechs (GM and owners only): **overcharge** ticks beside heat, a **repairs** gauge on the left, and a **core power** diamond.
 
-Elevation also gets a small badge at the token's corner (up/down arrow with the value) instead of Foundry's default tooltip. Numeric values next to the bars can be turned on with **Show Numeric Values on Bars**, and the status-effect icons on the token are scaled by **Effect Icon Scale** to make room.
+Around the bars:
+
+- Elevation gets a small badge at the token's corner (up/down arrow with the value) instead of Foundry's default tooltip.
+- **Show Numeric Values on Bars** adds the numbers next to the bars.
+- **Effect Icon Scale** scales the status-effect icons on the token to make room.
 
 <br clear="right"/>
 
@@ -49,13 +57,16 @@ The settings hold the **world defaults**. Each token can override them from **To
 - **Row Height (px)**: fixed pixels, blank or 0 to scale with the grid.
 - **Display Stress**: show the pilot bond-stress bar (pilot tokens).
 
-The visibility mode says who *may* see the bars. On top of that, the bars are only drawn when the token is controlled, hovered, targeted by you, or while Alt is held.
+<br clear="right"/>
 
-When a value changes, the bar flashes into view for every viewer, whatever the visibility mode. Turn on **Change Flash Follows Visibility** to flash it only for viewers the mode allows.
+### When the bars draw
 
-**Minimum Bar Zoom Scale** keeps the bars a constant screen size below a given zoom level.
+The visibility mode says who *may* see the bars. On top of that:
 
-Hold **Alt** to peek: while held, the bars show on every visible token whose visibility mode lets you see them.
+- The bars are only drawn when the token is controlled, hovered, targeted by you, or while Alt is held.
+- Hold **Alt** to peek: while held, the bars show on every visible token whose visibility mode lets you see them.
+- When a value changes, the bar flashes into view for every viewer, whatever the visibility mode. **Change Flash Follows Visibility** flashes it only for viewers the mode allows.
+- **Minimum Bar Zoom Scale** keeps the bars a constant screen size below a given zoom level.
 
 <br clear="right"/>
 
@@ -119,9 +130,11 @@ A hover popup with a token's full stats, enabled with **Token Stats on Hover** (
 
 Docked, it lists statuses and bonuses as names or icons (**Docked Status List**).
 
-For enemy tokens, the **label mode** decides what the header shows: the real name, or a scan-gated name that stays **UNKNOWN** until you scan the token (with options for the placeholder text and for hiding class/tier until scanned).
+For enemy tokens:
 
-A scanned token (or the GM view) shows the full stat block. An unscanned enemy shows only the damage taken, never its max values. A disposition color stripe runs down the edge.
+- The **label mode** decides what the header shows: the real name, or a scan-gated name that stays **UNKNOWN** until you scan the token. Options cover the placeholder text and hiding class/tier until scanned.
+- A scanned token (or the GM view) shows the full stat block. An unscanned enemy shows only the damage taken, never its max values.
+- A disposition color stripe runs down the edge.
 
 **Count As Scanned Without A Scan** (`scanRevealMode`, **Automations → Scan**) sets who reads as scanned without one: **Nobody**, **Player tokens**, **Players and allies** (default), or **Everyone**. **Everyone** drops the scan gate entirely, for the hint, the scanned stat bars, and the consume feedback alike.
 
@@ -144,6 +157,8 @@ With **`allowHalfSizeTokens`** on, a size-0.5 actor's token takes up half a grid
 **Status Icon Halo** (on by default) circles the icons around the token instead of stacking them in a column, with sliders for ring radius and the angle of the first icon. Inspired by [status-halo](https://gitlab.com/mxzf/status-halo). If that module is also on, you get a warning on load.
 
 **Status Icon Hover Info** enlarges the icon under the cursor and shows its name, description, duration and bonus.
+
+---
 
 ## Notable options
 

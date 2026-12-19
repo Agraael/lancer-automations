@@ -323,11 +323,24 @@ async function _cleanupStaleStatusLocks()
     }
 }
 
+const _reactionSpentAtTurnEnd = new Set();
+
 export function registerActionLimitsHooks()
 {
     Hooks.once('ready', () =>
     {
         _cleanupStaleStatusLocks();
+    });
+    Hooks.on('updateCombat', (combat, changed) =>
+    {
+        if (!game.user?.isGM || !('turn' in changed))
+            return;
+
+        _reactionSpentAtTurnEnd.clear();
+
+        const ended = combat.combatant ? null : combat.combatants.get(combat.previous?.combatantId)?.actor;
+        if (ended?.system?.action_tracker?.reaction === false)
+            _reactionSpentAtTurnEnd.add(ended.uuid);
     });
     Hooks.on('createActiveEffect', async (effect) =>
     {
@@ -366,9 +379,12 @@ export function registerActionLimitsHooks()
         if (options?._laActionLimits)
             return;
 
-        const trackerChange = foundry.utils.getProperty(changes, 'system.action_tracker');
+        const trackerChange = /** @type {any} */ (foundry.utils.getProperty(changes, 'system.action_tracker'));
         if (!trackerChange)
             return;
+
+        if (trackerChange.reaction === true && _reactionSpentAtTurnEnd.delete(actor.uuid))
+            trackerChange.reaction = false;
 
         const lockedFields = new Set();
 

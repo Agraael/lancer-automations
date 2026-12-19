@@ -49,7 +49,26 @@ export function ownMoveCap(token)
     return own > 0 ? own : (Number(deployableOwnerToken(token)?.actor?.system?.speed) || 0);
 }
 
-export function ownEconomyControls(opts = {}, dataAttrs = '', indent = 38)
+const HIDDEN_ACTIVATION = 'false';
+
+function activationChoices(current, actions)
+{
+    const names = typeof current === 'string' && !actions.includes(current) ? [...actions, current] : actions;
+    return [
+        { value: '', label: localize('LA.ownEconomy.activationShown'), selected: current == null },
+        { value: HIDDEN_ACTIVATION, label: localize('LA.ownEconomy.activationHidden'), selected: current === false },
+        ...names.map(name => ({ value: name, label: name, selected: name === current })),
+    ];
+}
+
+function activationChoiceValue(value)
+{
+    if (value === HIDDEN_ACTIVATION)
+        return false;
+    return value || null;
+}
+
+export function ownEconomyControls(opts = {}, dataAttrs = '', indent = 38, actions = null)
 {
     return renderLATemplateSync('interactive/own-economy.html', {
         dataAttrs,
@@ -64,6 +83,9 @@ export function ownEconomyControls(opts = {}, dataAttrs = '', indent = 38)
         autoLabel: localize('LA.ownEconomy.auto'),
         actionsLabel: localize('LA.ownEconomy.ownActions'),
         actionsHint: localize('LA.ownEconomy.ownActionsHint'),
+        activationChoices: actions ? activationChoices(opts.activationAction, actions) : null,
+        activationLabel: localize('LA.tokenHud.label.activation'),
+        activationHint: localize('LA.ownEconomy.activationHint'),
     });
 }
 
@@ -83,6 +105,12 @@ export function bindOwnEconomy($root, onChange)
             return;
         }
 
+        if (key === 'activationAction')
+        {
+            onChange?.({ activationAction: activationChoiceValue(this.value) }, row);
+            return;
+        }
+
         if (key === 'ownMove')
         {
             const speed = row.querySelector('[data-opt="speed"]');
@@ -98,10 +126,12 @@ export function readOwnEconomy(row)
 {
     const field = key => row?.querySelector(`[data-opt="${key}"]`);
     const speed = String(field('speed')?.value ?? '').trim();
+    const activation = field('activationAction');
     return {
         ownMove: field('ownMove')?.checked || null,
         speed: speed === '' ? null : Number(speed),
         ownActions: field('ownActions')?.checked || null,
+        ...(activation ? { activationAction: activationChoiceValue(activation.value) } : {}),
     };
 }
 

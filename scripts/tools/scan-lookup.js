@@ -12,6 +12,11 @@ function _observes(entry, user, allowGm)
     return !!entry.testUserPermission?.(user, 'OBSERVER');
 }
 
+export function isScanJournal(entry)
+{
+    return !!getLAFlag(entry, 'scan')?.actorUuid || SCAN_NAME_RE.test(entry?.name ?? '');
+}
+
 export function getScanJournalsForActor(actor, options = {})
 {
     const out = [];

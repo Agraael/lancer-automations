@@ -8,7 +8,14 @@ Cards that ask players to choose or vote, and on-canvas tools to pick, place, an
 
 ## Settings
 
-The settings named on this page sit on four tabs. **Combat & Movement** holds the targeting and sharing toggles (Targeting section). **Ruler & Measures** holds the measure-toolbar ones (Advanced Measure section). **Tokens & Display** holds the deployable and overlap-picker toggles. The **Colors** tab holds the palette, and it's per-client, so each player sets their own.
+The settings named on this page sit on four tabs:
+
+| Tab | Holds |
+|:--|:--|
+| **Combat & Movement** (Targeting section) | The targeting and sharing toggles. |
+| **Ruler & Measures** (Advanced Measure section) | The measure toolbar toggles. |
+| **Tokens & Display** | The deployable and overlap-picker toggles. |
+| **Colors** | The palette. It's per-client, so each player sets their own. |
 
 ---
 
@@ -34,7 +41,10 @@ Its `userIdControl` option routes a card to one player or a list (first to respo
 
 <img align="right" src="../img/it-stacking.png" width="45%"/>
 
-Lancer shows one roll card at a time, and so do these. When several fire at once (an area attack hitting five tokens, or a pile of reactions), they queue instead of overwriting each other, including **attack, damage, and stat-roll** cards and the interactive cards above. A badge on the active card counts how many are still queued.
+Lancer shows one roll card at a time, and so do these. When several fire at once (an area attack hitting five tokens, or a pile of reactions), they queue instead of overwriting each other.
+
+- This covers **attack, damage, and stat-roll** cards and the interactive cards above.
+- A badge on the active card counts how many are still queued.
 
 <br clear="right"/>
 
@@ -58,7 +68,11 @@ For area effects it switches to **blast / cone / line / burst**: place the shape
 
 <img align="right" src="../img/it-contest.png" width="45%"/>
 
-**openHaseContestCard** sets up a contest between two tokens: pick each contender and its HASE stat, roll both sides, and compare. It's reachable from a token's **Contest** entry under Skills. Search, Jockey, Grapple, and Break Free all run through it. A tie goes to the one who started the contest, and the chance labels count it.
+**openHaseContestCard** sets up a contest between two tokens: pick each contender and its HASE stat, roll both sides, and compare.
+
+- It's reachable from a token's **Contest** entry under Skills.
+- Search, Jockey, Grapple, and Break Free all run through it.
+- A tie goes to the one who started the contest, and the chance labels count it.
 
 <br clear="right"/>
 
@@ -68,7 +82,10 @@ For area effects it switches to **blast / cone / line / burst**: place the shape
 
 <img align="right" src="../vid/it-forcecheck.gif" width="45%"/>
 
-**openForceCheckCard** sends a HASE check to a batch of tokens: pick the skill, pick the targets like an attack roll, and each token's owner rolls it themselves. Give it a save-vs token and every check becomes a save against that actor's SAVE, pre-targeted in the roller's HUD. It's reachable from a token's **Force Check** entry under Skills.
+**openForceCheckCard** sends a HASE check to a batch of tokens: pick the skill, pick the targets like an attack roll, and each token's owner rolls it themselves.
+
+- Give it a save-vs token and every check becomes a save against that actor's SAVE, pre-targeted in the roller's HUD.
+- It's reachable from a token's **Force Check** entry under Skills.
 
 <br clear="right"/>
 
@@ -90,11 +107,14 @@ For one-off effects you can skip the API: place a template by hand and attach th
 
 <img align="right" src="../img/it-knockback.png" width="45%"/>
 
-**knockBackToken** pushes or pulls tokens a set distance, one at a time, snapping to the grid and respecting obstacles. The **Knockback** checkbox in the damage dialog reads a weapon's Knockback tag and runs this on hit targets after damage (**Automate Knockback on Hit**, `enableKnockbackFlow`, on by default).
+**knockBackToken** pushes or pulls tokens a set distance, one at a time, snapping to the grid and respecting obstacles.
 
-The knockback picker lights the spaces directly away from the attacker, or from the Blast center when the Blast was placed with LA targeting. Other spaces warn but still work.
+- The **Knockback** checkbox in the damage dialog reads a weapon's Knockback tag and runs this on hit targets after damage (**Automate Knockback on Hit**, `enableKnockbackFlow`, on by default).
+- The picker lights the spaces directly away from the attacker, or from the Blast center when the Blast was placed with LA targeting. Other spaces warn but still work.
 
-**placeToken** drops tokens at grid-snapped spots, and **moveToken** moves or teleports a token while drawing a trace from start to destination. The move, knockback, and teleport pickers take **Ctrl+click** waypoints for multi-leg paths. They preview like a drag: the ruler shows for everyone, with a token ghost, Ground/Hold and Q/E.
+**placeToken** drops tokens at grid-snapped spots, and **moveToken** moves or teleports a token while drawing a trace from start to destination.
+
+The move, knockback, and teleport pickers take **Ctrl+click** waypoints for multi-leg paths. They preview like a drag: the ruler shows for everyone, with a token ghost, Ground/Hold and Q/E.
 
 <br clear="right"/>
 
@@ -127,20 +147,21 @@ The **Colors** settings tab lets each player recolor the targeting and range-glo
 
 <img align="right" src="../img/it-deploy.png" width="45%"/>
 
-- **Place a deployable**: drop a drone, turret, or other deployable on the field (drones default to sensor range), and recall it when done. A deploy menu lists an actor's deployables.
-- **Throw a weapon**: place a thrown weapon as a token on the ground (it's disabled in the sheet while it's out there) and pick it back up later.
-- **Hard cover**: spawn a hard-cover token whose HP scales with its size.
-- **Extra deployables**: attach extra deployables to an item that doesn't natively carry one, or define a new one from plain data, no LCP needed.
-- **NPC sheets**: NPC features show their deployables on the Lancer and Alternative NPC sheets, with deploy and recall buttons, like the mech sheets do.
-- **Own moves and actions**: in Add Extra or the item's Extra Config, a deployable can be set to **Moves on its own** (it moves with its own movement while its owner fights) and **Own actions** (its actions do not spend the owner's actions).
-- **Deployable TAH**: it shows the owner's portrait and action icons, with **Pickup** for a thrown weapon and **Return to Owner** for a deployable with no Recall.
-- **Recall** is an owner action, and **Undo** on a Pickup or a Recall puts the token back. Players can deploy without actor creation rights.
+- **Deploy and recall**: the deploy menu lists an actor's deployables (drones default to Sensors range). Players can deploy without actor creation rights. **Recall** is an owner action, and **Undo** on a Recall or a Pickup puts the token back.
+- **Thrown weapons** land as a token and stay disabled on the sheet until picked back up.
+- **Hard cover**: a hard cover token, its HP scales with its size.
+- **Extra deployables**: add one to an item that has none, or make a new one from plain data, no LCP needed.
+- **NPC sheets**: deploy and recall buttons on NPC features, on both the Lancer and Alternative sheets.
+- **Moves on its own** and **Own actions** (Add Extra or Extra Config): the deployable moves with its own speed, and its actions don't spend the owner's.
+- **Deployable TAH**: owner portrait and action icons, **Pickup** for a thrown weapon, **Return to Owner** when there's no Recall.
 
 <br clear="right"/>
 
 <img align="right" src="../img/it-deploy-lines.png" width="45%"/>
 
-With **`linkManualDeploy`**, a deployable you drag onto the scene yourself links to your token and fires its `onDeploy`, like the deploy menu does. **`showDeployableLines`** draws a line from an owner to its deployables on hover. **`deployableFolderName`** (default "Deployables") is the subfolder of the owner's folder where created deployable actors go. Empty puts them in the owner's folder.
+- **`linkManualDeploy`**: a deployable you drag onto the scene yourself links to your token and fires its `onDeploy`, like the deploy menu does.
+- **`showDeployableLines`**: draws a line from an owner to its deployables on hover.
+- **`deployableFolderName`** (default "Deployables"): the subfolder of the owner's folder where created deployable actors go. Empty puts them in the owner's folder.
 
 Reinforcement is in [Gameplay Automation](./GAMEPLAY_AUTOMATION.md#reinforcement).
 
@@ -177,6 +198,8 @@ Open it from:
 
 Anything attached to an item is stored on the item and follows it: whoever carries it gets the extras.
 
+### Rolling actions
+
 Set **Combat** to **Attack** or **Damage** to make an action roll:
 
 - **Attack** rolls a to-hit on your targets, then carries its **Dmg** rows to the damage card.
@@ -205,6 +228,8 @@ With **`overlapTokenPicker`** on (default), clicking a spot where tokens are sta
 ## Share Interactive Tools
 
 With **`displayToolsToOthers`** on (the default), your in-progress tools (target picking, zone and token placement, movement traces) show to other players as a faded ghost of the same shapes, so the table can follow what you're aiming at. A hidden caster or hidden tokens are never broadcast.
+
+---
 
 ## Notable options
 

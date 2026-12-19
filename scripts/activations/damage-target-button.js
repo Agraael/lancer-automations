@@ -91,8 +91,8 @@ function seedTargetsFromHitResults(state)
         .map(result => result?.target?.object ?? result?.target)
         .filter(token => typeof token?.setTarget === 'function');
 
-    for (const [index, token] of tokens.entries())
-        token.setTarget(true, { releaseOthers: index === 0, groupSelection: true });
+    if (tokens.length)
+        /** @type {any} */ (canvas.tokens).setTargets(tokens.map(token => token.id));
 }
 
 function seedApiTargets(state)
@@ -254,8 +254,8 @@ export function registerDamageTargetButton()
                 return;
             if (!getModuleSetting('clearTargetsAfterRoll'))
                 return;
-            for (const target of [...(game.user.targets ?? [])])
-                target.setTarget(false, { releaseOthers: false });
+            if (game.user.targets?.size)
+                /** @type {any} */ (canvas.tokens).setTargets([]);
         };
 
         Hooks.on('lancer.postFlow.DamageRollFlow', clearTargetsAfterRoll);

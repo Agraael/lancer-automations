@@ -2,7 +2,8 @@ import { MODULE_ID } from './constants.js';
 import { getModuleSetting } from './settings-utils.js';
 import { getLAFlag } from './flag-utils.js';
 import { romanNumeral } from './string-utils.js';
-import { isScannedByAll, getScanJournalsForActor, isActorAllyOfUser } from './scan-lookup.js';
+import { isScannedByAll, getScanJournalsForActor, isActorAllyOfUser, isScanJournal } from './scan-lookup.js';
+import { isExecutorGM } from '../utils/lancer-token.js';
 
 export const INTEL_COLUMNS = ['unscanned', 'scanned', 'friendly'];
 
@@ -37,6 +38,11 @@ const AUDIENCE_MEMO_MS = 1000;
 const FULL = 'full';
 const NONE = 'none';
 const _audienceMemo = new Map();
+
+const NAME_NUMBER_FLAG = 'nameNumber';
+const _numberQueue = new Map();
+const _lastNumber = new Map();
+let _numberFlush = null;
 
 export const intelCellKey = (rowId, column) => `intel.${rowId}.${column}`;
 
@@ -202,7 +208,13 @@ function _shownName(user, tokenDoc)
     return canSee(user, tokenDoc, 'identity') ? (tokenDoc.name || tokenDoc.actor?.name || '') : unknownLabelFor(tokenDoc);
 }
 
-function _nameNumber(user, tokenDoc, text)
+function _storedNumber(tokenDoc)
+{
+    const value = Number(getLAFlag(tokenDoc, NAME_NUMBER_FLAG));
+    return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function _nameNumber(user, tokenDoc, text, known)
 {
     const tokens = tokenDoc?.parent?.tokens;
     if (!tokens || !user || getModuleSetting(INTEL_NUMBERING_KEY) === false)
@@ -211,6 +223,12 @@ function _nameNumber(user, tokenDoc, text)
     const peers = tokens.filter(other => other.actor && (user.isGM || !other.hidden) && _shownName(user, other) === text);
     if (peers.length < 2)
         return null;
+
+    if (known && peers.some(other => _storedNumber(other) !== null))
+    {
+        const stored = _storedNumber(tokenDoc);
+        return stored === null ? null : romanNumeral(stored);
+    }
 
     const index = peers.findIndex(other => other.id === tokenDoc.id);
     return index < 0 ? null : romanNumeral(index + 1);
@@ -221,7 +239,89 @@ export function intelNameView(user, target)
     const { actor, tokenDoc } = _resolveTarget(target);
     const known = canSee(user, tokenDoc ?? actor, 'identity');
     const text = known ? (tokenDoc?.name || actor?.name || '') : unknownLabelFor(tokenDoc);
-    return { text, unknown: !known, number: _nameNumber(user, tokenDoc, text) };
+    return { text, unknown: !known, number: _nameNumber(user, tokenDoc, text, known) };
+}
+
+function _queueNameNumbers(tokenDocs)
+{
+    if (!isExecutorGM() || getModuleSetting(INTEL_NUMBERING_KEY) === false)
+        return;
+
+    for (const tokenDoc of tokenDocs)
+    {
+        const scene = tokenDoc?.parent;
+        if (!scene?.id || !tokenDoc.actor || tokenDoc.hidden)
+            continue;
+        if (!_numberQueue.has(scene.id))
+            _numberQueue.set(scene.id, new Set());
+        _numberQueue.get(scene.id).add(tokenDoc.id);
+    }
+
+    if (_numberQueue.size && _numberFlush === null)
+        _numberFlush = setTimeout(_flushNameNumbers, 0);
+}
+
+function _flushNameNumbers()
+{
+    _numberFlush = null;
+    const queued = [..._numberQueue];
+    _numberQueue.clear();
+
+    for (const [sceneId, ids] of queued)
+    {
+        const scene = game.scenes?.get(sceneId);
+        if (!scene)
+            continue;
+
+        const order = scene.tokens.contents;
+        const batch = new Set(ids);
+        const names = new Set(order.filter(tokenDoc => batch.has(tokenDoc.id)).map(tokenDoc => tokenDoc.name));
+        const updates = [];
+
+        for (const name of names)
+        {
+            const group = order.filter(tokenDoc => tokenDoc.name === name && tokenDoc.actor);
+            if (group.length < 2)
+                continue;
+
+            const key = `${sceneId}|${name}`;
+            const kept = new Set(group.filter(tokenDoc => !batch.has(tokenDoc.id)).map(_storedNumber).filter(value => value !== null));
+            const needs = [];
+
+            for (const tokenDoc of group)
+            {
+                if (tokenDoc.hidden)
+                    continue;
+
+                const own = _storedNumber(tokenDoc);
+
+                if (!batch.has(tokenDoc.id))
+                {
+                    if (own === null)
+                        needs.push(tokenDoc);
+                    continue;
+                }
+
+                if (own !== null && !kept.has(own))
+                    kept.add(own);
+                else
+                    needs.push(tokenDoc);
+            }
+
+            let next = Math.max(0, ...kept, _lastNumber.get(key) ?? 0);
+
+            for (const tokenDoc of needs)
+            {
+                next += 1;
+                updates.push({ _id: tokenDoc.id, [`flags.${MODULE_ID}.${NAME_NUMBER_FLAG}`]: next });
+            }
+
+            _lastNumber.set(key, next);
+        }
+
+        if (updates.length)
+            scene.updateEmbeddedDocuments('Token', updates).catch(error => console.error(`${MODULE_ID} | name numbers failed:`, error));
+    }
 }
 
 export function legacyIntelTable(read)
@@ -323,4 +423,26 @@ export function initIntel()
 {
     for (const hook of ['createJournalEntry', 'updateJournalEntry', 'deleteJournalEntry', 'updateActor', 'createActiveEffect', 'deleteActiveEffect', 'updateToken', 'createToken', 'deleteToken'])
         Hooks.on(hook, () => clearIntelCache());
+
+    for (const hook of ['createJournalEntry', 'updateJournalEntry', 'deleteJournalEntry'])
+    {
+        Hooks.on(hook, (entry, change) =>
+        {
+            if (isScanJournal(entry) || typeof change?.name === 'string')
+                Hooks.callAll(`${MODULE_ID}.intelChanged`);
+        });
+    }
+
+    Hooks.on('createToken', tokenDoc => _queueNameNumbers([tokenDoc]));
+    Hooks.on('updateToken', (tokenDoc, change) =>
+    {
+        if (change.hidden === false || 'name' in change)
+            _queueNameNumbers([tokenDoc]);
+    });
+    Hooks.on('canvasReady', () => _queueNameNumbers(canvas.scene?.tokens?.contents ?? []));
+    Hooks.on('updateSetting', (setting) =>
+    {
+        if (setting.key === `${MODULE_ID}.${INTEL_NUMBERING_KEY}`)
+            _queueNameNumbers(canvas.scene?.tokens?.contents ?? []);
+    });
 }

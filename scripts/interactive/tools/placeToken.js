@@ -533,8 +533,8 @@ export function placeToken(options = {})
         {
             const container = new PIXI.Container();
             const graphics = new PIXI.Graphics();
-            graphics.lineStyle(gridLineWidth(2), 0xff6400, 0.8);
-            graphics.beginFill(0xff6400, 0.3);
+            graphics.lineStyle(gridLineWidth(2), TG.placed, 0.8);
+            graphics.beginFill(TG.placed, 0.3);
             drawOffsets(graphics, getProtoOffsets(centerCol, centerRow));
             graphics.endFill();
             container.addChild(graphics);
@@ -588,7 +588,7 @@ export function placeToken(options = {})
 
             if (cursorElevLabel.visible)
                 labels.push({ x: cursorElevLabel.x, y: cursorElevLabel.y, text: cursorElevLabel.text });
-            return { cells, placedCells, labels, tokens: [], placedColor: 0xff6400, cellColor: lastCursorColor, relatedToken: originToken };
+            return { cells, placedCells, labels, tokens: [], placedColor: TG.placed, cellColor: lastCursorColor, relatedToken: originToken };
         };
 
         const drawCursorAt = (offset) =>
